@@ -91,12 +91,28 @@ test("an admin removes a note, and it's gone from the card", async () => {
   assert.deepEqual(listed(await ada.get(url)), [["The oven runs hot", "Kitchen"]]);
 });
 
-test("an id that is no note of the bot's, or no id at all, is not found", async () => {
+test("the bot's maker removes its note, though only a member of the home", async () => {
+  const { home, room } = await chefsHome();
+  const baker = String((await seedBot(knex, home, kim.id, { name: "Baker" })).id);
+  const [note] = await knex("bot_notes").insert({ workspace_id: home.id, bot_id: baker, conversation_id: room, text: "Proof the dough overnight" }).returning("id");
+  const removed = await kim.delete(`${home.url}/bots/${baker}/notes/${note.id}`);
+  assert.deepEqual([removed.status, removed.body], [200, { removed: String(note.id) }]);
+  assert.deepEqual(await knex("bot_notes").where({ bot_id: baker }).pluck("text"), []);
+});
+
+test("an id that is no note of the bot's is not found", async () => {
   const { url } = await chefsHome();
   for (const noteId of ["999999999", "abc", "1.5", "9999999999999999999"]) {
     const answer = await ada.delete(`${url}/${noteId}`);
     assert.deepEqual([answer.status, answer.body.code], [404, "bots_note_not_found"], noteId);
   }
+});
+
+test("a removal with no id at all is not found, and every note stays", async () => {
+  const { url, home } = await chefsHome();
+  const answer = await ada.delete(`${url}/`);
+  assert.deepEqual([answer.status, answer.body.code], [404, "bots_note_not_found"]);
+  assert.equal(Number((await knex("bot_notes").where({ workspace_id: home.id }).count("* as held"))[0].held), 2);
 });
 
 test("a card's read of the notes is the same number of statements for 2 notes in 1 chat as for 40 in 20", async () => {

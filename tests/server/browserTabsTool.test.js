@@ -64,16 +64,13 @@ const REFUSED = (status) =>
   "Otherwise many sites refuse computers in data centres, as yours may be: say plainly that the site refused you, then call ask_for_help so the " +
   "person can try it on your screen, or suggest they open it on their own device.";
 
-test("a site that refuses the browser is said to, with ask_for_help or the person's own device offered", async () => {
-  const { run } = turn({ status: 406 });
-  const refused = await run.tools.openWebPage.execute({ url: "https://shop.example.com/basket" });
-  assert.equal(refused.error, REFUSED(406));
-});
-
-test("a site's 403, often its sign-in or a check that the visitor is a person, is met as a wall before it's called a refusal", async () => {
-  const { run } = turn({ status: 403 });
-  const refused = await run.tools.openWebPage.execute({ url: "https://shop.example.com/basket" });
-  assert.equal(refused.error, REFUSED(403));
+// A 403 is often the site's sign-in or a check that the visitor is a person: the same words meet it as a wall first.
+test("a site that refuses the browser (403 or 406) is said to, as a wall first, with ask_for_help or the person's own device offered", async () => {
+  for (const status of [403, 406]) {
+    const { run } = turn({ status });
+    const refused = await run.tools.openWebPage.execute({ url: "https://shop.example.com/basket" });
+    assert.equal(refused.error, REFUSED(status), String(status));
+  }
 });
 
 test("a site's other error keeps the generic wording", async () => {

@@ -8,8 +8,6 @@ import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templat
 const BEFORE = await templateBefore("supplierOrdersTemplateBefore.json");
 
 test("an app on the old Suppliers and orders takes the new template and keeps every record where it belongs", async (context) => {
-  // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { home, ctx, takeUpdate, records, shown } = await oldTemplateApp(context, { key: "supplier_orders", slug: "supplier-orders-update", before: BEFORE });
   const { gate } = home.apps;
   const beans = await gate.create(ctx, "organisations", { name: "Beans Co" });

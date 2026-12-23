@@ -14,12 +14,30 @@ export function stylesOf(file) {
   return css.replace(/\/\*[\s\S]*?\*\//gu, "");
 }
 
-/** The declarations of every rule whose selector list includes `selector`, later ones winning, as { property: value }. */
+/** A selector list's selectors, split at its own commas, never at those inside `:is(…)` or another bracket. */
+function selectorsOf(list) {
+  const found = [""];
+  let depth = 0;
+  for (const character of list) {
+    if ("([".includes(character)) depth += 1;
+    if (")]".includes(character)) depth -= 1;
+    if (character === "," && depth === 0) found.push("");
+    else found[found.length - 1] += character;
+  }
+  return found.map((selector) => selector.replace(/\s+/gu, " ").trim());
+}
+
+/**
+ * The declarations of every rule whose selector list includes `selector` (its spaces as one), later ones winning, as
+ * { property: value }.
+ */
 export function rule(css, selector) {
+  const wanted = selector.replace(/\s+/gu, " ").trim();
   const declared = {};
   for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
-    if (!selectors.split(",").map((entry) => entry.trim()).includes(selector)) continue;
-    Object.assign(declared, Object.fromEntries(body.split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name]) => name)));
+    if (!selectorsOf(selectors).includes(wanted)) continue;
+    const declarations = body.split(";").map((line) => line.split(":")).map(([name, ...value]) => [name.trim(), value.join(":").trim()]);
+    Object.assign(declared, Object.fromEntries(declarations.filter(([name]) => name)));
   }
   return declared;
 }

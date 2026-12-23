@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 import { nextTurn } from "./settle.js";
 
 // The ready-made Address books part (D-249): it reads the address books of the home's Google and Outlook accounts
@@ -14,6 +15,9 @@ const opened = vi.hoisted(() => []);
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: (to) => opened.push(["connect", to.query?.connect, to.path]) }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/home${path}` }) }));
 const { default: AppAddressBooks } = await import("../../src/components/apps/AppAddressBooks.vue");
+// The part reads again when its window regains focus (back from connecting an account), as a page would: a window
+// stood in once the part's modules are in, which read none as they load.
+stubGlobalForFile("window", new EventTarget());
 
 // Now, on a clock the tests hold: "Synced 2 min ago" is read against it, never against the host's own clock, which moves
 // on between the file's load and its checks.
@@ -41,8 +45,6 @@ const OUTLOOK = {
 
 /** The part on a screen whose runtime answers `available` with `listed()` and `sync` with `synced()`, every ask kept. */
 async function part({ listed, synced = () => ({ done: true }), linked = () => ({ id: "9", done: true }), version = "live" }) {
-  // The part reads again when its window regains focus (back from connecting an account), as a page would.
-  globalThis.window ??= new EventTarget();
   const asked = [];
   const answers = { available: listed, sync: synced, link: linked, unlink: () => true, newContacts: () => ({ newContacts: "4" }) };
   const runtime = {

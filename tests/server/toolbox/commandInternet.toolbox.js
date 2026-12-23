@@ -1,28 +1,22 @@
 // jskit-test: by-name - runs the bots' real sandboxes (gVisor, rclone, office apps), so only test:toolbox runs it
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { promisify } from "node:util";
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
 import { fileStoreIn } from "../../support/tempFolder.mjs";
+import { productionLengthTmpdir, runInputClosed, testCertificates } from "../../support/standInInternet.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 
-// Each with its input closed: a git that reads its input (a host's wrapper, say) would otherwise wait for it.
-const run = (...args) => {
-  const running = promisify(execFile)(...args);
-  running.child.stdin.end();
-  return running;
-};
+const run = runInputClosed;
 const { LIMITS } = __testables;
 
 // Bots' commands reach public internet addresses through a gateway of their own, the computer's browser's (D-126), in
@@ -38,24 +32,9 @@ const skip = toolboxSkip(["gvisor"])
 // A long TMPDIR, /var/lib/mercbot-server-work/tmp, has 32 characters: under it, a sandbox's folder, and so its
 // gateway's socket, passes the 107 bytes a socket's path may have. This file's sandboxes are made under a TMPDIR as long
 // (longer, where this machine's own already is).
-const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";
-const longTmp = await fs.mkdtemp(path.join(os.tmpdir(), "m".repeat(Math.max(1, PRODUCTION_TMPDIR.length - os.tmpdir().length - 7))));
-process.env.TMPDIR = longTmp;
+const longTmp = await productionLengthTmpdir("m");
 
 const HELLO = "Hello from the stand-in internet";
-
-/** A test authority and a certificate for `name` signed by it, in `dir`: { caFile, key, cert }. */
-async function certificates(dir, name) {
-  const file = (base) => path.join(dir, base);
-  const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
-  await run("openssl", ["req", "-x509", ...ec, "-keyout", file("ca.key"), "-out", file("ca.pem"), "-days", "2", "-subj", "/CN=Mercbot test authority",
-    "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign"]);
-  await run("openssl", ["req", ...ec, "-keyout", file("leaf.key"), "-out", file("leaf.csr"), "-subj", `/CN=${name}`]);
-  await fs.writeFile(file("leaf.ext"), `subjectAltName=DNS:${name}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n`);
-  await run("openssl", ["x509", "-req", "-in", file("leaf.csr"), "-CA", file("ca.pem"), "-CAkey", file("ca.key"), "-CAcreateserial",
-    "-out", file("leaf.pem"), "-days", "2", "-extfile", file("leaf.ext")]);
-  return { caFile: file("ca.pem"), key: await fs.readFile(file("leaf.key")), cert: await fs.readFile(file("leaf.pem")) };
-}
 
 /** A public repository's stand-in: a bare repository with one commit, served by git's plain ("dumb") HTTP. */
 async function standInRepository(dir) {
@@ -110,7 +89,7 @@ before(async () => {
   const dir = await fs.mkdtemp(path.join(longTmp, "stand-ins-"));
   const seen = { web: 0, mail: 0 };
   const [{ caFile, key, cert }, bare, tiny] = await Promise.all([
-    certificates(dir, "git.example.test"), standInRepository(dir), standInPackage(dir)
+    testCertificates(dir, "git.example.test"), standInRepository(dir), standInPackage(dir)
   ]);
   // The web: a page, and the registry's package. Only the gateway reaches it, on the names below.
   const web = http.createServer((request, response) => {

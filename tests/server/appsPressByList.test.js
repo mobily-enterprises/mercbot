@@ -139,8 +139,29 @@ test("a line items part's own buttons are pressed on its list, by its heading", 
   const { pressed, tryJob } = tryingJob();
   await tryJob({ press: "Add line", list: "Parts used" });
   await tryJob({ press: "Save", list: "Parts used" });
-  const refused = await tryJob({ press: "Save" }).then(() => null, (error) => error.message.split(";")[0]);
-  assert.deepEqual([pressed, refused], [["content/1/content/2/do", "content/1/content/4/content/0/buttons/0/do"], 'More than one button is labelled "Save"']);
+  const refused = await tryJob({ press: "Save" }).then(() => null, (error) => error.message);
+  assert.deepEqual([pressed, refused], [
+    ["content/1/content/2/do", "content/1/content/4/content/0/buttons/0/do"],
+    'More than one button is labelled "Save"; give its press path instead. Buttons: "Save" (content/0/do), "Edit" (content/1/content/1/rowActions/0/do), "Remove" (content/1/content/1/rowActions/1/do), "Add line" (content/1/content/2/do), "Add" (content/1/content/3/content/0/buttons/0/do), "Save" (content/1/content/4/content/0/buttons/0/do).'
+  ]);
+});
+
+// A row's press names its row on the rows it sits on, read by their query: rows worked out by a formula of a query's
+// rows aren't one query's, so a row named there by its values is refused in words, and nothing is pressed.
+test("a row's press on rows no one query gives is refused, saying it has no row to name", async () => {
+  const filtered = {
+    data: { jobs: { from: "jobs" } },
+    content: [{
+      type: "table",
+      rows: "=data.jobs.filter(r, r.title != \"\")",
+      columns: [{ label: "Job", value: "=row.title" }],
+      rowActions: [{ type: "button", label: "Say it", do: [{ notify: "=row.title" }] }],
+      empty: "No jobs."
+    }]
+  };
+  const { pressed, tryJob } = tryingJob(filtered);
+  const tried = await tryJob({ press: "Say it", row: { title: "Boiler" } });
+  assert.deepEqual([tried.pressed, pressed], [{ button: "Say it", ok: false, error: "This press isn't on a list or table's rows, so it has no row to name." }, []]);
 });
 
 test("a saved test's step may press a line items part's buttons on its list", () => {

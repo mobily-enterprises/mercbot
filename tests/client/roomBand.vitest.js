@@ -29,10 +29,7 @@ async function render(props) {
   app.use(vuetify());
   return (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "");
 }
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.useRealTimers());
 
 describe("a room's band", () => {
   it("shows while the person types or reads back, and always on a short screen or a phone on its side", () => {

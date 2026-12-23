@@ -32,22 +32,22 @@ async function setup(context, name, reply, { notices } = {}) {
   return { knex, bot, ask };
 }
 
+// The tools' answers are kept in each test's list and asserted after the turn: an assertion inside the scripted reply
+// would throw into the bot's turn, which ends it as failed, and never reach the test.
 test("the to-do card is made, ticked off in place, remembered, and replaced for the next job", async (context) => {
   const turns = [];
+  const answers = [];
   const { knex, bot, ask } = await setup(context, "Todo", async (_bot, _history, tools, state) => {
     turns.push({ state, tools });
     const n = turns.length;
     if (n === 1) {
-      const made = await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "doing" }, { text: "Add the field", status: "todo" }, { text: "Test it", status: "todo" }] });
-      assert.equal(made.status, "saved");
-      const refused = await tools.updateTodos.execute({ items: [{ text: "A", status: "doing" }, { text: "B", status: "doing" }] });
-      assert.match(refused.error, /Only one item can be doing/u);
+      answers.push(await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "doing" }, { text: "Add the field", status: "todo" }, { text: "Test it", status: "todo" }] }));
+      answers.push(await tools.updateTodos.execute({ items: [{ text: "A", status: "doing" }, { text: "B", status: "doing" }] }));
       await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "done" }, { text: "Add the field", status: "doing" }, { text: "Test it", status: "todo" }] });
       return { text: "Working on it.", transcript: [] };
     }
     if (n === 2) {
-      const last = await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "done" }, { text: "Add the field", status: "done" }, { text: "Test it", status: "done" }] });
-      assert.match(last.note, /Everything on the list is done/u);
+      answers.push(await tools.updateTodos.execute({ items: [{ text: "Read the CRM", status: "done" }, { text: "Add the field", status: "done" }, { text: "Test it", status: "done" }] }));
       return { text: "All done.", transcript: [] };
     }
     await tools.updateTodos.execute({ items: [{ text: "Plan the trip", status: "doing" }] });
@@ -56,15 +56,18 @@ test("the to-do card is made, ticked off in place, remembered, and replaced for 
   const cards = () => knex("messages").where({ conversation_id: bot.conversation_id, kind: "todos" }).orderBy("id");
 
   await ask("Add a Due date field to the CRM");
+  assert.equal(answers[0].status, "saved");
+  assert.match(answers[1].error, /Only one item can be doing/u);
   let list = await cards();
   assert.equal(list.length, 1, "one card, updated in place");
   assert.deepEqual(list[0].body.items.map((item) => item.status), ["done", "doing", "todo"]);
 
   await ask("Carry on");
   assert.match(turns[1].state, /Your to-do list for this job[\s\S]*\[x\] Read the CRM[\s\S]*\[doing\] Add the field[\s\S]*\[ \] Test it/u, "the open list is in the next turn's state note");
+  assert.match(answers[2].note, /Everything on the list is done/u);
   list = await cards();
   assert.equal(list.length, 1);
-  assert.ok(list[0].body.items.every((item) => item.status === "done"));
+  assert.deepEqual(list[0].body.items.map((item) => item.status), ["done", "done", "done"]);
 
   await ask("Now plan my trip");
   assert.doesNotMatch(turns[2].state, /Your to-do list/u, "a finished list isn't carried");
@@ -93,13 +96,15 @@ test("ticking an item off tells the chat's open pages at once, so its card moves
 
 test("job notes are kept for the bot, shown at the next turn, and cleared", async (context) => {
   const states = [];
+  const kept = [];
   const { knex, bot, ask } = await setup(context, "Notes", async (_bot, _history, tools, state) => {
     states.push(state);
-    if (states.length === 1) assert.equal((await tools.keepNotes.execute({ notes: ["The CRM table is contacts", "Due date goes after Stage"] })).status, "saved");
-    if (states.length === 2) assert.equal((await tools.keepNotes.execute({ notes: [] })).status, "cleared");
+    if (states.length === 1) kept.push((await tools.keepNotes.execute({ notes: ["The CRM table is contacts", "Due date goes after Stage"] })).status);
+    if (states.length === 2) kept.push((await tools.keepNotes.execute({ notes: [] })).status);
     return { text: "OK.", transcript: [] };
   });
   for (const text of ["Start the CRM change", "Carry on", "Anything else?"]) await ask(text);
+  assert.deepEqual(kept, ["saved", "cleared"], "keep_notes answers that it saved them, then that it cleared them");
   assert.doesNotMatch(states[0], /Your notes/u);
   assert.match(states[1], /Your notes for the job in hand[\s\S]*- The CRM table is contacts\n- Due date goes after Stage/u, "shown at the next turn");
   assert.doesNotMatch(states[2], /Your notes/u, "and gone once cleared");

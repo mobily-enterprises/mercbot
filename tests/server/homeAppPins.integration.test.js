@@ -25,25 +25,6 @@ async function hangCapped(promise, what) {
 }
 
 /**
- * Resolves once `notices`' listening connection hears what it publishes: it connects in the background, and a notice
- * sent before it listens is lost, so the probe is sent again each time it goes unheard for a moment.
- */
-async function listening(notices) {
-  let heard;
-  const probe = new Promise((resolve) => (heard = resolve));
-  const stop = notices.subscribe("home-apps", "ready", () => heard(true));
-  try {
-    for (let tries = 0; tries < 50; tries += 1) {
-      await notices.publish("home-apps", "ready", {});
-      if (await within(probe, 200, false)) return;
-    }
-    throw new Error("never: the listening connection hearing");
-  } finally {
-    stop();
-  }
-}
-
-/**
  * The bots' records as a home without bots has them (appsFeatures.mjs' default), whose app chats a removed app puts
  * away and brings back: none here.
  */
@@ -120,7 +101,7 @@ test("each change to the home's apps and pins is one notice for the home, naming
     heard.push(event);
     onHeard();
   });
-  await listening(home.notices);
+  await hangCapped(home.listened, "the notices connection listening");
   const actor = { type: "person", id: home.userId, name: "Ada" };
   const { apps, appRemoval: removal } = home.apps;
   /** Runs `change` and answers the notices the home heard for it. */

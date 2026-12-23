@@ -112,6 +112,10 @@ test("routines: two runners at once never claim the same routine", async (contex
 });
 
 test("routines: claimed earliest next run first; not due, paused and unscheduled ones are left", async (context) => {
+  // The runner counts a claimed routine's next run from the server's clock, held here at noon (UTC) of today, so the
+  // next nine o'clock is tomorrow's whenever the test runs, 09:00 itself too. What is due is the database's to say.
+  const noon = Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00.000Z`);
+  context.mock.timers.enable({ apis: ["Date"], now: noon });
   const [late, early, middle, broken, notDue, paused, unscheduled] = await made(context, "bot_routines", [
     routine({ next_run_at: ago(10) }),
     routine({ next_run_at: ago(30) }),
@@ -125,10 +129,8 @@ test("routines: claimed earliest next run first; not due, paused and unscheduled
   assert.deepEqual(mine(await sweepRoutines(knex)), [early, middle, late, broken]);
   const rows = new Map((await knex("bot_routines").whereIn("id", [late, early, middle, broken]).select("id", "next_run_at", "last_run_at"))
     .map((row) => [String(row.id), row]));
-  // "0 9 * * *" in UTC: the next nine o'clock after the claim.
-  const nextNine = new Date();
-  nextNine.setUTCHours(9, 0, 0, 0);
-  if (nextNine <= new Date()) nextNine.setUTCDate(nextNine.getUTCDate() + 1);
+  // "0 9 * * *" in UTC: the next nine o'clock after the claim, tomorrow's.
+  const nextNine = new Date(noon + 21 * 3600 * 1000);
   for (const id of [late, early, middle]) {
     assert.equal(rows.get(id).next_run_at.toISOString(), nextNine.toISOString(), "a claimed routine's next run moves on to its next time before it runs");
     assert.equal(rows.get(id).last_run_at, null, "and its last run waits for its bot to work (D-132)");

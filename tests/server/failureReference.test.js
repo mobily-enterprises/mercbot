@@ -33,7 +33,8 @@ test("a deliberate 5xx (a computer that didn't start) gets a reference too", asy
     throw Object.assign(new Error("The computer didn't start."), { status: 503, code: "computer_open_failed" });
   });
   const answer = await app.inject({ method: "POST", url: "/api/computer/open" });
-  assert.deepEqual([answer.statusCode, answer.json().error], [503, "The computer didn't start."]);
+  // Its words are hidden as every 5xx's but an AppError's; its code is kept.
+  assert.deepEqual([answer.statusCode, answer.json().error, answer.json().code], [503, "Internal server error.", "computer_open_failed"]);
   assert.match(answer.json().details.ref, REF);
   assert.deepEqual(failuresLogged().map((line) => [line.ref, line.err.code]), [[answer.json().details.ref, "computer_open_failed"]]);
 });

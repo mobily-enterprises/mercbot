@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
 import { startTestFeatures } from "@jskit-ai/resource-runtime/test";
 import { UsersExtensionsProvider } from "@jskit-ai/users-core/server/UsersExtensionsProvider";
 import { UsersIdentityProvider } from "@jskit-ai/users-core/server/UsersIdentityProvider";
@@ -130,11 +130,15 @@ async function homeOf(knex, cleanup) {
   return { homeId: String(home.id), owner: memberOptions({ userId: String(owner.id), homeId: String(home.id), role: "owner", permissions: MANAGES }) };
 }
 
-/** The test database, closed and its upkeep's claims gone once the test ends. */
+// One connection for the file, closed after every test's own cleanup has run. Each test starts the account feature as
+// its server would, with the settings and parts it gives, so the feature isn't shared.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+
+/** The test database, and the test's cleanups, newest first: its upkeep's claims go once it ends. */
 async function database(context) {
-  const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   cleanup.after(() => knex("usage_jobs").where({ job: "vault-keys" }).del());
   return { knex, cleanup };
 }

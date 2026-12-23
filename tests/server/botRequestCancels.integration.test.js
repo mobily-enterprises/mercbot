@@ -185,20 +185,23 @@ test("a Cancel that lands while the asking bot's answer to a question is on its 
   assert.equal((await card(f)).status, "cancelled");
 });
 
-/** How long the asked bot's model call would stream: a Cancel must end it long before. */
+/**
+ * How long the asked bot's model call would stream, on a clock this file holds (moduleClock): the test never moves it,
+ * so the call ends only when a Cancel stops it; a Cancel that stops nothing leaves the step waiting, until the runner's
+ * time limit ends the test.
+ */
 const STREAMS_FOR_MS = 20_000;
 
 /**
  * A Cancel pressed while the asked bot works, against a stand-in of its model call: it streams for STREAMS_FOR_MS unless
  * its signal stops it, and then asks for save_skill, a tool that changes data, and says it's done, as a turn left
  * running after Cancel would. `cancelFrom(kit)` is the turns the person's Cancel reaches (this server or another), and
- * `afterCancel()` what passes after it, before the step is waited for. Answers what the turn saw and did, and how long
- * its stop took after the Cancel.
+ * `afterCancel()` what passes after it, before the step is waited for. Answers what the turn saw and did.
  */
 async function cancelWhileStreaming(context, { cancelFrom, afterCancel = async () => {}, ...options } = {}) {
   context.mock.method(console, "warn", () => {});
-  const seen = { started: false, stoppedBy: null, stoppedAfter: null, saved: [], told: null };
-  let cancelledAt = null;
+  moduleClock(context, "botRequestCancels.integration.test.js");
+  const seen = { started: false, stoppedBy: null, saved: [], told: null };
   let startedNow = null;
   const started = new Promise((resolve) => (startedNow = resolve));
   const reply = (f) => async (current, _history, tools, _state, prompt, { signal }) => {
@@ -212,10 +215,7 @@ async function cancelWhileStreaming(context, { cancelFrom, afterCancel = async (
           resolve(signal.reason);
         }, { once: true });
       });
-      if (seen.stoppedBy) {
-        seen.stoppedAfter = performance.now() - cancelledAt;
-        throw seen.stoppedBy;
-      }
+      if (seen.stoppedBy) throw seen.stoppedBy;
       await tools.saveSkill.execute({ name: "Plant app", description: "Makes the plant app.", instructions: "Make it." });
       return { text: "Made the app anyway.", transcript: [] };
     }
@@ -232,7 +232,6 @@ async function cancelWhileStreaming(context, { cancelFrom, afterCancel = async (
   assert.ok(seen.started, "the Builder started its turn");
   const turns = await cancelFrom(f, reply);
   const request = await requestOf(f);
-  cancelledAt = performance.now();
   await turns.cancelRequest(request.id, f.as);
   await afterCancel();
   await stepping;
@@ -242,8 +241,8 @@ async function cancelWhileStreaming(context, { cancelFrom, afterCancel = async (
 
 /** What a Cancel that stopped the asked bot's turn leaves: nothing it would do or say after, and the asking bot told. */
 async function assertStopped({ f, seen, request }) {
+  // The call's own end is on a clock nothing moves: only the Cancel could have ended it.
   assert.equal(seen.stoppedBy?.message, `Bot request ${request.id} was cancelled by the person it's for, so its step stopped.`, "the Cancel ended its model call");
-  assert.ok(seen.stoppedAfter < STREAMS_FOR_MS / 4, `long before the call would have ended (${Math.round(seen.stoppedAfter)} ms)`);
   assert.deepEqual(seen.saved, [], "the tool it would have called next never ran");
   assert.equal(await lastText(f, f.bots.Builder), undefined, "nothing it would have said is posted");
   const after = await requestOf(f);

@@ -9,7 +9,7 @@ import { cleanupAfterEach, connectTestDb, deleteBot, expect, makeBot, newHome, o
 // (UTC), as recording does, the person's and some for nobody in particular, and take it away again when they end; their
 // bot has its direct chat with the person (D-112), as a bot a person made has. A member's own use is for a copy built on
 // Mercbot that has members to test.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/spending.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/spending.spec.ts
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
@@ -136,7 +136,7 @@ const MONEY = /\$\d/u;
 const GB = 1024 ** 3;
 const fitsTheWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 
-test("the person sees what the home's work cost by kind, bot and person, and no bot shows a price", async ({ page }, testInfo) => {
+test("no bot shows what it cost: not in the sidebar, its chat, its card or search", async ({ page }, testInfo) => {
   const home = await ownHome(page);
   const use = await writeUse(page, home, "Otto", OTTO_USE);
   // Each call the page makes for every bot's spending, which it never asks for.
@@ -145,13 +145,11 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
     if (new URL(request.url()).pathname.endsWith("/spending/bots")) perBot.push(request.url());
   });
   cleanup.after(() => use.remove());
-  // The chart drawn at once, so the screenshots show its bars at their height rather than growing.
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await onTheDay(page, use.day);
   await openShell(page, "", use.home);
   // No bot shows what it cost (the owner, 2026-11-20: "unnecessary and inappropriate to see"): nothing beside its chat
   // in the sidebar's Bots with the pointer over it or the keyboard on it (D3), in its chat or on
-  // its card, or in search. What Otto cost is in Settings → Spending's totals by bot, below.
+  // its card, or in search. What Otto cost is in Settings → Spending's totals by bot (the next test).
   const sidebar = shell.sidebar(page);
   const otto = await sidebarEntry(page, "Bots", "Otto");
   await otto.hover();
@@ -178,20 +176,22 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
   await page.keyboard.press("Escape");
   await expect(palette).toBeHidden();
   expect(perBot, "the page never asks for each bot's spending").toEqual([]);
+});
 
-  // The account menu's first row is this month's spending, whose it is, and the way to Settings → Spending.
-  // The account button is named by the person.
-  await page.getByRole("button", { name: use.person, exact: true }).click();
-  await page.getByText("Spending", { exact: true }).hover();
-  // The box beside the row: the menu the row opens, named by it (MercbotSpendingBox.vue).
-  const menu = page.getByRole("menu", { name: /^Spending\s*\$1\.88$/u });
-  await expect(menu.getByText("$1.88", { exact: true })).toBeVisible();
-  await expect(menu.getByText("Everyone in this home", { exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveText(["See spending"]);
-  await keepShot(page, testInfo.outputPath("menu.png"));
-  await menu.getByText("See spending", { exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("heading", { name: "Spending", exact: true, level: 2 })).toBeVisible();
+// The account menu's Spending row and its way to Settings → Spending are account-menu-spending.spec.ts's.
+test("Settings → Spending shows this month and the report by kind, bot and person, and fits a phone's width", async ({ page }, testInfo) => {
+  const home = await ownHome(page);
+  const use = await writeUse(page, home, "Otto", OTTO_USE);
+  cleanup.after(async () => {
+    // Left first, so the page doesn't go on reading the bot once it's gone (the API guard would see that).
+    await page.goto("about:blank");
+    await use.remove();
+  });
+  // The chart drawn at once, so the screenshots show its bars at their height rather than growing.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await onTheDay(page, use.day);
+  await openShell(page, "", use.home);
+  const settings = await openSpending(page);
 
   // This month, the report, the home's commands' internet today (D-127) and how it's counted: nothing else, each a
   // section named by its heading.

@@ -7,8 +7,8 @@ import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
 
 // Inviting someone new from a room's "+" (J10, plan item 40): until they join, whoever was invited into the room stands
-// in its picture greyed, with an envelope, and nothing to tap; the invite card sends the one invitation, and Mercbot's
-// "invite anna@x.com" opens it with the address filled in, never sent. This copy turns invitations on, as one serving
+// in its picture greyed, with an envelope, and nothing to tap; and Mercbot's "invite anna@x.com" opens the invite card
+// with the address filled in, never sent (its Send, which sends the one invitation, is inviteCardSend.vitest.js's). This copy turns invitations on, as one serving
 // many people does (config/extensions.js).
 vi.mock("../../config/public.js", async (actual) => {
   const real = await actual();

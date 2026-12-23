@@ -3,9 +3,13 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { __testables } from "../../packages/apps/src/shared/theme/index.js";
 import { loadCatalogue, logoSvg } from "../../packages/integrations/src/server/catalogue.js";
 import { signsIn, TILE_GLYPHS } from "../../src/components/mercbot/appsCatalogue.js";
 import { APP_COLOURS, ON_IDENTITY } from "../../src/theme/palettes.js";
+
+// WCAG's contrast ratio of two #RRGGBB colours, as the product works it out.
+const { contrast } = __testables;
 
 // Connect apps' catalogue tiles (plugins/*/plugin.json and plugins/coming-soon.json, drawn by MercbotPluginLogo.vue):
 // a tile with its maker's mark keeps the maker's own colour (docs/ui-style.md, section 1: a catalogue tile's brand
@@ -19,17 +23,6 @@ const own = readdirSync(PLUGINS, { withFileTypes: true })
   .map((entry) => ({ id: entry.name, ...JSON.parse(readFileSync(path.join(PLUGINS, entry.name, "plugin.json"), "utf8")) }));
 const comingSoon = JSON.parse(readFileSync(path.join(PLUGINS, "coming-soon.json"), "utf8"));
 const tiles = [...own, ...comingSoon];
-
-/** WCAG's contrast ratio of two #RRGGBB colours. */
-function contrast(one, two) {
-  const luminance = (hex) => {
-    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
-      .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  };
-  const [light, dark] = [luminance(one), luminance(two)].sort((a, b) => b - a);
-  return (light + 0.05) / (dark + 0.05);
-}
 
 test("a catalogue tile with no mark of its maker's draws its white glyph at 4.9:1 or more", () => {
   const glyphTiles = tiles.filter((tile) => !tile.logo && !logos.has(tile.id));

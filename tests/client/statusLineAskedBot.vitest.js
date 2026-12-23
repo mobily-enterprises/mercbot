@@ -31,9 +31,9 @@ describe("the faces on a chat's status line", () => {
 describe("the status line of an asked bot working alone", () => {
   it("shows its face and its name with the bot that asked it beside its step", async () => {
     const face = workingFaces(KITCHEN, ["12"], { asked: { 12: { botId: "7", name: "Chef" } }, bots: [LEARNER] })[0];
-    const { html, text } = await rendered(MercbotStatusLine, { status: "Reading the brief", faces: [face] });
+    const { html } = await rendered(MercbotStatusLine, { status: "Reading the brief", faces: [face] });
     expect(/class="mb-status__name">([^<]*)</u.exec(html)?.[1]).toBe("Learner, asked by Chef");
-    expect(text).toContain("Reading the brief");
+    expect(/class="mb-status__text">([^<]*)</u.exec(html)?.[1]).toBe("Reading the brief");
     expect(html, "its own face").toContain('fill="#6A1B9A"');
   });
 

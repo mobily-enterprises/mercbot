@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
+import { bareMount } from "./bareMount.js";
 import { buttonNamed, rendered } from "./ssrRendered.js";
 
 // Copy for AI on a help page (/help): it copies the page's own Markdown with where it came from, and its button says
@@ -34,7 +35,7 @@ async function copied(then = () => {}) {
     await vi.waitFor(() => expect(setup.raw).not.toBe(""));
     vi.useFakeTimers();
     await setup.copyForAi();
-    await then();
+    await then(setup);
   });
   return { clipboard, html };
 }
@@ -53,5 +54,26 @@ describe("Copy for AI", () => {
   it("offers Copy for AI again 2 seconds after it copied", async () => {
     const { html } = await copied(() => vi.advanceTimersByTime(2000));
     expect([buttonNamed(html, "Copy for AI") !== null, buttonNamed(html, "Copied")]).toEqual([true, null]);
+  });
+
+  it("pressed again, says Copied for 2 seconds from the second press", async () => {
+    const { html } = await copied(async (setup) => {
+      vi.advanceTimersByTime(1000);
+      await setup.copyForAi();
+      vi.advanceTimersByTime(1500);
+    });
+    expect([buttonNamed(html, "Copied") !== null, buttonNamed(html, "Copy for AI")]).toEqual([true, null]);
+  });
+
+  it("leaves no timer behind when the help centre closes within the 2 seconds", async () => {
+    vi.stubGlobal("window", { scrollTo: () => {}, location: { origin: "http://mercbot.test" } });
+    vi.stubGlobal("document", { title: "", getElementById: () => null });
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } });
+    const page = bareMount(HelpCentre);
+    await vi.waitFor(() => expect(page.setup.raw).not.toBe(""));
+    vi.useFakeTimers();
+    await page.setup.copyForAi();
+    page.unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

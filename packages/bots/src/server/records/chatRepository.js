@@ -261,6 +261,27 @@ function personOrNull(options) {
 }
 
 /**
+ * A chat the caller may read (`get`) archived (read-only for everyone in it, `archive`) or back in use (`unarchive`),
+ * answering the chat's row.
+ * @param {(chatId: string, options: object) => Promise<object>} get
+ * @param {ResourceHandle} conversations
+ * @param {(record: object, options: object) => object} asRow
+ */
+function chatArchiver(get, conversations, asRow) {
+  async function setArchived(chatId, archived, options) {
+    const chat = await get(chatId, options);
+    const changes = archived
+      ? { archivedAt: new Date().toISOString(), archivedBy: personOrNull(options) }
+      : { archivedAt: null, archivedBy: null };
+    return asRow(await conversations.patch(String(chat.id), changes, passedOn(options)), options);
+  }
+  return {
+    archive: (chatId, options) => setArchived(chatId, true, options),
+    unarchive: (chatId, options) => setArchived(chatId, false, options)
+  };
+}
+
+/**
  * Everyone who can open a chat (D-112), each `{ person, role }` with their role in the home: a public room's every
  * active member of the home, any other chat's own people who are still in it. What a bot in the chat writes, they all
  * read, so it uses only what every one of them may (a private table, D-138). Null for no chat (one the caller can't
@@ -778,20 +799,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   /** The bot in the chat (its chat_bots id) chosen to lead it: alone it uses the chat's computer and runs its routines. */
   const chooseLeader = (chatId, chatBotId, options) => changeChat(chatId, { leadChatBotId: String(chatBotId) }, options);
 
-  /** A chat archived (read-only for everyone in it) or unarchived. */
-  async function setArchived(chatId, archived, options) {
-    const chat = await get(chatId, options);
-    const changes = archived
-      ? { archivedAt: new Date().toISOString(), archivedBy: personOrNull(options) }
-      : { archivedAt: null, archivedBy: null };
-    return asRow(await conversations.patch(String(chat.id), changes, passedOn(options)), options);
-  }
-
-  /** A chat archived for everyone in it. */
-  const archive = (chatId, options) => setArchived(chatId, true, options);
-
-  /** An archived chat back in use. */
-  const unarchive = (chatId, options) => setArchived(chatId, false, options);
+  /** A chat archived for everyone in it, and an archived chat back in use. */
+  const { archive, unarchive } = chatArchiver(get, conversations, asRow);
 
   /** A chat deleted, with its people, bots, messages and everything keyed to them (ON DELETE CASCADE). */
   async function remove(chatId, options) {

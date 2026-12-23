@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { startDesktop } from "../../packages/computer/src/server/desktop.js";
 import { moduleClock } from "../support/moduleClock.mjs";
-import { within } from "../support/within.mjs";
+import { within, withinOrFail } from "../support/within.mjs";
 
 // Where a system keeps its time zones (tzdata), which the desktop's programs are told when the server names none.
 const SYSTEM_ZONES = "/usr/share/zoneinfo";
@@ -22,9 +22,18 @@ async function standIn(file, script) {
   await chmod(file, 0o755);
 }
 
-/** Resolves once `file` exists: a program the test started has got that far. */
+/** Resolves once `file` exists: a program the test started has got that far. Fails, naming it, if it never does. */
 async function until(file) {
-  while (!existsSync(file)) await new Promise((resolve) => setTimeout(resolve, 10));
+  let waiting = true;
+  const appeared = (async () => {
+    while (waiting && !existsSync(file)) await new Promise((resolve) => setTimeout(resolve, 10));
+  })();
+  try {
+    // Within half the test's own limit, so the reason is this one, never the runner's timeout.
+    await withinOrFail(appeared, `${path.basename(file)} being written by its stand-in`, 5_000);
+  } finally {
+    waiting = false;
+  }
 }
 
 /**

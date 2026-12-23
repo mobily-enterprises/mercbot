@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createFilesVolume } from "../../packages/files/src/server/filesVolume.js";
 import { PROFILE_PICTURES, profilePictureDriver } from "../../packages/files/src/server/profilePictures.js";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 
@@ -121,13 +121,12 @@ const keys = Object.freeze({
 
 /** A server whose files are in the files bucket (D-91): its own folder here, and the pictures' driver as FilesFeature mounts it. */
 async function bucketServer(t, s3, earlier) {
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-pictures-bucket-"));
+  // Its folder goes after its volume stops.
+  const cleanups = cleanupStack(t);
+  const folder = await tempFolder(cleanups, "mercbot-pictures-bucket-");
   const volume = createFilesVolume({ env: { ...s3.env, MERCBOT_FILES_DIR: folder }, folder, keys, log: () => {} });
   const store = createFileStore({ root: folder, fallback: folder, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  t.after(async () => {
-    await volume.stop();
-    await fs.rm(folder, { recursive: true, force: true });
-  });
+  cleanups.after(() => volume.stop());
   assert.equal(await volume.available(), true);
   return profilePictureDriver({ folder: store.profilePicturesFolder, saved: store.settleProfilePicture, earlier, exists: store.profilePictureExists });
 }

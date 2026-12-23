@@ -53,18 +53,18 @@ for (const { at, phone, viewport } of WIDTHS) {
       await expect(sections.getByRole("button")).toHaveCount(13);
       await expect(sections.locator("[aria-current]")).toHaveCount(0);
       await expect(settings.getByRole("heading", { name: "General", exact: true })).toHaveCount(0);
-      expect(addressed(page)).toBe("");
+      await expect.poll(() => addressed(page)).toBe("");
 
       await settings.getByRole("button", { name: "Close settings" }).click();
       await expect(settings).toBeHidden();
-      expect(addressed(page)).toBeNull();
+      await expect.poll(() => addressed(page)).toBeNull();
 
       await accountMenu(page, phone);
       await page.getByText("Settings", { exact: true }).click();
       await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(settings).toBeHidden();
-      expect(addressed(page)).toBeNull();
+      await expect.poll(() => addressed(page)).toBeNull();
     });
 
     test("See spending opens Spending, and Escape closes Settings from a section", async ({ page }) => {
@@ -77,13 +77,13 @@ for (const { at, phone, viewport } of WIDTHS) {
       await row.hover();
       await see.click();
       await expect(settings.getByRole("heading", { name: "Spending", exact: true, level: 2 })).toBeVisible();
-      expect(addressed(page)).toBe("usage");
+      await expect.poll(() => addressed(page)).toBe("usage");
       if (phone) {
         // A phone shows the section alone; All settings goes back to the list, the main screen with its own close.
         await expect(settings.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
         await settings.getByRole("button", { name: "All settings" }).click();
         await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
-        expect(addressed(page)).toBe("");
+        await expect.poll(() => addressed(page)).toBe("");
         await settings.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Spending", exact: true }).click();
         await expect(settings.getByRole("heading", { name: "Spending", exact: true, level: 2 })).toBeVisible();
       } else {
@@ -106,6 +106,6 @@ test.describe("on a computer", () => {
     await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
     await openShell(page, "?settings=general");
     await expect(settings.getByRole("heading", { name: "General", exact: true })).toBeVisible();
-    expect(addressed(page)).toBe("general");
+    await expect.poll(() => addressed(page)).toBe("general");
   });
 });

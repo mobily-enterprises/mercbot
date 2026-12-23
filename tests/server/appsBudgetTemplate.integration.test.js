@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
+import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // The Budget, remade on the ready-made pieces: an app made from the old template takes the new version and keeps every
 // category and transaction exactly as they were; this month shows each category's spending against its limit.
 const BEFORE = await templateBefore("budgetTemplateBefore.json");
 
 test("an app on the old budget takes the new template and keeps every record where it belongs", async (context) => {
-  // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { home, ctx, takeUpdate, records, query, shown } = await oldTemplateApp(context, { key: "budget", slug: "budget-update", before: BEFORE });
   const { gate } = home.apps;
   const food = await gate.create(ctx, "budget_categories", { name: "Food", kind: "Needs", monthly_limit: 40000 });
@@ -29,13 +26,7 @@ test("an app on the old budget takes the new template and keeps every record whe
 // spent most, so a home with more read the rest as having spent nothing; and a transaction that doesn't say In or Out
 // showed as money out ("−") everywhere but in what its category had spent.
 test("This month says what each category spent: past 100 categories, and money not marked In as money out", async (context) => {
-  // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const home = await appsHome(cleanupStack(context), { slug: "budget-month" });
-  const ctx = await asOwner(home);
-  const { app, errors } = await home.apps.installTemplate(ctx, "budget");
-  assert.deepEqual(errors, []);
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { home, ctx, app } = await freshTemplateApp(context, "budget", "budget-month");
   const { gate } = home.apps;
   const month = async () => (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "month", query: "budget_categories_shown" })).records;
   const names = Array.from({ length: 101 }, (_, index) => `Category ${String(index).padStart(3, "0")}`);

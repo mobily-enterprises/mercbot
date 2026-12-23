@@ -47,11 +47,21 @@ test("a bot's seen mark, a mentioned bot and React are tiny clouds, and a thinki
   await seedMessage(knex, { homeId: home.homeId, chatId: chat.id, botId: home.chef, body: { text: `Yes. Ask <@bot:${home.chef}> again in ten minutes.`, mentions: [{ id: home.chef, name: "Chef", color: "#E65100" }] } });
   await knex("agent_runs").insert({ conversation_id: chat.chatBotIds.get(home.chef), bot_id: home.chef, user_id: home.ben, started_at: knex.fn.now(), heartbeat_at: knex.fn.now(), doing: "Thinking it over…", doing_at: knex.fn.now() });
 
+  // The face's tricks and the rolling words are the page's own timers (thinkingMotion.js), moved on the test's clock.
+  await page.clock.install();
   await openShell(page, `?chat=${chat.id}`, home.path);
   const seen = shell.chat(page).getByRole("img", { name: "Seen by Chef", exact: true });
   const botsMessage = shell.chat(page).locator("[data-message-id]").filter({ hasText: "again in ten minutes." });
   const status = shell.chat(page).getByRole("status");
   const face = status.locator(".mb-face");
+  /**
+   * Moves the page's clock until the face plays a trick: the first comes 400 ms after the thinking starts, and each
+   * rests at most 2.8 s after the one before (thinkingMotion.js), so 4 s of the clock always reaches one.
+   */
+  const untilTrick = async () => {
+    for (let moved = 0; moved < 4000 && !/mb-face--trick-/u.test((await face.getAttribute("class")) || ""); moved += 200) await page.clock.runFor(200);
+    await expect(face).toHaveClass(/mb-face--trick-/u);
+  };
   /**
    * The tiny clouds and the tricking face drawn at `width` (the page resized in place): the only part that varies with
    * the width, checked at a computer's and a phone's; what they do is the same at both, and checked once.
@@ -64,13 +74,14 @@ test("a bot's seen mark, a mentioned bot and React are tiny clouds, and a thinki
     await expect(botsMessage.getByText("Chef", { exact: true }).locator("svg ellipse[rx='14']"), `the mentioned bot's two big eye whites (${width}px)`).toHaveCount(2);
     // Thinking it over: the face plays a trick within a few seconds. It is drawn only (the face is hidden from a screen
     // reader, and what is read out stays "Thinking it over…", D-228): its class is what shows.
-    await expect(face).toHaveClass(/mb-face--trick-/u, { timeout: 4000 });
+    await untilTrick();
     await shot(page, testInfo, `thinking-trick-${width}.png`);
   };
 
   await drawnAt(1280);
-  // The words roll, drawn only as the trick is.
-  await expect(status.locator(".mb-status__word--shown")).not.toHaveText("Thinking it over…", { timeout: 4000 });
+  // The words roll, drawn only as the trick is: the next word comes each 2.4 s (thinkingMotion.js WORD_MS).
+  await page.clock.runFor(2400);
+  await expect(status.locator(".mb-status__word--shown")).not.toHaveText("Thinking it over…");
   await shot(page, testInfo, "thinking-words-1280.png");
   // The React button on a bot's message is the smiling tiny cloud.
   await botsMessage.getByText("again in ten minutes.", { exact: false }).hover();
@@ -84,7 +95,6 @@ test("a bot's seen mark, a mentioned bot and React are tiny clouds, and a thinki
 
   // Less motion: no trick, and the words hold, on a clock the test moves past several tricks' and words' time.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.clock.install();
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await openShell(page, `?chat=${chat.id}`, home.path);
   await expect(status).toHaveText("Thinking it over…");

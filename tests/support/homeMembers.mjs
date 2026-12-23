@@ -1,3 +1,5 @@
+import { newPeople } from "./homes.mjs";
+
 // The people of an apps test's home (appsHome): its own person made its owner, and people of the test's own made
 // members beside them.
 
@@ -22,14 +24,7 @@ export async function ownerMember(home) {
  * @param {string} [role]
  */
 export async function addMember(home, cleanup, name, role = "member") {
-  const { knex } = home;
-  const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-  const lower = name.toLowerCase();
-  const [row] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `${lower}-${stamp}`, email: `${lower}-${stamp}@example.com`, username: `${lower}${stamp}`, display_name: name
-  }).returning("id");
-  const id = String(row.id);
-  cleanup.after(() => knex("users").where({ id }).del());
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: id, role_sid: role, status: "active" });
+  const [id] = await newPeople({ knex: home.knex, cleanup }, [name]);
+  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: id, role_sid: role, status: "active" });
   return id;
 }

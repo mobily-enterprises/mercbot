@@ -1,9 +1,10 @@
 import { ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 
 // Entering a room (plan item 14): the doors and the picture first, the chat behind them. A chat's first read that comes
 // back while a move plays (Mercbot's flight into the room, morph.js) is put on the page once the move has landed
-// (movesPlayed), not in the middle of it, where drawing it took a long frame on a slow phone; one that comes back with
+// (movesLanded), not in the middle of it, where drawing it took a long frame on a slow phone; one that comes back with
 // nothing playing (before the flight starts, or in Classic, which has none) is put there at once. The read and the
 // moves are the test's: each answers when the test says.
 const read = { answer: null };
@@ -13,13 +14,12 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 }));
 vi.mock("../../src/components/mercbot/morph.js", async (importOriginal) => ({
   ...(await importOriginal()),
-  movesPlayed: () => (moves.playing ? new Promise((land) => { moves.land = land; }) : Promise.resolve())
+  movesLanded: () => (moves.playing ? new Promise((land) => { moves.land = land; }) : Promise.resolve())
 }));
 const { useChatMessages } = await import("../../src/components/mercbot/useChatMessages.js");
 
 const PAGE = { messages: [{ id: 1, body: { text: "Balloons in the hall?" } }], cursor: "c1", more: false };
-/** A settled turn of the page's promises. */
-const settle = () => new Promise((done) => setTimeout(done, 0));
+const settle = nextTurn;
 
 describe("a chat's first read", () => {
   // Nothing is moving at each test's start, whatever the last one left.

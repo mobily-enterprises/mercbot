@@ -48,8 +48,8 @@ describe("an app's accounts in Connect accounts", () => {
     expect(sent).toEqual([["POST", "/api/w/rossi/plugins/vibe64/accounts?state=1", { name: "Work" }]]);
   });
 
-  it("saves a name edited in place, trimmed, and nothing for the same name or an empty one", async () => {
-    const { accounts, plugins } = accountsPage();
+  it("saves nothing for a name edited in place to the same name or an empty one", async () => {
+    const { accounts } = accountsPage();
     const work = { id: "77", name: "Work" };
     for (const typed of ["  Work ", "   "]) {
       accounts.startAccountRename(work);
@@ -57,6 +57,11 @@ describe("an app's accounts in Connect accounts", () => {
       await accounts.commitAccountRename(work);
     }
     expect(sent).toEqual([]);
+  });
+
+  it("saves a name edited in place, trimmed", async () => {
+    const { accounts, plugins } = accountsPage();
+    const work = { id: "77", name: "Work" };
     accounts.startAccountRename(work);
     accounts.accountName.value = " Office ";
     await accounts.commitAccountRename(work);

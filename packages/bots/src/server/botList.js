@@ -38,7 +38,7 @@ export function lookOf(input) {
  */
 export function createBotList({ records, apps, notices, tones }) {
   const { bots, chats, messages, newBots } = records;
-  const { personOf } = createCallerReaders();
+  const { homeOf, personOf } = createCallerReaders();
 
   /**
    * The home's bots, archived ones too, each with who made it and, when it's archived, who did (D-108, "you" for the
@@ -104,7 +104,7 @@ export function createBotList({ records, apps, notices, tones }) {
    * is saved; a failure leaves it to their next read.
    */
   async function tellOpened(chatId, options) {
-    await notices.publishEach("bots", [personOf(options)], { type: "chat", chatId: String(chatId), change: "created" })
+    await notices.publishEach("bots", [personOf(options)], { type: "chat", chatId: String(chatId), change: "created", homeId: String(homeOf(options)) })
       .catch((error) => console.warn("Telling the person about their new chat failed; they see it on their next read.", error));
   }
 

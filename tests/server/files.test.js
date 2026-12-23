@@ -9,6 +9,7 @@ import { FilesError, createFileStore } from "../../packages/files/src/server/fil
 import { createFilesRuntime } from "../../packages/files/src/server/filesRuntime.js";
 import { runsc } from "../../packages/files/src/server/gvisor.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { inParallel } from "../support/inParallel.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { sealedValuesFor } from "../support/sealedValues.mjs";
 
@@ -366,7 +367,7 @@ test("the file browser reads one folder at a time, so a folder's old files show 
     await fs.utimes(file, time, time);
   };
   // 310 new files at the top of the home's folder; an older folder of three files, with one more folder inside.
-  for (let index = 0; index < 310; index += 1) await stamp(path.join(shared, `new-${String(index).padStart(3, "0")}.txt`), index);
+  await inParallel(310, (index) => stamp(path.join(shared, `new-${String(index).padStart(3, "0")}.txt`), index), 32);
   await fs.mkdir(path.join(shared, "Old", "Deeper"), { recursive: true });
   for (const [name, minutesAgo] of [["a.txt", 10001], ["b.txt", 10002], ["c.txt", 10003]]) await stamp(path.join(shared, "Old", name), minutesAgo);
   await stamp(path.join(shared, "Old", "Deeper", "d.txt"), 20000);
@@ -441,7 +442,7 @@ test("a listing stops walking a folder at 5,000 entries and names it as partial"
   const { shared } = await store.prepare(at(3, 12, 7));
   const deep = path.join(shared, "unpacked");
   await fs.mkdir(deep);
-  for (let index = 0; index < 5100; index += 1) await fs.writeFile(path.join(deep, `f${index}.txt`), "");
+  await inParallel(5100, (index) => fs.writeFile(path.join(deep, `f${index}.txt`), ""), 64);
   const listed = await store.list(at(3, 12, 7));
   assert.equal(listed.shared.length, 300);
   assert.deepEqual(listed.left, { shared: 4700 }, "the walk read 5,000 entries and no more");
@@ -456,7 +457,7 @@ test("a folder of more than 5,000 files still lists every one of its sub-folders
   const { shared } = await store.prepare(place);
   const big = path.join(shared, "Scans");
   await fs.mkdir(path.join(big, "zzz-Invoices"), { recursive: true });
-  for (let index = 0; index < 5001; index += 1) await fs.writeFile(path.join(big, `f${index}.txt`), "");
+  await inParallel(5001, (index) => fs.writeFile(path.join(big, `f${index}.txt`), ""), 64);
   // The disk hands the folder over in name order, so the sub-folder comes after every file.
   const readdir = fs.readdir;
   const nameOf = (entry) => (typeof entry === "string" ? entry : entry.name);

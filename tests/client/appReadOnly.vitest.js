@@ -39,21 +39,40 @@ describe("a table the person may only read", () => {
     expect(forWhatTheyMayChange(definition, tables.map((table) => ({ key: table.key, canChange: true })))).toBe(definition);
   });
 
-  it("hides adding, ticking, moving, editing and removing its records, and keeps another table's", () => {
-    // What the screens offer someone who may change it.
-    expect(walk(definition.screens.people.content).find((node) => node.type === "list" && node.rows?.includes("family")).leading?.checkbox).toBeTruthy();
-    expect(labels(definition.screens.people, "fab")).toEqual(["Add a person", "Add a person"]);
-    expect(labels(definition.screens.person, "button").filter((label) => /Edit|Remove/u.test(label))).toEqual(["Edit", "Remove"]);
-    const seen = forWhatTheyMayChange(definition, [{ key: "family", canChange: false }, { key: "notes", canChange: true }]);
-    const people = seen.screens.people;
-    const list = walk(people.content).find((node) => node.type === "list" && node.rows?.includes("family"));
-    expect(list.leading?.checkbox).toBeUndefined();
-    expect(walk(people.content).find((node) => node.type === "board").move).toBe(false);
-    expect(labels(people, "fab")).toEqual([]);
-    expect(shown(people).filter((node) => node.type === "input").map((node) => node.label)).toEqual(["Add a note"]);
-    const person = seen.screens.person;
-    expect([...labels(person, "button")].filter((label) => /Edit|Remove|Save/u.test(label))).toEqual([]);
-    expect(walk(person.content).length).toBe(walk(definition.screens.person.content).length);
+  // What the screens offer someone who may change the family table, and what they show someone who may only read it.
+  const familyList = (screen) => walk(screen.content).find((node) => node.type === "list" && node.rows?.includes("family"));
+  const readOnly = () => forWhatTheyMayChange(definition, [{ key: "family", canChange: false }, { key: "notes", canChange: true }]);
+
+  it("offers ticking, adding, editing and removing to someone who may change it", () => {
+    expect([
+      Boolean(familyList(definition.screens.people).leading?.checkbox),
+      labels(definition.screens.people, "fab"),
+      labels(definition.screens.person, "button").filter((label) => /Edit|Remove/u.test(label))
+    ]).toEqual([true, ["Add a person", "Add a person"], ["Edit", "Remove"]]);
+  });
+
+  it("hides ticking its records", () => {
+    expect(familyList(readOnly().screens.people).leading?.checkbox).toBeUndefined();
+  });
+
+  it("hides moving its records on a board", () => {
+    expect(walk(readOnly().screens.people.content).find((node) => node.type === "board").move).toBe(false);
+  });
+
+  it("hides its add button", () => {
+    expect(labels(readOnly().screens.people, "fab")).toEqual([]);
+  });
+
+  it("hides its quick add, and keeps another table's", () => {
+    expect(shown(readOnly().screens.people).filter((node) => node.type === "input").map((node) => node.label)).toEqual(["Add a note"]);
+  });
+
+  it("hides editing, removing and saving a record", () => {
+    expect(labels(readOnly().screens.person, "button").filter((label) => /Edit|Remove|Save/u.test(label))).toEqual([]);
+  });
+
+  it("keeps every place on a record's screen, hidden rather than taken out", () => {
+    expect(walk(readOnly().screens.person.content).length).toBe(walk(definition.screens.person.content).length);
   });
 });
 

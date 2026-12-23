@@ -77,6 +77,20 @@ test("a contact changes only in the fields asked: the new email first, the other
   });
 });
 
+test("a contact removed in the address book between the read and the write isn't written back, and that is said", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/contacts/kim.vcf", KIM);
+  // Removed there as the change is written: the change still names the version it read (If-Match).
+  const removing = { ...key, fetch: async (url, init = {}) => {
+    if (init.method === "PUT") server.objects.delete(String(url));
+    return key.fetch(url, init);
+  } };
+  await assert.rejects(carddav.updateContact(removing, { contactId: `${BOOK}kim.vcf`, changes: { role: "Boss" } }), {
+    message: "The contact changed in the address book meanwhile: read it again, then change it."
+  });
+  assert.equal(server.objects.has(`${BOOK}kim.vcf`), false, "nothing written back");
+});
+
 test("a contact is added to an address book, found by name, and removed", async () => {
   const { key, server } = account();
   const made = await carddav.createContact(key, { bookId: `${DAV_HOME}work/`, changes: { firstName: "Ada", lastName: "Lovelace", email: "ada@engines.example", phone: "+44 20 7946 0000" } });

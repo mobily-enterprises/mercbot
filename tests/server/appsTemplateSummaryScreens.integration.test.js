@@ -6,7 +6,7 @@ import { asOwner } from "../support/templateTests.mjs";
 
 // The ready-made apps' screens that add up (the data gate's grouped queries, on the test database): Asset register's
 // Summary, Budget's By month, This month and category page, Helpdesk's Resolved each week, Car log's vehicle page and
-// Costs, and Chores' Points, each
+// Costs, Chores' Points and Leave's Summary, each
 // over records of its own made for it, some of them outside what the screen counts. Each runs on 17 June 2026 (a
 // Wednesday), on a clock that stands still once the app is installed.
 const TODAY = Date.parse("2026-06-17T12:00:00.000Z");
@@ -25,7 +25,7 @@ async function installed(context, slug, templateKey) {
     const answer = await query(screen, name, params);
     return { groups: answer.totals.map((group) => [group.label ?? group.key, group[measure]]), grandTotal: answer.grandTotal?.[measure] ?? null };
   };
-  return { gate: home.apps.gate, ctx, groups };
+  return { home, gate: home.apps.gate, ctx, groups };
 }
 
 test("Asset register's Summary counts the assets of each kind and adds up their cost by status", async (context) => {
@@ -136,4 +136,45 @@ test("Chores' Points adds up each child's approved chores, this week's and all t
   await gate.create(ctx, "chores", { task: "Lay the table", who: "Theo", points: 4, due: "2026-06-17", status: "To do" });
   assert.deepEqual(await groups("points", "week", "total"), { groups: [["Maya", 5], ["Theo", 2]], grandTotal: null });
   assert.deepEqual(await groups("points", "ever", "total"), { groups: [["Maya", 13], ["Theo", 2]], grandTotal: null });
+});
+
+test("Leave's Summary counts the requests of each status", async (context) => {
+  const { gate, ctx, groups } = await installed(context, "leave-summary", "leave");
+  await gate.create(ctx, "leave_requests", { person: "Ana", from: "2026-06-22", to: "2026-06-24", status: "Pending" });
+  await gate.create(ctx, "leave_requests", { person: "Bo", from: "2026-06-29", to: "2026-06-29", status: "Pending" });
+  await gate.create(ctx, "leave_requests", { person: "Cy", from: "2026-05-04", to: "2026-05-08", status: "Approved" });
+  await gate.create(ctx, "leave_requests", { person: "Di", from: "2026-07-06", to: "2026-07-10", status: "Declined" });
+  assert.deepEqual(await groups("summary", "byStatus", "count"), { groups: [["Pending", 2], ["Approved", 1], ["Declined", 1]], grandTotal: null });
+});
+
+// Habits' Weeks counts this week's ticks of each habit, from Monday, and draws the days done each week over the last
+// twelve weeks; a habit's page leads with all its days done (its Ticks).
+test("Habits' Weeks counts this week's ticks by habit and each of the last twelve weeks, and a habit's page all its days", async (context) => {
+  const { home, gate, ctx, groups } = await installed(context, "habits-weeks", "habits");
+  const walk = await gate.create(ctx, "habits", { name: "Walk", per_week: 5, active: true });
+  const read = await gate.create(ctx, "habits", { name: "Read", per_week: 7, active: true });
+  // Today is Wednesday 17 June 2026: this week started on Monday the 15th; the twelve weeks drawn start on 30 March.
+  for (const day of ["2026-06-15", "2026-06-16", "2026-06-12", "2026-03-29"]) await gate.create(ctx, "habit_checks", { habit: walk.id, day });
+  await gate.create(ctx, "habit_checks", { habit: read.id, day: "2026-06-17" });
+  assert.deepEqual(await groups("week", "thisWeek", "count"), { groups: [["Walk", 2], ["Read", 1]], grandTotal: null });
+  const { groups: weeks } = await groups("week", "byWeek", "count");
+  assert.deepEqual(weeks.map(([, count]) => count), [1, 3], "the week of 8 June, then this one; 29 March is past the twelve weeks");
+  const table = (await home.apps.registry.loadTables(home.options)).find((entry) => entry.key === "habits");
+  const ticks = table.fields.find((field) => field.key === "ticks").id;
+  const name = table.fields.find((field) => field.key === "name").id;
+  const rows = (await gate.read(ctx, "habits")).records;
+  assert.deepEqual(Object.fromEntries(rows.map((row) => [row[name], row[ticks]])), { Walk: 4, Read: 1 });
+});
+
+test("Customer orders' Summary counts each month's orders, a cancelled one left out, and the units of each product", async (context) => {
+  const { gate, ctx, groups } = await installed(context, "orders-summary", "orders");
+  const tea = await gate.create(ctx, "products", { name: "Tea", price: 500, active: true });
+  const may = await gate.create(ctx, "orders", { number: "1001", ordered_on: "2026-05-20", status: "Delivered" });
+  const june = await gate.create(ctx, "orders", { number: "1002", ordered_on: "2026-06-05", status: "Paid" });
+  const cancelled = await gate.create(ctx, "orders", { number: "1003", ordered_on: "2026-06-10", status: "Cancelled" });
+  await gate.create(ctx, "order_lines", { order: may.id, product: tea.id, quantity: 2 });
+  await gate.create(ctx, "order_lines", { order: june.id, product: tea.id, quantity: 1 });
+  await gate.create(ctx, "order_lines", { order: cancelled.id, product: tea.id, quantity: 4 });
+  assert.deepEqual(await groups("summary", "byMonth", "count"), { groups: [["May 2026", 1], ["Jun 2026", 1]], grandTotal: null });
+  assert.deepEqual((await groups("summary", "byProduct", "total")).groups, [["Tea", 7]]);
 });

@@ -671,17 +671,6 @@ function ownOrPerson(message) {
   return [];
 }
 
-/**
- * Where a turn's tools may carry the prints of the tools each route's warm-up sends first, in order (D-274, toolPrints):
- * `{ chat, background }`. A reply's call is recorded as sending the shared start only when its tools begin with all of
- * its route's. Without them on its tools, the copy's own, as its bots' turns know them (knowSharedStarts), count.
- */
-export const SHARED_STARTS = Symbol("the tools each route's warm-up sends first");
-
-// The prints of the tools each route's warm-up sends first on this copy: the same for every turn and on every server of
-// it (botTurns.js builds them once), so not state of any home or server.
-let copyStarts;
-
 /** One tool as the model is shown it, its name, description and input schema, as a short digest. */
 const printOf = (name, description, inputSchema) =>
   createHash("sha256").update(JSON.stringify([name, description ?? "", inputSchema ?? null])).digest("hex").slice(0, 32);
@@ -694,15 +683,6 @@ const printOf = (name, description, inputSchema) =>
  */
 export function toolPrints(tools) {
   return Object.entries(modelTools(tools)).map(([name, tool]) => printOf(name, tool.description, tool.inputSchema.jsonSchema));
-}
-
-/**
- * This copy's warm-ups' tools, by route (botTurns.js, toolPrints): what a reply's calls must begin with to be recorded
- * as sending the shared start.
- * @param {{ chat: string[], background: string[] }} starts
- */
-export function knowSharedStarts(starts) {
-  copyStarts = starts;
 }
 
 /**
@@ -731,6 +711,9 @@ const unchangedInstructions = (instructions) => instructions;
  * reasoning: a discussion's turns (discussions.js, without reasoning) and the variants that change it.
  * modelSettings: a discussion's turns (discussions.js, their output capped).
  * onReasoning(text): told each step's reasoning as the step finishes, when the model gave some (D-178).
+ * sharedStarts: the prints of the tools each route's warm-up sends first on the reply's copy, in order (D-274,
+ * toolPrints, botTurns.js turnTools): `{ chat, background }`. A call is recorded as sending the shared start only when its
+ * tools begin with all of its route's; without them, every call that begins with the instructions and tools is.
  */
 export async function generateReply(
   bot,
@@ -750,7 +733,8 @@ export async function generateReply(
     reasoning = REASONING.on,
     modelSettings = {},
     onReasoning = null,
-    building = false
+    building = false,
+    sharedStarts = null
   } = {}
 ) {
   const instructions = transformInstructions(instructionsFor());
@@ -781,7 +765,7 @@ export async function generateReply(
   // Why the model stopped writing, step by step: the last step's reason says whether the reply ended or was cut.
   let finished = "";
   const ran = await runLoop({
-    model: shared && languageModel ? sharingStart(languageModel, instructions, tools[SHARED_STARTS] ?? copyStarts) : languageModel,
+    model: shared && languageModel ? sharingStart(languageModel, instructions, sharedStarts) : languageModel,
     name: bot.name,
     instructions,
     history,

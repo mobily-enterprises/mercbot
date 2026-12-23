@@ -134,6 +134,9 @@ test("a reply that opened a missing page tells the bot to use the site's links, 
 
 // How long webPage.js waits between its looks at a page's text (steadyText).
 const LOOK_PAUSE = 250;
+// The time these pages take on the page's clock is a bound, not an exact value: how many looks a page needs depends on
+// how far the real browser has got at each (measured 1,250 and 1,500 ms for the same page in two runs, and 28,000 ms
+// for the page that stops answering against its 35,000 ms limit), which no clock the test moves can decide.
 
 /**
  * Opens `url` with webPage.js's limits on a clock the test moves (moduleClock, as the last test does), and answers the
@@ -148,6 +151,7 @@ async function browseOnPageClock(context, url) {
   let failed = null;
   const browsing = manager.browse(SEAT.chat_id, url).then((page) => (opened = page), (error) => (failed = error));
   while (!opened && !failed) {
+    // A real moment for the browser, a process of its own, whose progress sends this process no event to wait for.
     await new Promise((resolve) => setTimeout(resolve, 50));
     const next = [...clock.pending].filter((timer) => !timer.every).sort((a, b) => a.at - b.at)[0];
     if (next && next.at - clock.now() <= LOOK_PAUSE) await clock.advance(next.at - clock.now());

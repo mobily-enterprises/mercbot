@@ -5,7 +5,7 @@ import { cleanupAfterEach, connectTestDb, deleteBot, expect, HOME, homeApi, keep
 // introduction to sit through, and deletes it. The target's AI is the stand-in model (tools/standInModel.mjs), which,
 // asked "What do you know about …?", answers with the first line of its knowledge naming it and where that's from: its
 // system prompt's in-mind pieces, or the parts the current state's search found. Run with:
-// vibe64-helper playwright --target test-app test tests/e2e/knowledge.spec.ts
+// vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/knowledge.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
@@ -158,7 +158,7 @@ test("Rooms memory: a bot's card shows what it remembers of its public rooms and
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(listed).toHaveCount(0);
   const kept = await knex("common_knowledge").where({ id: entryId }).first();
-  expect(kept.removed_at, "kept, as removed").toBeTruthy();
+  expect(kept.removed_at, "kept, as removed").toBeInstanceOf(Date);
   expect(String(kept.removed_by), "by its author").toBe(String(made.made_by));
 });
 

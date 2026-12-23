@@ -29,8 +29,11 @@ describe("removing an app", () => {
     expect([canBringBack({ kind: "view" }, false), canBringBack({ kind: "app" }, false), canBringBack({ kind: "app" }, true)]).toEqual([true, false, true]);
   });
 
-  it("says what came back, and its new name when another app had taken it", () => {
+  it("says what came back", () => {
     expect(broughtBackText({ title: "Budget", renamed: false }, "Budget")).toBe("Budget is back.");
+  });
+
+  it("says its new name when another app had taken its name", () => {
     expect(broughtBackText({ title: "Budget (2)", renamed: true }, "Budget")).toBe("Budget is back, as Budget (2), because another app or view has its name.");
   });
 });

@@ -13,6 +13,19 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // work counted, the same statements and rows for a few as for many.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// The tests' own instant, never the clock's, so which partitions of the usage tables hold rows, and which are read, is
+// the same at every hour of every run: the per-call days a goal's window reads and the day after, and the month's totals.
+const NOW = new Date("2031-03-10T12:00:00.000Z");
+const MONTH = "2031-03";
+/** The per-call days around NOW (8 to 11 March), and its month's totals, as the copy's upkeep makes them. */
+async function partitionsAroundNow(knex) {
+  // A partition's bounds are written into its statement (PostgreSQL takes no parameters there): the test's own days.
+  const dd = (day) => String(day).padStart(2, "0");
+  for (const day of [8, 9, 10, 11]) {
+    await knex.raw(`create table if not exists usage_events_203103${dd(day)} partition of usage_events for values from ('${MONTH}-${dd(day)}T00:00:00Z') to ('${MONTH}-${dd(day + 1)}T00:00:00Z')`);
+  }
+  await knex.raw("select mercbot_usage_daily_partition(?::date)", [`${MONTH}-01`]);
+}
 
 /** A home of its own with an owner and a bot, the account feature's handles, and a recorder on them. */
 async function setup(context) {
@@ -27,6 +40,7 @@ async function setup(context) {
   const { features, profiles } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
   const homeId = Number(home.id);
+  await partitionsAroundNow(knex);
   context.after(async () => {
     for (const table of ["usage_events", "usage_daily", "usage_monthly"]) await knex(table).where({ workspace_id: homeId }).delete();
     await knex.destroy();
@@ -40,7 +54,7 @@ async function setup(context) {
 
 test("a goal's spending reads its own bot's and person's calls, however busy the rest of its home is", async (context) => {
   const { knex, recorder, homeId, ownerId, botId } = await setup(context);
-  const now = new Date();
+  const now = NOW;
   const since = new Date(now.getTime() - 2 * DAY_MS);
   // Calls half a minute apart, back from now, inside the days whose per-call rows are kept.
   async function calls(count, { bot, user, cost }) {
@@ -78,7 +92,7 @@ test("a goal's spending reads its own bot's and person's calls, however busy the
 // person's calls with the same bot in their other chats aren't read on the way (ix_usage_events_goal_chat).
 test("a goal's spending in its chat reads that chat's calls alone, however many the person made with its bot in other chats", async (context) => {
   const { knex, recorder, homeId, ownerId, botId } = await setup(context);
-  const now = new Date();
+  const now = NOW;
   const since = new Date(now.getTime() - 2 * DAY_MS);
   // The goal's person's calls with its bot in a room, half a minute apart, back from now, inside the days kept.
   async function calls(count, chatId, cost) {
@@ -106,22 +120,20 @@ test("a goal's spending in its chat reads that chat's calls alone, however many 
     const plans = await plansDuring(knex, async () => {
       spent = await recorder(() => now).spentSince({ workspaceId: String(homeId), userId: String(ownerId), botId: String(botId), chatId: "41", since });
     });
-    // Each partition's index on the goal's bot, person and chat (ix_usage_events_goal_chat's), whatever it was named when
-    // made, for every index that read a row: a day's partition with no calls in it reads none whatever index the planner
-    // takes for it, and which days of the window are empty depends on the hour the test runs.
-    const byChat = plans.every((plan) => {
-      const reading = indexesThatRead(plan.plan);
-      return reading.length > 0 && reading.every((name) => /_goal_chat$|user_id_chat_id/u.test(name));
-    });
-    return { spent, statements: plans.length, rowsRead: plans.reduce((sum, plan) => sum + readBy(plan.plan), 0), byChat };
+    return { spent, statements: plans.length, rowsRead: plans.reduce((sum, plan) => sum + readBy(plan.plan), 0), reading: plans.flatMap((plan) => indexesThatRead(plan.plan)) };
   }
   // A few hundred calls in the other chat from the start: with a handful, the day's whole partition is as cheap to read
   // through its created_at index as through the chat's, and PostgreSQL may pick either.
   await calls(10, 41, 1_000_000);
   await calls(300, 42, 7);
   await knex.raw("analyze usage_events");
+  // The goal's chat's calls are all on NOW's day: its partition's own copy of ix_usage_events_goal_chat reads them, and
+  // nothing else reads a row (the window's earlier days have no calls of the chat's).
+  const { rows: [byChat] } = await knex.raw(`
+    select c.relname as name from pg_inherits i join pg_class c on c.oid = i.inhrelid join pg_index x on x.indexrelid = c.oid
+    where i.inhparent = 'ix_usage_events_goal_chat'::regclass and x.indrelid = 'usage_events_20310310'::regclass`);
   const few = await spentAndRead();
-  assert.deepEqual([few.spent, few.statements, few.rowsRead, few.byChat], [0.01, 1, 10, true], "ten calls of a thousandth of a dollar, read by the goal's chat");
+  assert.deepEqual([few.spent, few.statements, few.rowsRead, few.reading], [0.01, 1, 10, [byChat.name]], "ten calls of a thousandth of a dollar, read by the goal's chat");
   await calls(3000, 42, 7);
   await knex.raw("analyze usage_events");
   assert.deepEqual(await spentAndRead(), few, "beside 3,000 more of the person's calls with the bot in another chat: the same spending, statements and rows read");
@@ -156,8 +168,7 @@ async function writeTotals(knex, homeId, { from, days, bots, people }) {
 test("a home's spending report takes the same statements, each reading its home's range alone, for 2 bots and people as for 40 and 30", async (context) => {
   const { knex, resources, systemContext, profiles, homeId } = await setup(context);
   const reports = createReports({ resources, systemContext, profiles });
-  const month = new Date().toISOString().slice(0, 7);
-  await knex.raw("select mercbot_usage_daily_partition(?::date)", [`${month}-01`]);
+  const month = MONTH;
   const range = { from: `${month}-01`, to: `${month}-20` };
   const owner = { userId: "1", manages: true, ...range };
   async function reportAndCount() {
@@ -176,8 +187,7 @@ test("a home's spending report takes the same statements, each reading its home'
 test("the spending CSV reads a page of rows a statement, however far into a busy home's range it is", async (context) => {
   const { knex, resources, systemContext, profiles, homeId } = await setup(context);
   const reports = createReports({ resources, systemContext, profiles });
-  const month = new Date().toISOString().slice(0, 7);
-  await knex.raw("select mercbot_usage_daily_partition(?::date)", [`${month}-01`]);
+  const month = MONTH;
   const owner = { userId: "1", manages: true, from: `${month}-01`, to: `${month}-10` };
   const size = resources.usageDaily.pageLimits().request;
   /** The export's lines, and the most rows one of its statements read. */
@@ -204,7 +214,7 @@ test("the spending CSV reads a page of rows a statement, however far into a busy
 
 test("counting a piece of work takes the same statements in a home with a long history as in a new one", async (context) => {
   const { knex, recorder, homeId, ownerId, botId } = await setup(context);
-  const now = new Date();
+  const now = NOW;
   const counted = recorder(() => now);
   const call = async () => {
     const ticket = await counted.open({ userId: String(ownerId), botId: String(botId), workspaceId: String(homeId), provider: "together", requestChars: 400 });

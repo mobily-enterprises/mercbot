@@ -178,7 +178,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   stops the copy starting, naming it (`readResultsFor`). `npm test` ends
   with a warning (never a failure) counting the team's templates with no passing check for the current
   fingerprint (`untestedCount`, `tests/support/nodeRun.mjs`), and fails while a path the list names
-  is missing.
+  is missing (`missingBehaviourSources`, `tests/server/templateChecks.test.js`).
 - **The checks' results (D-79):** `templateChecks()` answers `{ behaviour, total, untested, templates: [{ slug, name,
   tested, needs, check }] }`; `check` (`lastCheck`) is null or the newest result's date, commit, models, passed,
   reasons, and whether it ran on the template and the behaviour as they are now. No route answers it here: whoever
@@ -318,7 +318,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   are `skipped` (an archived bot on one says so, `archivedInHome`); only those is 409
   `bots_team_all_in_home`; an unknown team is 404 `bots_team_unknown` ("There's no ready-made set by that name."), an
 empty choice or another team's template 400; anyone in the home may
-  (JSKIT refuses outsiders: 403 at this pin, 404 from workspaces-core 0.2.58). It answers the home's bot list, with
+  (JSKIT answers someone outside the home 404, as for a home that isn't there: `tests/server/teamsOutsider.integration.test.js`). It answers the home's bot list, with
   `added` (in the team's order), `skipped` and the welcome chat that introduces them (`chatId`). The page shows teams with one component, `MercbotTeamScreen.vue`:
   the cards under For home and life and For work (`teamChoice.js` `teamGroups`: name, line, faces, how many bots),
   with "Want one made to fit?" to Describe (while they load, rows in their shape; a read that fails says the server's

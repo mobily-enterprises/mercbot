@@ -133,7 +133,7 @@ test("Study: a plan in a shape it can't use puts its course to Problem, saying t
   assert.deepEqual([after.status, after.note], ["Problem", "The plan came back in a shape I can't use. Press Plan again."]);
 });
 
-test("Study: planned again, units move to their new places, one left out is put away, and a kept lesson moves to its new unit", async () => {
+test("Study: planned again, units move to their new places, one left out is put away, and a kept lesson moves to its new unit", async (context) => {
   const { gate, ctx } = study;
   const course = await gate.create(ctx, "study_courses", { goal: "How plants grow", title: "Plants 101", status: "Ready" });
   const unit = async (title, position) => gate.create(ctx, "study_units", { course: course.id, title, position });
@@ -152,11 +152,16 @@ test("Study: planned again, units move to their new places, one left out is put 
       "LESSON: 🪱 Worms | How worms help roots | "
     ].join("\n")
   });
-  // When its writing started is the moment of the run (a script's own clock, until scripts get the host's moment as
-  // they get today()): between now, to the second, and the run's end.
-  const from = Math.floor(Date.now() / 1000) * 1000;
-  const built = await study.job("build_course", [course.id]);
-  const to = Date.now();
+  // When its writing started is the moment of the run: a script's Date reads the host's moment (scriptPool.js), held
+  // here while the job runs.
+  const moment = Date.parse("2026-12-14T09:30:00.000Z");
+  context.mock.timers.enable({ apis: ["Date"], now: moment });
+  let built;
+  try {
+    built = await study.job("build_course", [course.id]);
+  } finally {
+    context.mock.timers.reset();
+  }
   assert.deepEqual(built, { built: [{ course: String(course.id), units: 3, writing: 1, kept: 3, putAway: 0, status: "Writing" }] });
   assert.deepEqual((await study.units(course.id)).map((row) => [row.position, row.title]), [[1, "Leaves"], [2, "Seeds"], [3, "🌳 Roots"]]);
   const lessons = await study.lessons(course.id);
@@ -168,8 +173,7 @@ test("Study: planned again, units move to their new places, one left out is put 
   ]);
   assert.deepEqual([lessons[0].id, lessons[1].id, lessons[3].id], [String(kept.food.id), String(kept.water.id), String(kept.worms.id)], "the kept lessons are the same records");
   const after = await study.course(course.id);
-  const started = Date.parse(after.writing_started);
-  assert.deepEqual([after.title, after.status, after.to_write, started >= from && started <= to], ["🌱 Plants 102", "Writing", 1, true], after.writing_started);
+  assert.deepEqual([after.title, after.status, after.to_write, Date.parse(after.writing_started)], ["🌱 Plants 102", "Writing", 1, moment], after.writing_started);
 });
 
 test("Study: a plan of more than 8 units is built into its first 8", async () => {

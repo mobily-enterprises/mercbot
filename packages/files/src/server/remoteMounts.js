@@ -145,6 +145,8 @@ async function environment(env, settings, remote = "PERSON") {
     });
     child.once("error", reject);
     child.once("exit", (code) => (code === 0 ? resolve(out.trim()) : reject(new Error("rclone couldn't read the password."))));
+    // An rclone that exits before reading the password refuses the write (EPIPE): its exit, above, says what happened.
+    child.stdin.once("error", () => {});
     child.stdin.end(settings.password || "");
   });
   const config = `RCLONE_CONFIG_${remote}_`;
@@ -950,8 +952,8 @@ export function createRemoteMounts({
    * password made ready for it), whose error is logged and is its one error.
    * On a socket server (D-268) each Drive's key is handed to rclone, which runs until just before the soonest runs out
    * (`--max-duration`, ended softly: RAN_OUT) and then again with fresh keys, a copy skipping what it already copied; and
-   * again, at most RERUNS times, after a key Drive turned down was renewed. The answer is the last run's. A Drive whose
-   * key is refused, or can't be had, starts no rclone: the run failed, with the reason's words.
+   * again, at most RERUNS times, after a key Drive turned down was renewed (the last run's isn't: no run is left to use
+   * it). The answer is the last run's. A Drive whose key is refused, or can't be had, starts no rclone: the run failed.
    * @param {string} homeId
    * @param {string[]} args
    * @param {Record<string, object>} remotes by rclone's remote name: "src" for `src:`
@@ -968,8 +970,8 @@ export function createRemoteMounts({
       console.warn("rclone couldn't start for a home's files.", homeId, said);
       return { code: null, stdout: "", errors: [said], started: false };
     };
-    const runOnce = (extra = [], handed = {}) => runRclone(env, args, extra, { ...variables, ...handed }, {
-      onStats, signal, notStarted, turnedDown: () => drives.forEach(({ mount }) => keyRefused(mount))
+    const runOnce = (extra = [], handed = {}, renews = true) => runRclone(env, args, extra, { ...variables, ...handed }, {
+      onStats, signal, notStarted, turnedDown: () => renews && drives.forEach(({ mount }) => keyRefused(mount))
     });
     try {
       for (const [remote, settings] of Object.entries(remotes)) {
@@ -1005,7 +1007,7 @@ export function createRemoteMounts({
         const limit = Number.isFinite(soonest)
           ? ["--max-duration", `${Math.max(1, Math.floor((soonest - SWAP_BEFORE_MS - Date.now()) / 1000))}s`, "--cutoff-mode", "soft"]
           : [];
-        const ran = await runOnce(limit, handed);
+        const ran = await runOnce(limit, handed, reruns < RERUNS);
         if (!ran.started || signal?.aborted) return ran;
         await Promise.all(drives.map(({ mount }) => mount.renewing));
         if (ran.code === RAN_OUT) continue;

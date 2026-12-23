@@ -213,12 +213,22 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
     return new Map(rows.map((row) => [String(row.workspaceId), Number(row.apps)]));
   }
 
-  // Knex: totals - how many of a watch's tasks are queued and not yet run, which its limit counts with its runs in the
-  // hour (D-134; ix_app_jobs_waiting_watch)
-  async function waitingTasks(watchId, options) {
+  // Knex: totals - what a watch's limit counts at a firing (D-134): its runs in the hour, which is the database's clock's
+  // as the hour's start was stamped by it (watches.js ran), never a server's, and its tasks queued and not yet run
+  // (ix_app_jobs_waiting_watch)
+  async function countedInHour(watchId, options) {
+    const [start, runs] = [appWatches.column("runsHourStart", "w"), appWatches.column("runsInHour", "w")];
+    const { query: inHour } = await appWatches.scopedQuery({ alias: "w" }, options);
+    inHour
+      .select(appWatches.raw("case when ?? > now() - interval '1 hour' then ?? else 0 end", [start, runs]))
+      .where(appWatches.column("id", "w"), String(watchId));
     const { query } = await appJobs.scopedQuery({ alias: "j" }, options);
-    const [row] = await query.where(job("watchId"), String(watchId)).where(job("status"), "queued").count({ waiting: "*" });
-    return Number(row.waiting);
+    const [row] = await query
+      .where(job("watchId"), String(watchId))
+      .where(job("status"), "queued")
+      .count({ waiting: "*" })
+      .select({ runs: inHour });
+    return Number(row.runs || 0) + Number(row.waiting);
   }
 
   // Knex: report - who made the record the column `id` names (a runtime table's, in the query that embeds this): the
@@ -264,7 +274,7 @@ export function createAppsRepository({ apps: appRows, appWatches, appScripts, ap
   return Object.freeze({
     recordMaker,
     recordMakers,
-    waitingTasks,
+    countedInHour,
     watchesWithNews,
     watchingScriptsWithNews,
     changesBetween,

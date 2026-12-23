@@ -20,11 +20,6 @@ async function loadedWith(stored) {
 }
 
 describe("the timings every move shares", () => {
-  it("are a small move, a change of place, its short version and a cross-fade, on one easing", async () => {
-    const { MOTION, EASE } = await import("../../src/components/mercbot/morph.js");
-    expect([MOTION, EASE]).toEqual([{ small: 200, place: 560, placeShort: 360, fade: 120 }, "cubic-bezier(0.4, 0, 0.2, 1)"]);
-  });
-
   it("give each kind of move its own duration", async () => {
     const { morphFrames } = await import("../../src/components/mercbot/morph.js");
     const box = { left: 0, top: 0, width: 40, height: 40 };

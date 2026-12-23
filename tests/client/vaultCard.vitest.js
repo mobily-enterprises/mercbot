@@ -155,4 +155,12 @@ describe("the Vault cards shown together", () => {
     expect(answers).toEqual([items["5"], null, items["3"], items["5"]]);
     expect(server.asked).toEqual(["/api/w/rossi/vault?ids=5,8,3"]);
   });
+
+  it("read 50 ids at a time, the most the route answers, each card still getting its own item", async () => {
+    const gone = Array.from({ length: 49 }, (_, at) => String(100 + at));
+    const ids = ["3", ...gone, "11"];
+    const answers = await Promise.all(ids.map((id) => accountApi.vaultItem(id)));
+    expect(answers).toEqual([items["3"], ...gone.map(() => null), items["11"]]);
+    expect(server.asked).toEqual([`/api/w/rossi/vault?ids=${["3", ...gone].join(",")}`, "/api/w/rossi/vault?ids=11"]);
+  });
 });

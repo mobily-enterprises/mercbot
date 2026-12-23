@@ -849,6 +849,76 @@
             }
           }
         ]
+      },
+      {
+        "name": "A line added with no price takes its product's, and the order adds it up",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-05",
+              "status": "New"
+            }
+          },
+          {
+            "table": "products",
+            "values": {
+              "name": "Tea",
+              "price": 500,
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "1001"
+            },
+            "expect": {
+              "screen": "order"
+            }
+          },
+          {
+            "press": "Add line",
+            "list": "Items"
+          },
+          {
+            "press": "Add",
+            "list": "Items",
+            "values": {
+              "product": "Tea",
+              "quantity": 3
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "order_lines",
+                  "action": "create",
+                  "values": {
+                    "order": "1001",
+                    "product": "Tea",
+                    "quantity": 3,
+                    "unit_price": 500,
+                    "amount": 1500
+                  }
+                }
+              ],
+              "shows": [
+                "15.00"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -1047,6 +1117,71 @@
             "set": {
               "unit_price": 800,
               "amount": 1600
+            }
+          }
+        },
+        {
+          "name": "a line moved to a product with no price keeps its price",
+          "input": {
+            "action": "update",
+            "record": {
+              "product": "2",
+              "quantity": 2,
+              "unit_price": 500
+            },
+            "previous": {
+              "product": "1",
+              "quantity": 2,
+              "unit_price": 500
+            }
+          },
+          "records": {
+            "products": [
+              {
+                "name": "Tea",
+                "price": 500
+              },
+              {
+                "name": "Sample"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "amount": 1000
+            }
+          }
+        },
+        {
+          "name": "a line moved to another product with a new price typed keeps the typed price",
+          "input": {
+            "action": "update",
+            "record": {
+              "product": "2",
+              "quantity": 2,
+              "unit_price": 650
+            },
+            "previous": {
+              "product": "1",
+              "quantity": 2,
+              "unit_price": 500
+            }
+          },
+          "records": {
+            "products": [
+              {
+                "name": "Tea",
+                "price": 500
+              },
+              {
+                "name": "Coffee",
+                "price": 800
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "amount": 1300
             }
           }
         }

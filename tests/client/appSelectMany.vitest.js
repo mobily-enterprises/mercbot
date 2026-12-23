@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import { SELECTED_MOST } from "@local/apps/shared";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
@@ -15,13 +16,13 @@ const APPROVE = { label: "Approve", icon: "done", do: [{ notify: "Approved" }], 
 const REMOVE = { label: "Remove", icon: "close", confirm: "=\"Remove \" + string(size(rows)) + \"?\"", do: [{ markObsolete: { record: "=rows" } }] };
 const LIST = { type: "list", rows: "=data.all", title: "=row.title", empty: "Nothing.", select: { actions: [APPROVE, REMOVE] } };
 
-function screenRuntime() {
+function screenRuntime(rows = ROWS) {
   const runs = [];
   const runtime = reactive({
-    data: { all: ROWS },
+    data: { all: rows },
     loading: new Set(),
     attention: {},
-    lists: { all: { page: 1, sort: "", search: "", total: ROWS.length, capped: false } },
+    lists: { all: { page: 1, sort: "", search: "", total: rows.length, capped: false } },
     dialogs: {},
     state: {},
     screen: { content: [], data: { all: { from: "items" } } },
@@ -97,5 +98,48 @@ describe("a list's select many", () => {
     expect([question.props.title, question.props.confirmLabel, question.props.danger, runs]).toEqual(["Remove 2?", "Remove", true, []]);
     await pressOf(drawn, "AppConfirm", undefined, "onConfirm")();
     expect(runs).toEqual([["content/0/select/actions/1/do", { rows: ["1", "2"], saysItself: false }]]);
+  });
+
+  // One more row than an action takes, each its own id.
+  const MANY = Array.from({ length: SELECTED_MOST + 1 }, (_, at) => ({ id: String(at + 1), title: `Item ${at + 1}` }));
+  const FIRST_MOST = MANY.slice(0, SELECTED_MOST).map((row) => row.id);
+
+  it("Select all picks the rows shown up to the most an action takes, and the action runs with exactly those", async () => {
+    const { runtime, runs } = screenRuntime(MANY);
+    await draw(runtime, async (state) => {
+      state.startSelecting();
+      state.pickAll();
+      await state.pressSelected(state.selectActions[0], () => null);
+    });
+    expect(runs[0]).toEqual(["content/0/select/actions/0/do", { rows: FIRST_MOST, saysItself: true }]);
+  });
+
+  it("picks no row past the most an action takes", async () => {
+    const { runtime, runs } = screenRuntime(MANY);
+    await draw(runtime, async (state) => {
+      state.startSelecting();
+      for (const row of MANY) state.togglePicked(row);
+      await state.pressSelected(state.selectActions[0], () => null);
+    });
+    expect(runs[0]).toEqual(["content/0/select/actions/0/do", { rows: FIRST_MOST, saysItself: true }]);
+  });
+
+  it("Select all pressed again picks none", async () => {
+    const { setup } = await draw(screenRuntime().runtime, (state) => {
+      state.startSelecting();
+      state.pickAll();
+      state.pickAll();
+    });
+    expect([setup.selecting, setup.pickedCount]).toEqual([true, 0]);
+  });
+
+  it("acts only on the picked rows the list still shows", async () => {
+    const { runtime, runs } = screenRuntime();
+    await draw(runtime, async (state) => {
+      pickTwo(state);
+      runtime.data.all = [ROWS[1], ROWS[2]];
+      await state.pressSelected(state.selectActions[0], () => null);
+    });
+    expect(runs[0]).toEqual(["content/0/select/actions/0/do", { rows: ["2"], saysItself: true }]);
   });
 });

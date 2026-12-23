@@ -93,7 +93,12 @@ export function createScreenPictures({ env }) {
     const deadline = Date.now() + PICTURE_MS;
     const work = (async () => {
       browser = await puppeteer.launch({ executablePath, headless: true, args: [...ARGS] });
-      if (stopped) throw new Error("stopped");
+      // The picture's time ended while the browser started: stop() and the close below found none yet, so this one
+      // closes it.
+      if (stopped) {
+        await browser.close().catch(() => {});
+        throw new Error("stopped");
+      }
       const context = await browser.createBrowserContext();
       if (cookies.length) await context.setCookie(...cookies.map((cookie) => ({ ...cookie, domain: new URL(origin).hostname })));
       const page = await context.newPage();
@@ -155,7 +160,8 @@ export function createScreenPictures({ env }) {
     if (!executablePath) {
       return Promise.reject(new GateError(503, "This server can't draw screens: it has no Chromium.", { code: "apps_picture_unavailable" }));
     }
-    if (waiting >= WAITING) {
+    // `waiting` counts the picture being drawn too: WAITING more may wait behind it.
+    if (waiting > WAITING) {
       return Promise.reject(new GateError(429, "Other screens are being drawn just now. Try again in a moment.", { code: "apps_picture_busy" }));
     }
     waiting += 1;

@@ -40,8 +40,12 @@ const drawn = () => renderToString(createSSRApp({
 }));
 
 describe("the account menu's Help and support on a phone", () => {
-  it("opens in the menu itself on a phone, and beside it on a computer", () => {
-    expect([helpHolderAt(390) === MercbotInlineSubmenu, helpHolderAt(1280) === MercbotMenu]).toEqual([true, true]);
+  it("opens in the menu itself on a phone", () => {
+    expect(helpHolderAt(390)).toBe(MercbotInlineSubmenu);
+  });
+
+  it("opens beside the menu on a computer", () => {
+    expect(helpHolderAt(1280)).toBe(MercbotMenu);
   });
 
   it("shows its row alone, said to be closed, until it's tapped", async () => {

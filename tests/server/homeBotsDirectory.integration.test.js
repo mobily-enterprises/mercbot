@@ -9,12 +9,12 @@ import { createServerWith } from "../../server.js";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 import { checkCopyEnv, signUpPerson } from "../support/templateCheck.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
 // D-299: every bot's turn ends with a state note that lists the home's other bots in use, each with what it does: a
 // library bot's template description, a custom bot's (on the general helper, with its own additions) first sentence of
 // its additions; an archived bot isn't there. On a real server, through the routes, on the stand-in model, which keeps
 // every request body (as toneLayers.integration.test.js does).
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -30,15 +30,22 @@ const settings = Object.freeze({
   HOST: "127.0.0.1",
   PORT: "0"
 });
-const REPLY_BOUND_MS = 60_000;
 
 let app;
 let standIn;
 let dataDir;
+/** Each look for a request the stand-in got, run as each request arrives. */
+const looks = new Set();
 
 before(async () => {
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-home-bots-directory-"));
   standIn = await startStandInModel();
+  const keep = standIn.requests.push.bind(standIn.requests);
+  standIn.requests.push = (...asked) => {
+    const kept = keep(...asked);
+    for (const look of looks) look();
+    return kept;
+  };
   const runtimeEnv = await checkCopyEnv({ ...settings, MERCBOT_TEST_AI_URL: standIn.url }, { database: process.env.DB_NAME, dataDir });
   app = await createServerWith({ runtimeEnv });
 });
@@ -56,21 +63,26 @@ async function made(person, method, url, json) {
   return done.body;
 }
 
-/** The first request with tools the AI gets for the reply to `text`, written in the chat at `chat` (its route). */
+/**
+ * The first request with tools the AI gets for the reply to `text`, written in the chat at `chat` (its route): the reply
+ * the route starts asks it, whether the route answers with it or (its bot busy) pending. The cap only catches a hang.
+ */
 async function replyRequest(person, chat, text) {
   const from = standIn.requests.length;
-  const sent = await made(person, "POST", `${chat}/messages`, { text, clientId: randomUUID() });
-  const json = { afterMessageId: sent.messages.at(-1).id, timeZone: "Europe/London", language: "en" };
-  for (const until = Date.now() + REPLY_BOUND_MS; ;) {
-    const answer = await made(person, "POST", `${chat}/reply`, json);
-    if (!answer.pending) break;
-    assert.ok(Date.now() < until, "the reply came within a minute");
-    // jskit-test: fixed-wait - a reply runs on the server, as the chat's page polls for it
-    await new Promise((resolve) => setTimeout(resolve, 500));
+  const withTools = () => standIn.requests.slice(from).find((asked) => asked.tools?.length);
+  let look;
+  const arrived = new Promise((resolve) => {
+    look = () => withTools() && resolve(withTools());
+    looks.add(look);
+  });
+  try {
+    const sent = await made(person, "POST", `${chat}/messages`, { text, clientId: randomUUID() });
+    await made(person, "POST", `${chat}/reply`, { afterMessageId: sent.messages.at(-1).id, timeZone: "Europe/London", language: "en" });
+    look();
+    return await withinOrFail(arrived, "the reply's request to the AI, with tools,", 60_000);
+  } finally {
+    looks.delete(look);
   }
-  const request = standIn.requests.slice(from).find((asked) => asked.tools?.length);
-  assert.ok(request, "the reply asked the AI, with tools");
-  return request;
 }
 
 /** The lines of a request's state note, its last message, from its directory of the home's bots to the line after it. */

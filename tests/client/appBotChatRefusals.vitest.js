@@ -65,10 +65,13 @@ describe("an app's chat refused by the server", () => {
     expect(line).toBe(NO_AI);
   });
 
-  it("keeps its own words for a failure that isn't a refusal", async () => {
+  it("keeps its own words for a send that failed without a refusal", async () => {
     Object.assign(calls, { sendFails: new TypeError("Failed to fetch"), replyFails: null });
     const sent = await inChat((chat) => chat.send({ text: "Hello?" }));
     expect(sent).toContain("Your message didn't send.");
+  });
+
+  it("keeps its own words for a reply that failed without a refusal (502)", async () => {
     Object.assign(calls, { sendFails: null, replyFails: Object.assign(new Error("Request failed with status 502."), { status: 502 }) });
     let line = null;
     await inChat(async (chat) => {

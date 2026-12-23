@@ -484,6 +484,14 @@
             }
           },
           {
+            "table": "budget_categories",
+            "values": {
+              "name": "Eating out",
+              "kind": "Wants",
+              "monthly_limit": 5000
+            }
+          },
+          {
             "table": "transactions",
             "values": {
               "on": "2026-06-03",
@@ -491,6 +499,26 @@
               "category": "Groceries",
               "direction": "Out",
               "amount": 6420
+            }
+          },
+          {
+            "table": "transactions",
+            "values": {
+              "on": "2026-06-06",
+              "description": "Refund",
+              "category": "Groceries",
+              "direction": "In",
+              "amount": 1000
+            }
+          },
+          {
+            "table": "transactions",
+            "values": {
+              "on": "2026-06-04",
+              "description": "Dinner",
+              "category": "Eating out",
+              "direction": "Out",
+              "amount": 7550
             }
           }
         ],
@@ -500,7 +528,10 @@
               "shows": [
                 "Groceries",
                 "64.20 of 400.00",
-                "335.80 left"
+                "335.80 left",
+                "Eating out",
+                "75.50 of 50.00",
+                "25.50 over"
               ]
             }
           }
@@ -683,7 +714,8 @@
       "code": "// Each spending category with what's been spent in it this month (money out: anything not marked In), against its\n// monthly limit.\nasync function main() {\n  const first = today().slice(0, 8) + \"01\";\n  const rows = [];\n  // A read gives one page (at most 100), so a long list of categories is read page by page, and each page's spending is\n  // added up in the store for that page's categories alone, every one of them (all: true): each sum reads no more groups\n  // than the page has categories, and none for money in an Income category or in none.\n  for (let page = 1; ; page += 1) {\n    const categories = await records.list(\"budget_categories\", { where: \"=kind != \\\"Income\\\"\", sort: \"name\", limit: 100, page });\n    if (categories.length) {\n      const ids = categories.map((category) => String(category.id));\n      const out = await records.totals(\"transactions\", { groupBy: \"category\", all: true, sum: \"amount\", where: \"=direction != \\\"In\\\" && on >= params.first && category in params.ids\", params: { first, ids } });\n      const spent = new Map(out.map((group) => [String(group.key), Number(group.total || 0)]));\n      rows.push(...categories.map((category) => ({ id: category.id, name: category.name, kind: category.kind || \"\", limit: Number(category.monthly_limit || 0), spent: spent.get(String(category.id)) || 0 })));\n    }\n    if (categories.length < 100) return rows;\n  }\n}\n",
       "tests": [
         {
-          "name": "each spending category, income and last year left out",
+          "name": "each spending category, income, money in and earlier months left out",
+          "today": "2026-06-08",
           "input": null,
           "records": {
             "budget_categories": [
@@ -704,6 +736,27 @@
                 "category": "1",
                 "direction": "Out",
                 "amount": 999
+              },
+              {
+                "on": "2026-06-03",
+                "description": "Supermarket",
+                "category": "1",
+                "direction": "Out",
+                "amount": 6420
+              },
+              {
+                "on": "2026-06-06",
+                "description": "Refund",
+                "category": "1",
+                "direction": "In",
+                "amount": 1000
+              },
+              {
+                "on": "2026-05-31",
+                "description": "Last month",
+                "category": "1",
+                "direction": "Out",
+                "amount": 500
               }
             ]
           },
@@ -713,7 +766,7 @@
               "name": "Groceries",
               "kind": "Needs",
               "limit": 40000,
-              "spent": 0
+              "spent": 6420
             }
           ]
         },

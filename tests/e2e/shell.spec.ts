@@ -7,12 +7,20 @@ import { MADE_UP, botNamed, cleanupAfterEach, connectTestDb, directChat, expect,
 // are in what it reads, and none of its messages are in theirs. Most tests use the person's direct chat with Otto, which
 // its row in the chat list opens. The target's AI is the stand-in model, so Otto answers that it runs on one
 // (tools/standInModel.mjs), as a reply says in the chat. Run with:
-// vibe64-helper playwright --target test-app test tests/e2e/shell.spec.ts
+// vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/shell.spec.ts
 const STAND_IN_TEXT = "This copy runs on a stand-in model, which only plays the bot templates' first steps.";
 const STAND_IN_REPLY = new RegExp(`^${STAND_IN_TEXT.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}$`, "u");
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
+/** The account's theme put back as the fixtures left it, whatever failed in the test (the shell's own call, botsApi.js). */
+async function systemTheme(page: Page) {
+  const { csrfToken } = await (await page.request.get("/api/session")).json();
+  await page.request.patch("/api/settings/preferences", {
+    headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
+    data: JSON.stringify({ data: { type: "user-preferences", attributes: { theme: "system" } } })
+  });
+}
 
 // The file's own home, made once by the first test that needs it (ownHome), and the database connection that removes it.
 let own: Awaited<ReturnType<typeof homeWithBen>> | null = null;
@@ -354,6 +362,7 @@ test("the search palette lists chats then commands, and runs what is chosen", as
   // A theme applies at once and is saved to the account, as Settings → Preferences saves it. System puts it back.
   // JSKIT then shows the home's own variant of it (v-theme--workspace-dark), as it does from the start.
   const savedTheme = async () => /"theme":"(\w+)"/u.exec(await (await page.request.get("/api/settings")).text())?.[1];
+  cleanup.after(() => systemTheme(page));
   for (const [theme, shown] of [["Dark", "dark"], ["System", "light"]]) {
     await page.keyboard.press("Control+k");
     await page.keyboard.type("Theme");
@@ -374,14 +383,7 @@ test("the status bar's colour follows a theme chosen in the shell", async ({ pag
   expect(await bar()).toEqual(["#f9f9ff", "#f9f9ff"]);
   const palette = page.getByRole("dialog", { name: "Search" });
   const options = palette.getByRole("listbox", { name: "Results" }).getByRole("option");
-  cleanup.after(async () => {
-    // The account's theme as the fixtures left it, whatever failed here (the shell's own call, botsApi.js).
-    const { csrfToken } = await (await page.request.get("/api/session")).json();
-    await page.request.patch("/api/settings/preferences", {
-      headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
-      data: JSON.stringify({ data: { type: "user-preferences", attributes: { theme: "system" } } })
-    });
-  });
+  cleanup.after(() => systemTheme(page));
   for (const [theme, colour] of [["Dark", "#111318"], ["System", "#f9f9ff"]]) {
     await page.keyboard.press("Control+k");
     await page.keyboard.type("Theme");

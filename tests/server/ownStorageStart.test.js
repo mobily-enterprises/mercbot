@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import childProcess from "node:child_process";
+import { once } from "node:events";
+import { syncBuiltinESMExports } from "node:module";
 import test from "node:test";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { standInRclone, webdavSettings } from "../support/standInRclone.mjs";
@@ -40,9 +43,27 @@ test("two uses of a home's storage asked for together share one rclone's start",
   assert.deepEqual((await events()).map(({ event }) => event), ["start"]);
 });
 
+/** The processes remoteMounts.js starts from here on, as Node holds them, so the test waits on their own exit. */
+function spawned(context) {
+  const children = [];
+  const spawn = childProcess.spawn;
+  context.mock.method(childProcess, "spawn", (...args) => {
+    const child = spawn(...args);
+    children.push(child);
+    return child;
+  });
+  syncBuiltinESMExports();
+  context.after(() => {
+    context.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  return children;
+}
+
 // It's asked 100 times, 150 ms apart (15 s), on a clock the test moves.
 test("a home's storage whose rclone never answers is refused as not opened now, and that rclone is killed", async (context) => {
   const { mounts, events } = await standInRclone(context, { serves: false });
+  const children = spawned(context);
   const clock = moduleClock(context, MOUNTS);
   const opening = mounts.folder("7", webdavSettings("first-password"));
   const refused = assert.rejects(opening, { message: "Your storage couldn't be opened right now." });
@@ -50,19 +71,12 @@ test("a home's storage whose rclone never answers is refused as not opened now, 
   while (!(await events()).length) await new Promise((resolve) => setImmediate(resolve));
   for (let tries = 0; tries < 100; tries += 1) await clock.passTimeout(150);
   await refused;
-  const [started] = await events();
-  // Killed, it's gone once Node has heard it end, a moment after; the bound only catches one never killed.
-  const alive = () => {
-    try {
-      process.kill(started.pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  const giveUpAt = Date.now() + 10_000;
-  while (alive() && Date.now() < giveUpAt) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(alive(), false, "the rclone that never answered was killed");
+  const rclones = children.filter((child) => child.spawnargs[1] === "rcd");
+  assert.equal(rclones.length, 1, "one rclone started");
+  const [rclone] = rclones;
+  // Killed, it has ended once Node has heard it: its exit, awaited unless already heard.
+  if (rclone.exitCode === null && rclone.signalCode === null) await once(rclone, "exit");
+  assert.equal(rclone.signalCode, "SIGKILL", "the rclone that never answered was killed");
   assert.deepEqual((await events()).map(({ event }) => event), ["start"], "it was killed, not asked to stop");
 });
 

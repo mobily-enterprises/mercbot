@@ -2,6 +2,7 @@ import { nextTick, reactive, ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { renderedWithPresses } from "./ssrPresses.js";
+import { wordsIn } from "./ssrRendered.js";
 
 // Your apps as bubbles (amazing mode, P8, plan item 24; decided 21 Dec: the home's pinned apps, the apps the person has
 // open and their own drafts): which float and in what order, at most six then "more"; a tap opening the app the one way
@@ -113,18 +114,27 @@ function dockOf(apps = [], active = "") {
   };
 }
 
-/** The bubbles drawn after the home's apps were read, and whatever `drive` then did. */
-async function bubbles({ apps = [CALENDAR, SHOP, MINE], pins = ["a-calendar"], opened = [], phone = false, canManage = true, drive = () => {} } = {}) {
-  home.read = Promise.resolve({ apps, pins, canManage });
+/**
+ * The bubbles drawn after the home's apps were read (with `answer`, by default `apps`, `pins` and `canManage`), and
+ * whatever `drive` then did. With `read` false nothing is read before `drive`.
+ */
+async function bubbles({ apps = [CALENDAR, SHOP, MINE], pins = ["a-calendar"], opened = [], phone = false, canManage = true, answer = null, read = true, drive = () => {} } = {}) {
+  home.read = answer || Promise.resolve({ apps, pins, canManage });
   const { dock, told } = dockOf(opened);
   const centred = [];
   const shown = await renderedWithPresses(MercbotAppBubbles, { dock, me: "7", phone, onCenter: () => centred.push("center") }, {
     drive: async (setup) => {
-      await setup.load();
+      if (read) await setup.load();
       await drive(setup);
     }
   });
   return { ...shown, told, centred };
+}
+/** A read of the home's apps that failed, its failure already seen to so it waits for the bubbles to read it. */
+function failedRead() {
+  const answer = Promise.reject(new Error("offline"));
+  answer.catch(() => {});
+  return answer;
 }
 // The buttons floating over the chat, before the cards (drawn in place here, open or not).
 const labels = (html) => [...html.split("class=\"v-dialog\"")[0].matchAll(/<button[^>]*aria-label="([^"]*)"/gu)].map(([, label]) => label);
@@ -188,6 +198,39 @@ describe("the bubbles", () => {
   it("offers Update all only to the home's owners and admins", async () => {
     const { text } = await bubbles({ apps: [SHOP], pins: [], canManage: false, drive: (setup) => { setup.appsOpen = true; } });
     expect(text.includes("Update all")).toBe(false);
+  });
+
+  it("says in the apps card that the home's apps couldn't load, with Try again, and floats only the +", async () => {
+    const { html } = await bubbles({ answer: failedRead(), drive: (setup) => { setup.appsOpen = true; } });
+    expect([wordsIn(html, /role="alert"/u), labels(html)]).toEqual([["The home's apps couldn't load. Try again"], ["More apps: BotApp Center"]]);
+  });
+
+  it("floats the home's apps once Try again's read answers, the problem gone", async () => {
+    const { html } = await bubbles({
+      answer: failedRead(),
+      drive: async (setup) => {
+        home.read = Promise.resolve({ apps: [CALENDAR], pins: ["a-calendar"], canManage: true });
+        await setup.load();
+        setup.appsOpen = true;
+      }
+    });
+    expect([wordsIn(html, /role="alert"/u), labels(html)]).toEqual([[], ["Calendar", "More apps: BotApp Center"]]);
+  });
+
+  it("floats the later read's apps when an earlier read answers after it", async () => {
+    let earlier = null;
+    const { html } = await bubbles({
+      read: false,
+      drive: async (setup) => {
+        home.read = new Promise((resolve) => { earlier = resolve; });
+        const first = setup.load();
+        home.read = Promise.resolve({ apps: [STOCK], pins: ["a-stock"], canManage: true });
+        await setup.load();
+        earlier({ apps: [CALENDAR], pins: ["a-calendar"], canManage: true });
+        await first;
+      }
+    });
+    expect(labels(html)).toEqual(["Stock", "More apps: BotApp Center"]);
   });
 
   it("folds into one apps bubble on a phone while the composer has the focus (the keyboard is up)", async () => {

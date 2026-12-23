@@ -140,8 +140,14 @@ test("Study: of 120 books read, the course form offers the first 100 by title an
   }
   // Each read: one part, summarised.
   await gate.importRecords(ctx, "book_parts", made.map((record) => ({ [ids["book_parts.book"]]: String(record.id), [ids["book_parts.position"]]: "1", [ids["book_parts.summary"]]: "Read." })));
+  // The course form, in the New course dialog of Learn as Study shows it.
+  const template = __testables.TEMPLATES.find((entry) => entry.key === "study");
+  const learn = expandApp(template.definition, templateTables(template)).screens.learn;
+  const dialog = learn.content.findIndex((part) => part.type === "dialog" && part.key === "new_course");
+  const form = learn.content[dialog].content.findIndex((part) => part.type === "form");
   const choices = async (search = "") =>
-    (await runtime.linkChoices(ctx, { slug: app.slug, version: "live", screen: "learn", path: "content/6/content/0", field: "book", search })).items.map((item) => item.title);
+    (await runtime.linkChoices(ctx, { slug: app.slug, version: "live", screen: "learn", path: `content/${dialog}/content/${form}`, field: "book", search }))
+      .items.map((item) => item.title);
   assert.deepEqual(await choices(), titles.slice(0, 100));
   assert.deepEqual(await choices("Shelf book 120"), ["Shelf book 120"]);
 });

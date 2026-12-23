@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { createOpenBaoKeeper, openBaoKeeperFrom, openBaoSettings } from "../../packages/account/src/server/openBaoKeeper.js";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
@@ -606,11 +606,29 @@ test("an authority's certificate that isn't a PEM certificate refuses every home
   assert.ok(logged.every((line) => !line.includes("s3cr3t") && !line.includes("czNjcjN0")));
 });
 
+// One connection pool and one set of the account feature's handles for the file's Vault tests, opened by the first of
+// them and closed after every test's own cleanup has run; each test makes its own owner and home.
+let shared = null;
+after(async () => {
+  if (!shared) return;
+  const { stop, knex } = await shared;
+  await stop();
+  await knex.destroy();
+});
+function vaultHandles() {
+  shared ??= (async () => {
+    const knex = await connectTestDatabase();
+    const stops = [];
+    const { features } = await ownedHandles(knex, { after: (work) => stops.push(work) }, { "mercbot.account": ACCOUNT_OWNS });
+    return { knex, features, stop: async () => { while (stops.length) await stops.pop()(); } };
+  })();
+  return shared;
+}
+
 /** A home with its owner and a Vault built on the keeper given (null: Mercbot's own). */
 async function vaultOn(context) {
-  const knex = await connectTestDatabase();
+  const { knex, features } = await vaultHandles();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const [owner] = await knex("users")
     .insert({ auth_provider: "test", auth_provider_user_sid: `kk-${stamp}`, email: `kk-${stamp}@example.com`, username: `kk${stamp}`, display_name: "Ola" })
@@ -619,7 +637,6 @@ async function vaultOn(context) {
   const [home] = await knex("workspaces").insert({ slug: `kk-${stamp}`, name: `Keeper ${stamp}`, owner_user_id: owner.id, is_personal: false }).returning("id");
   cleanup.after(() => knex("workspaces").where({ id: home.id }).del());
   await knex("workspace_memberships").insert({ workspace_id: home.id, user_id: owner.id, role_sid: "owner", status: "active" });
-  const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
   const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
   const account = (keeper) => {

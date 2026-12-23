@@ -824,9 +824,9 @@ test("a card's buttons are checked: their words, steps and showIf, and how many 
     { path: "screens.list.content[1].onCard", message: "is how many of the buttons show on the card, 0 to 1; the rest are in its ⋮ menu." },
     { path: "screens.list.content[1].actions[0].colour", message: "a card's button has only label, icon, do, confirm, undo and showIf." }
   ]);
-  assert.deepEqual([...new Set(cards({ actions: [{ label: "On leave", do: [], showIf: "=row.nope" }] }).map((error) => error.path))].sort(), [
-    "screens.list.content[1].actions[0].do",
-    "screens.list.content[1].actions[0].showIf"
+  assert.deepEqual(cards({ actions: [{ label: "On leave", do: [], showIf: "=row.nope" }] }), [
+    { path: "screens.list.content[1].actions[0].showIf", message: 'users has no field "nope". Did you mean "name"?' },
+    { path: "screens.list.content[1].actions[0].do", message: "needs at least one step, run on the card's record." }
   ]);
 });
 

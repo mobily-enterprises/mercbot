@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Knex } from "knex";
 import type { Locator } from "@playwright/test";
 import { COMPUTER, SIZES, amazingDevice, animatedCount, animatedWhereSince, card, menuItem, mercbot, settled, standing, tapCounter, tapMoving } from "./amazing";
-import { connectTestDb, expect, homeApi, homeWithBen, makeChat, seedMessage, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, guardedSharedPage, homeApi, homeWithBen, makeChat, seedMessage, shell, test, type Page } from "./harness";
 
 // Amazing mode's Milestone 6 walked in a real browser (plan item 45; amazing-journeys.md J14, and items 42 and 44):
 // hiring a bot from Mercbot's Hire card, a phone-only day (the bubbles in reach and folding while she types, a peek at
@@ -24,7 +24,7 @@ import { connectTestDb, expect, homeApi, homeWithBen, makeChat, seedMessage, she
 // One home of the file's own (harness.ts homeWithBen: Ben Rossi a member, the owner's bot Chef, Mercbot its main bot),
 // with rooms "Launch party" (Ben and Chef; Ben wrote there) and "Accounts" (Chef), made once for the file and removed
 // after it. The page's clock is the test's to move (a hold, a drag settling back), running as usual otherwise.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m6.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/amazing-journeys-m6.spec.ts
 
 // Chromium's own stand-in camera (a moving test picture) plays the phone's camera, as vault.spec.ts has it.
 test.use({ permissions: ["camera"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -53,6 +53,8 @@ type Shared = {
   page: Page;
 };
 let shared: Shared;
+// The API guard on the shared page (harness.ts guardedSharedPage), checked after each test.
+let guard: Awaited<ReturnType<typeof guardedSharedPage>> | undefined;
 
 /** Mercbot's own chat open, once it shows. */
 async function inMercbotsChat(page: Page) {
@@ -84,9 +86,14 @@ const middleOf = async (target: Locator) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, left: box.x };
 };
 
+// The API guard: on each test's own context (apiGuard) and on the shared page (guard.check), after each test.
+test.use({ apiGuard: true });
+test.afterEach(async () => guard?.check());
+
 test.beforeAll(async ({ browser }) => {
   const knex = connectTestDb();
-  const page = await browser.newPage({ viewport: COMPUTER });
+  guard = await guardedSharedPage(browser, { viewport: COMPUTER });
+  const page = guard.page;
   const home = await homeWithBen(page, knex, { people: 1, bots: 1 });
   const owner = await knex("users").where({ id: home.owner }).first("display_name");
   const rooms = {
@@ -115,7 +122,7 @@ test.afterEach(async () => {
 
 test.afterAll(async () => {
   if (!shared) return;
-  await shared.page.close().catch(() => null);
+  await guard?.close().catch(() => null);
   await shared.home.remove();
   await shared.knex.destroy();
 });
@@ -367,13 +374,14 @@ test("from the keyboard alone: a room tile's More opens its menu, the arrows and
   await page.keyboard.press("Enter");
   const favourite = page.getByRole("menu").getByRole("menuitem", { name: /favourites$/u }).first();
   await expect(favourite).toBeVisible();
-  const wanted = (await favourite.innerText()).trim();
+  // Launch party is never a favourite before this test: its menu offers to add it.
+  await expect(favourite).toHaveText("Add to favourites");
   for (let presses = 1; !(await favourite.evaluate((element) => element === document.activeElement)); presses += 1) {
     if (presses > 10) throw new Error("10 presses of the down arrow never reached the favourites item");
     await page.keyboard.press("ArrowDown");
   }
   await page.keyboard.press("Enter");
-  await expect.poll(async () => (await roomNow("launch")).place.pinPosition === null).toBe(wanted !== "Add to favourites");
+  await expect.poll(async () => (await roomNow("launch")).place.pinPosition !== null, "Launch party is a favourite").toBe(true);
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
 });

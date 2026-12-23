@@ -6,6 +6,7 @@ import { createAccountService } from "../../packages/account/src/server/accountS
 import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
@@ -18,15 +19,9 @@ async function setup(context) {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
-  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const [owner] = await knex("users")
-    .insert({ auth_provider: "test", auth_provider_user_sid: `ack-${stamp}`, email: `ack-${stamp}@example.com`, username: `ack${stamp}`, display_name: "Olive" })
-    .returning("id");
-  cleanup.after(() => knex("users").where({ id: owner.id }).del());
-  const [home] = await knex("workspaces").insert({ slug: `ack-${stamp}`, name: `Kinds ${stamp}`, owner_user_id: owner.id, is_personal: false }).returning("id");
-  cleanup.after(() => knex("workspaces").where({ id: home.id }).del());
-  await knex("workspace_memberships").insert({ workspace_id: home.id, user_id: owner.id, role_sid: "owner", status: "active" });
-  return { knex, cleanup, ownerId: String(owner.id), homeId: String(home.id) };
+  const [ownerId] = await newPeople({ knex, cleanup }, ["Olive"]);
+  const { homeId } = await newHome({ knex, cleanup }, ownerId, { name: "Kinds", slug: "ack" });
+  return { knex, cleanup, ownerId, homeId };
 }
 
 /** Whether a row is refused by the database, naming the check that refused it. */
@@ -92,11 +87,8 @@ test("a try of a typed password is a Test or a save: any other is refused by the
 
 test("an account's watches and tries go with the account, and a person's tries with the person", async (context) => {
   const { knex, cleanup, ownerId, homeId } = await setup(context);
-  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const [other] = await knex("users")
-    .insert({ auth_provider: "test", auth_provider_user_sid: `ack-o-${stamp}`, email: `ack-o-${stamp}@example.com`, username: `acko${stamp}`, display_name: "Otto" })
-    .returning("id");
-  cleanup.after(() => knex("users").where({ id: other.id }).del());
+  const [otherId] = await newPeople({ knex, cleanup }, ["Otto"]);
+  const other = { id: otherId };
   const [account] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: ownerId, plugin_id: "vibe64", name: "" }).returning("id");
   const [kept] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: ownerId, plugin_id: "email", name: "" }).returning("id");
   await knex("connector_watches").insert({ workspace_id: homeId, account_id: account.id, input: { condition: "question" } });

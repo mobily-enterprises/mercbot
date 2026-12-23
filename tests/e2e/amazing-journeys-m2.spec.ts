@@ -1,7 +1,7 @@
 import type { Knex } from "knex";
 import { COMPUTER, SIZES, amazingDevice, landedOn, noted, rangFor, settled, standing, tapCounter } from "./amazing";
 import { expectAxeContrast } from "./axe";
-import { connectTestDb, expect, homeWithBen, makeChat, seedMessage, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, guardedSharedPage, homeWithBen, makeChat, seedMessage, shell, test, type Page } from "./harness";
 
 // Amazing mode's Milestone 2 walked in a real browser (plan item 21; amazing-journeys.md J5, J6, J14's alerts and J15):
 // someone writes to the person from another room, a bot needs their OK while they're elsewhere, and coming back after a
@@ -22,7 +22,7 @@ import { connectTestDb, expect, homeWithBen, makeChat, seedMessage, shell, test,
 // with three rooms: "Launch party" (Ben and Chef), "Accounts" (Chef) and "Garden club" (Ben), made once for the file and
 // removed after it. The device is in amazing mode (shellPreferences.js, this device's localStorage), past its first
 // visits, and seen just now (no While you were away) unless a test says it was away.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m2.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/amazing-journeys-m2.spec.ts
 
 /** J5's and J6's taps (amazing-journeys.md): Go there, the answer (sending, or the card's button), and back. */
 const J5 = { go: 1, send: 1, back: 1 };
@@ -40,6 +40,8 @@ type Shared = {
   page: Page;
 };
 let shared: Shared;
+// The API guard on the shared page (harness.ts guardedSharedPage), checked after each test.
+let guard: Awaited<ReturnType<typeof guardedSharedPage>> | undefined;
 
 /** The calls on the page, and one by its room. */
 const calls = (page: Page) => page.getByRole("region", { name: "Calls from other rooms" });
@@ -107,9 +109,14 @@ async function openHome(page: Page) {
   page.off("response", listed);
 }
 
+// The API guard: on each test's own context (apiGuard) and on the shared page (guard.check), after each test.
+test.use({ apiGuard: true });
+test.afterEach(async () => guard?.check());
+
 test.beforeAll(async ({ browser }) => {
   const knex = connectTestDb();
-  const page = await browser.newPage({ viewport: COMPUTER });
+  guard = await guardedSharedPage(browser, { viewport: COMPUTER });
+  const page = guard.page;
   const home = await homeWithBen(page, knex, { people: 1, bots: 1 });
   const owner = await knex("users").where({ id: home.owner }).first("display_name");
   const rooms = {
@@ -133,7 +140,7 @@ test.afterEach(async () => {
 
 test.afterAll(async () => {
   if (!shared) return;
-  await shared.page.close().catch(() => null);
+  await guard?.close().catch(() => null);
   await shared.home.remove();
   await shared.knex.destroy();
 });
@@ -327,6 +334,12 @@ for (const size of SIZES) {
     const composer = await standing(shell.composer(page));
     if (box.bottom > composer.top && box.top < composer.bottom) wrong.coversComposer = { call: box, composer };
     if (size.width < 600 && (box.left > 8.5 || box.right < size.width - 8.5)) wrong.strip = box;
+    // Nor anything the header holds (the menu, Mercbot, his doors): each stays a tap away while it shows.
+    const header = page.locator("header.mb-amazing");
+    for (const name of await header.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label") || button.textContent?.trim() || ""))) {
+      const at = await standing(header.getByRole("button", { name, exact: true }).first());
+      if (at.under.includes("mb-room-call")) wrong[`covers ${name}`] = at;
+    }
     expect(wrong, "the call's place").toEqual({});
     if (size.width < 600) {
       // A phone's strip: swiped up, it folds into its room's mark as Not now does.

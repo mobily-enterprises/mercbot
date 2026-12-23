@@ -41,8 +41,9 @@ const WORK = {
 
 /** The part on a screen whose runtime answers `available` with `listed`, every ask kept. */
 async function part({ listed, version = "live", answers = {} }) {
-  // The part reads again when its window regains focus (back from connecting an account), as a page would.
-  globalThis.window ??= new EventTarget();
+  // The part reads again when its window regains focus (back from connecting an account), as a page would: the test's
+  // own window, stubbed (and so restored after it, vite.config.mjs unstubGlobals), shared by the parts it mounts.
+  if (!(globalThis.window instanceof EventTarget)) vi.stubGlobal("window", new EventTarget());
   const asked = [];
   const runtime = {
     version,

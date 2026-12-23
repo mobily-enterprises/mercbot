@@ -3,7 +3,8 @@ import { definitionFrom, definitionInput } from "./viewTools.js";
 import { z } from "zod";
 import { FIELD_TYPES } from "@local/apps/server/registry";
 import {
-  APP_ICON_NAMES, DATA_REFERENCE, JOB_EVERY, MOST_CHOICES, MOVE_ROLES, TABLE_CHECKS_MAX, chipsIn, expandApp, fieldByNames, tooManyChips, usesScript
+  APP_ICON_NAMES, DATA_REFERENCE, JOB_EVERY, MOST_CHOICES, MOVE_ROLES, TABLE_CHECKS_MAX, chipsIn, expandApp, fieldByNames, tooManyChips,
+  usesScript
 } from "@local/apps/shared";
 import { SCRIPT_GUIDE, writeScript } from "./scriptWriter.js";
 import { buildBuilderTemplateTools } from "./builderTemplateTools.js";
@@ -319,7 +320,6 @@ const FIELD_RENAME_INPUT = z.object({
  * @param {object} shared
  * @param {import("@local/apps/server/types").Apps} shared.apps
  * @param {import("./types.js").CallOptions} shared.call the turn's call options: everything in its home
- * @param {string | null} [shared.userId] the person the Builder works for, whom an app it makes is recorded as made for
  * @param {string | null} [shared.botId] the Builder, recorded as the app's maker
  * @param {() => Promise<{ type: string, id: string, name: string }>} shared.actor the bot, as the audit names it
  * @param {() => Promise<object>} shared.ctx the data gate's context for this bot
@@ -331,8 +331,8 @@ const FIELD_RENAME_INPUT = z.object({
  * @param {(path: string) => boolean} shared.drewPicture whether make_picture drew the picture at this path in this reply
  * @param {Set<string>} shared.skillsRead the skills read in this reply (skillTools.js)
  * @param {import("./types.js").ChatModel} shared.model the turn's model, which looks at a tryout's picture (app_try's look)
- * @param {string | null} shared.userId the person the Builder works for, from the turn itself, whom a tryout's picture is
- *   drawn signed in as (app_try's look)
+ * @param {string | null} shared.userId the person the Builder works for, from the turn itself: an app it makes is
+ *   recorded as made for them, and a tryout's picture is drawn signed in as them (app_try's look)
  */
 export function buildBuilderTools({
   apps, call, userId = null, botId = null, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture = () => false,

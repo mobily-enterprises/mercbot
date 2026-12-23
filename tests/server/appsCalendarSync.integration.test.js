@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { lockWaiters } from "../support/lockWaits.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -61,13 +62,13 @@ function heldGoogle(runs, knex) {
   // Looks at the database until the other run waits on a lock or has ended; after 10 seconds, which only a hang takes,
   // the held read fails in words, so its run is kept failed with them.
   const watchForWaiting = async () => {
-    const end = Date.now() + 10_000;
+    const end = performance.now() + 10_000;
     while (!released) {
-      const [{ waiting }] = await knex.raw("select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").then((result) => result.rows);
+      const waiting = await lockWaiters(knex);
       // Or the other run ended without reading: it found the calendar's lease held (layerSchedule.js `lease`, D-15).
       const [{ ended }] = await knex.raw("select count(*)::int as ended from app_script_runs").then((result) => result.rows);
       if (waiting > 0 || ended >= runs - 1) release();
-      else if (Date.now() > end) refuse(new Error(`Google's stand-in: the other sync never read, waited on a lock or ended (${waiting} waiting, ${ended} ended).`));
+      else if (performance.now() > end) refuse(new Error(`Google's stand-in: the other sync never read, waited on a lock or ended (${waiting} waiting, ${ended} ended).`));
       else await new Promise((resolve) => setTimeout(resolve, 25));
     }
   };

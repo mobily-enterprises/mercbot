@@ -4,9 +4,9 @@ import { copyFile, mkdir, readdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { after, before } from "node:test";
 import { createServer } from "../../server.js";
-import { createNotices } from "../../packages/notices/src/server/notices.js";
 import { browser } from "../support/browser.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { listenedNotices } from "../support/noticesListening.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
@@ -162,19 +162,11 @@ before(async () => {
   cleanup.after(() => knex.destroy());
   app = await serverIn(await copyWith({ workspaceInvitations: { enabled: true } }), { gate: false });
   cleanup.after(() => app.close());
-  // The listener connects in the background: a probe notice, sent until it's heard, says it is listening.
-  notices = createNotices({ knex });
+  // The listener connects in the background; once its LISTEN is answered, every notice the server sends reaches it.
+  const listener = listenedNotices(knex);
+  notices = listener.notices;
   cleanup.after(() => notices.close());
-  // A probe sent before it listens is lost, so it's sent again each time it goes unheard for a moment.
-  let listening;
-  const probe = new Promise((resolve) => (listening = resolve));
-  notices.subscribe("bots", "probe", () => listening(true));
-  let heardProbe = false;
-  for (let tries = 0; tries < 25 && !heardProbe; tries += 1) {
-    await notices.publish("bots", "probe", { type: "probe" });
-    heardProbe = await within(probe, 200, false);
-  }
-  assert.ok(heardProbe, "the test's listener hears notices");
+  await listener.listened;
   notices.subscribeAll("bots", (event, key) => everyone.push({ key, event }));
   owner = await signUp("owner");
   other = await signUp("other");

@@ -27,5 +27,5 @@ test("an app on the old workouts takes the new template, keeps every record wher
   assert.deepEqual(after.workouts.map((record) => record[whose]?.id), after.workouts.map(() => String(home.userId)), "Pat's own");
   assert.deepEqual((await gate.read(kim, "workouts")).records.map((record) => [record.id, record[whose]?.id]), [[kimsId, kim.actor.id]], "Kim's own");
   assert.deepEqual(await shown("log", "workouts_shown", "kind"), ["Swim", "Run"]);
-  assert.deepEqual((await shown("calendar", "workouts_shown", "kind")).sort(), ["Run", "Swim"], "Pat's own on the calendar");
+  assert.deepEqual(await shown("calendar", "workouts_shown", "kind"), ["Run", "Swim"], "Pat's own on the calendar, by their day");
 });

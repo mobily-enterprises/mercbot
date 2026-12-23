@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// One connection pool for the file, closed after every test's own cleanup has run.
+const knex = await connectTestDatabase();
+after(() => knex.destroy());
 
 // The CHECK rules the migrations after the baseline added, kept by the database as well as by the code that writes the
 // rows: a row past one, which no code of Mercbot's writes, is refused there too, naming the rule. Each test writes the
@@ -9,9 +13,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 /** A home of its own with its person and a bot, gone when the test ends. */
 async function setup(context) {
-  const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const [person] = await knex("users")
     .insert({ auth_provider: "test", auth_provider_user_sid: `ckr-${stamp}`, email: `ckr-${stamp}@example.com`, username: `ckr${stamp}`, display_name: "Rita" })

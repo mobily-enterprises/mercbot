@@ -28,7 +28,8 @@ export async function makeHome(knex, name = "views") {
  * scripts run. Calls are the maker's: `options` are their request's in the home and `ctx` the bot's gate ctx there.
  * `optionsIn(homeId, userId)` are a person's request options in another home (makeHome); `person(userId)` is a
  * person as views.retire and bringBack take them, with their own `options` in the home. `viewsRuntime(runtime)` gives the
- * runtime views run their queries on (the runtime itself unless a test stands in for a failure).
+ * runtime views run their queries on (the runtime itself unless a test stands in for a failure). `listened` resolves once
+ * the notices' connection listens (startApps).
  */
 export async function viewsFixture(context, { viewsRuntime = (runtime) => runtime } = {}) {
   const knex = await connectTestDatabase();
@@ -64,7 +65,7 @@ export async function viewsFixture(context, { viewsRuntime = (runtime) => runtim
     options: optionsIn(workspaceId, userId)
   });
   const whenDone = (cleanUp) => afterAll.get(knex).push(cleanUp);
-  return { knex, notices, registry, gate, apps, runtime, views, ctx, options, optionsIn, workspaceId, maker: home.userId, other, person, bot, whenDone };
+  return { knex, notices, listened: home.listened, registry, gate, apps, runtime, views, ctx, options, optionsIn, workspaceId, maker: home.userId, other, person, bot, whenDone };
 }
 
 /** A table's new record by field names. */

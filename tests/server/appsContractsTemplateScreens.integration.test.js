@@ -26,7 +26,7 @@ test("Timeline shows the contracts that ended in the last 90 days or end later, 
   await gate.create(ctx, "contracts", { title: "Cloud hosting", kind: "Software", starts: day(-30), ends: day(200), status: "Active" });
   await gate.create(ctx, "contracts", { title: "Open-ended", kind: "Other", starts: day(-30), status: "Active" });
 
-  assert.deepEqual((await shown("timeline", "contracts_shown", "title")).sort(), ["Cloud hosting", "Old cleaning"]);
+  assert.deepEqual(await shown("timeline", "contracts_shown", "title"), ["Old cleaning", "Cloud hosting"], "by when they started");
 });
 
 // A contract marked as ending asks only for its end: Ending soon lists it by that, as its chip says, never by a notice

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import { moveNotes, standaloneNotes } from "../../packages/bots/src/server/notesMove.js";
+import { moveNotes, runNotesMove, standaloneNotes } from "../../packages/bots/src/server/notesMove.js";
 import { openStandaloneFiles } from "../../packages/files/src/server/standaloneFiles.js";
 import { seedChat, seedChats, seedMessages } from "../support/chatFixtures.mjs";
 import { homeOfPeople } from "../support/homes.mjs";
@@ -220,4 +220,42 @@ test("with a files bucket, the command refuses a working copy that isn't an empt
   const fix = /set MERCBOT_FILES_DIR to an empty folder of this command's own, never a server's/u;
   await assert.rejects(openStandaloneFiles({ env: testServerEnv({ ...bucket, MERCBOT_FILES_DIR: dir }), knex }), fix);
   await assert.rejects(openStandaloneFiles({ env: testServerEnv(bucket), knex }), fix);
+});
+
+// A bot holds at most 100 notes: a file adds its newest lines up to the bot's room, and the next file of the same bot,
+// in the same run, counts what the first added. The dry run's plan says so as the write does.
+test("a bot's notes stop at 100: a file adds its newest lines up to that, and its next file adds nothing", async (t) => {
+  const { dir, store, storageOf } = await filesIn(t);
+  const { homeId, people: [anna] } = await homeOfPeople({ knex, cleanup: t }, ["Anna"]);
+  const [coach] = (await knex("bots").insert({ workspace_id: homeId, made_by: anna, name: "Coach", color: "#1E86FC", library_template: "coach" }).returning("id")).map((row) => String(row.id));
+  const [held, first, second] = await seedChats(knex, homeId, ["Held", "First", "Second"].map((title) => ({ kind: "private", title, people: [anna], bots: [coach] })));
+  const context = systemContext("seed").forWorkspace(homeId);
+  await notes.addMany({ botId: coach, chatId: held, texts: Array.from({ length: 98 }, (_, at) => `Held fact ${at + 1}`) }, 100, { context });
+  await chatFile(dir, homeId, first, "Coding notes.md", "- Fact one\n- Fact two\n- Fact three\n- Fact four\n");
+  await chatFile(dir, homeId, second, "Coding notes.md", "- Fact five\n");
+  const home = { homeId, store, storageOf };
+
+  const plan = await run(home, false);
+  assert.deepEqual(plan.lines, [
+    `home ${homeId}, chat ${first}, /files/chat/Coding notes.md: bot ${coach}, 2 notes to add, skipped 2 past the bot's 100 notes, would be deleted`,
+    `home ${homeId}, chat ${second}, /files/chat/Coding notes.md: bot ${coach}, 0 notes to add, skipped 1 past the bot's 100 notes, would be deleted`
+  ]);
+  const moved = await run(home, true);
+  assert.deepEqual(moved.lines, [
+    `home ${homeId}, chat ${first}, /files/chat/Coding notes.md: bot ${coach}, 2 notes added, skipped 2 past the bot's 100 notes, deleted`,
+    `home ${homeId}, chat ${second}, /files/chat/Coding notes.md: bot ${coach}, 0 notes added, skipped 1 past the bot's 100 notes, deleted`
+  ]);
+  assert.deepEqual((await notesOf(homeId)).filter(([, chatId]) => chatId !== String(held)), [
+    [coach, String(first), "Fact three", null],
+    [coach, String(first), "Fact four", null]
+  ]);
+});
+
+test("the command refuses any argument but --write, printing how it's used, and opens nothing", async () => {
+  const warned = [];
+  const opened = [];
+  const code = await runNotesMove({ argv: ["--wirte"], env: testServerEnv(), print: () => {}, warn: (line) => warned.push(line), openFiles: async (options) => (opened.push(options), null) });
+  assert.equal(code, 2);
+  assert.deepEqual(warned, ["Usage: npm run notes:move [-- --write]"]);
+  assert.deepEqual(opened, []);
 });

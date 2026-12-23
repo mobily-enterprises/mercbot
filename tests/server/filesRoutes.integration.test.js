@@ -3,13 +3,17 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { text } from "node:stream/consumers";
-import test from "node:test";
+import test, { after } from "node:test";
 import { registerRoutes } from "../../packages/files/src/server/registerRoutes.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// One connection pool for the file, closed after every test's own cleanup has run.
+const knex = await connectTestDatabase();
+after(() => knex.destroy());
 
 // The files routes (R6, D13) as a person's request reaches them, on the bots' records: a route's place is a chat the
 // caller can open, with a bot in that chat, a bot of the home, or the home's own folder. A chat they can't open, a bot
@@ -72,11 +76,9 @@ function filesRoutes({ store, records }) {
  * (`volume`, named from `prefix`): the homes, the records and the folder go when it ends.
  */
 async function setup(context, prefix) {
-  const knex = await connectTestDatabase();
   const people = await homes(knex);
   context.after(async () => {
     await knex("workspaces").whereIn("id", people.made).del();
-    await knex.destroy();
   });
   const { records } = await startChatRecords(knex, context);
   const store = fileStoreIn(await tempFolder(context, prefix));

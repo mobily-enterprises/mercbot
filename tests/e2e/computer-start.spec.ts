@@ -12,7 +12,7 @@ import { connectTestDb, expect, HOME, openShell, seedChat, shell, skipPause, tes
 // help); a failure in the server's own words with Retry, which is taken once and starts the computer again. The page's
 // clock is the test's own (page.clock), moved past the expected time, never waited out; the server's, where it reads
 // the time since a start began, is held at the moment the test began it (testPreviewClock.mjs).
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/computer-start.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/computer-start.spec.ts
 
 test.use({ apiGuard: true });
 
@@ -136,7 +136,7 @@ for (const width of [1280, 390]) {
           .map((animation) => Object.keys((animation.effect as KeyframeEffect).getKeyframes()[0]).filter((key) => !["offset", "easing", "composite", "computedOffset"].includes(key))));
         await expect.poll(moving).toEqual([["transform"]]);
         await page.emulateMedia({ reducedMotion: "reduce" });
-        expect(await moving(), "still with reduced motion").toEqual([]);
+        await expect.poll(moving, { message: "still with reduced motion" }).toEqual([]);
       });
     }
 

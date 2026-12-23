@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { rendered, wordsIn } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // What the place picker (D-47) says of a folder it shows: with nothing to choose, "No folders in here." for Copy to… and
 // Move to…, which choose a folder (a folder of files alone has none), and "No files here." for Add from files; and for
@@ -26,7 +27,8 @@ beforeEach(() => {
 /** The open picker's notes (`.mb-picker__note`) in `mode` at Home files, once its folder has come. */
 async function notes(mode) {
   const { html } = await rendered(MercbotPlacePicker, { modelValue: true, mode, places: PLACES, start: "home", path: "/files/chat/budget.xlsx", from: "chat:9" }, async (setup) => {
-    await vi.waitFor(() => expect(setup.current).toBeTruthy());
+    await nextTurn();
+    expect(setup.current).toBeTruthy();
   }, { clientWidth: 1280 });
   return wordsIn(html, /class="mb-picker__note"/u);
 }

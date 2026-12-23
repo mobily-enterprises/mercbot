@@ -31,9 +31,9 @@ export function createRoomInvites({ records, chats, systemContext, workspaceInvi
   const { homeOf, personOf } = createCallerReaders();
   // Pending and not past its time: nothing marks an invitation expired as its time passes (JSKIT's lists read the same).
   const open = (invite) => Boolean(invite) && (!invite.expiresAt || Date.parse(invite.expiresAt) > Date.now());
-  /** The ids of the home's open pending invitations, in one read. */
+  /** The ids of the home's open pending invitations, in one read: one past its time is left out here too. */
   const pendingIn = async (homeId) => new Set((await workspaceInvites.listPendingByWorkspaceIdWithWorkspace(String(homeId), {}))
-    .map((invite) => String(invite.id)));
+    .filter(open).map((invite) => String(invite.id)));
 
   /**
    * A room the caller may bring people into by an invitation: one they can open (else a 404, as for one that isn't

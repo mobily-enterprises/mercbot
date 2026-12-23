@@ -846,6 +846,211 @@
             }
           }
         ]
+      },
+      {
+        "name": "Signing up for an event saves the sign-up as going, today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Confirmed",
+              "signups_open": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "press": "content/1/onRowClick",
+            "row": {
+              "title": "Summer fair"
+            },
+            "expect": {
+              "screen": "join"
+            }
+          },
+          {
+            "press": "Sign me up",
+            "values": {
+              "name": "Rosa",
+              "email": "rosa@example.com",
+              "guests": 1
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "signups",
+                  "action": "create",
+                  "values": {
+                    "event": "Summer fair",
+                    "name": "Rosa",
+                    "guests": 1,
+                    "status": "Going",
+                    "signed_up": "2026-06-08"
+                  }
+                }
+              ],
+              "screen": "signed_up"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Confirming a planned event opens its sign-ups",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Planned"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Summer fair"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "Visitors don't see this event yet: confirm it to open sign-ups."
+              ]
+            }
+          },
+          {
+            "press": "Confirm",
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "update",
+                  "values": {
+                    "status": "Confirmed",
+                    "signups_open": true
+                  }
+                }
+              ],
+              "notify": "Confirmed: sign-ups are open.",
+              "hides": [
+                "Visitors don't see this event"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Closing sign-ups takes an event off the public page; opening puts it back",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Confirmed",
+              "signups_open": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Summer fair"
+            },
+            "expect": {
+              "screen": "event"
+            }
+          },
+          {
+            "press": "Close sign-ups",
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "update",
+                  "values": {
+                    "signups_open": false
+                  }
+                }
+              ],
+              "notify": "Sign-ups are closed: it's off the public page.",
+              "shows": [
+                "Sign-ups are closed, so visitors don't see this event: open sign-ups to put it on the public page."
+              ]
+            }
+          },
+          {
+            "press": "Open sign-ups",
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "update",
+                  "values": {
+                    "signups_open": true
+                  }
+                }
+              ],
+              "notify": "Sign-ups are open: it's on the public page.",
+              "hides": [
+                "Sign-ups are closed"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Cancelling an event closes its sign-ups",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Confirmed",
+              "signups_open": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Summer fair"
+            },
+            "expect": {
+              "screen": "event"
+            }
+          },
+          {
+            "press": "Cancel event",
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "update",
+                  "values": {
+                    "status": "Cancelled",
+                    "signups_open": false
+                  }
+                }
+              ],
+              "notify": "Cancelled.",
+              "hides": [
+                "Close sign-ups"
+              ]
+            }
+          }
+        ]
       }
     ]
   },

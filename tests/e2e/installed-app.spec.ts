@@ -159,16 +159,13 @@ test.describe("on an iPhone", () => {
     isMobile: true
   });
 
-  test("Install app shows Share → Add to Home Screen", async ({ page }) => {
+  // The guide's own steps and its Done are install-section.spec.ts's; here, the account menu's Install app opens it.
+  test("the account menu's Install app opens the Add to Home Screen guide", async ({ page }) => {
     await openShell(page);
     await page.getByRole("button", { name: "Your chats" }).first().click();
     await (await accountButton(page)).click();
     await page.getByText("Install app", { exact: true }).click();
-    const guide = page.getByRole("dialog").filter({ hasText: "Add Mercbot to your Home Screen" });
-    await expect(guide).toContainText("Tap Share");
-    await expect(guide).toContainText("Add to Home Screen");
-    await guide.getByRole("button", { name: "Done" }).click();
-    await expect(guide).toBeHidden();
+    await expect(page.getByRole("dialog").filter({ hasText: "Add Mercbot to your Home Screen" })).toBeVisible();
   });
 
   test("Your account says notifications need Mercbot on the Home Screen, and shows how", async ({ page }) => {

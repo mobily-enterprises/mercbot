@@ -24,6 +24,7 @@ import { SERVER_ROLE, checkServerRole } from "@local/account/server-role";
 import { checkSingleUserHost, singleUserServer } from "@local/single-user/gate";
 import { loadKey } from "@local/single-user/key";
 import { referFailure, registerFailureReferences } from "@local/account/failures";
+import { loadEnvFile } from "./server/lib/envFile.js";
 import { checkPublicUrl, listenSocketOf, resolveRuntimeEnv } from "./server/lib/runtimeEnv.js";
 import { surfaceRuntime } from "./server/lib/surfaceRuntime.js";
 
@@ -398,7 +399,8 @@ function createServer({ runtimeEnv, gate, role }) {
  * @param {{ host?: string, port?: number, gate?: boolean, role?: string }} [options]
  */
 async function startServer({ host, port, gate, role } = {}) {
-  const runtimeEnv = resolveRuntimeEnv();
+  loadEnvFile();
+  const runtimeEnv = resolveRuntimeEnv(process.env);
   const socketPath = listenSocketOf(runtimeEnv);
   const listenHost = host || runtimeEnv.HOST;
   checkPublicUrl({ ...runtimeEnv, HOST: listenHost });

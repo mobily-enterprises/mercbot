@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stylesOf } from "./componentStyles.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { withFieldCorners } from "../../src/theme/index.js";
 
 // Mercbot's form fields are Vuetify's (docs/ui-style.md, section 6), with the field's own focused outline and the small
@@ -7,13 +7,8 @@ import { withFieldCorners } from "../../src/theme/index.js";
 // still draws itself, the composer, turns off the browser's own focus outline and takes the shared focus ring in its place
 // on keyboard focus (section 10): 2px solid `secondary`, set 2px off. Read from its styles.
 
-/** The declarations of the rule whose selector list includes `selector`, as one line. */
-const ruleFor = (css, selector) => {
-  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/gu)) {
-    if (selectors.split(",").map((entry) => entry.trim()).includes(selector)) return body.replace(/\s+/gu, " ").trim();
-  }
-  return "";
-};
+/** The shared focus ring: 2px solid `secondary`, set 2px off. */
+const RING = { outline: "2px solid rgb(var(--v-theme-secondary))", "outline-offset": "2px" };
 
 const FIELDS = [
   // The message box draws no ring of its own: its rounded box takes it while the field has the keyboard.
@@ -23,7 +18,7 @@ const FIELDS = [
 describe("Mercbot's form fields", () => {
   for (const [file, selector] of FIELDS) {
     it(`show the secondary focus ring: ${selector}`, () => {
-      expect(ruleFor(stylesOf(file), selector)).toBe("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
+      expect(rule(stylesOf(file), selector)).toEqual(RING);
     });
   }
 
@@ -34,6 +29,6 @@ describe("Mercbot's form fields", () => {
   });
 
   it("the composer's Public or Private mark sets its ring 2px off, as every ring is", () => {
-    expect(ruleFor(stylesOf("MercbotChatPanel.css"), ".mb-composer__kind:focus-visible")).toBe("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
+    expect(rule(stylesOf("MercbotChatPanel.css"), ".mb-composer__kind:focus-visible")).toEqual(RING);
   });
 });

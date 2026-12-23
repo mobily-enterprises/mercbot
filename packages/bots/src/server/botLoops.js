@@ -73,19 +73,24 @@ export function createBotLoops({ records, systemContext, notices, files, apps, c
    * @type {{ drain: (ms?: number) => Promise<void> }[]}
    */
   let loops = [];
+  /** @type {Promise<void> | null} */
+  let looks = null;
 
   /** Starts every loop, once the server is listening. */
   function start() {
+    // Due routines, each claimed once across servers.
+    const routines = startRoutineRunner({ work: records.work, systemContext, notices, run: bots.runRoutine });
+    // Apps' tasks for bots, and the AI work their scripts queue (D-136).
+    const appJobs = startAppJobRunner({
+      jobs: apps.jobs,
+      systemContext,
+      notices,
+      run: (job, signal) => (apps.jobs.isAiWork(job) ? bots.runAppAiWork(job, signal) : bots.runAppTask(job, signal))
+    });
+    looks = Promise.all([routines.looked, appJobs.looked]).then(() => {});
     loops = [
-      // Due routines, each claimed once across servers.
-      startRoutineRunner({ work: records.work, systemContext, notices, run: bots.runRoutine }),
-      // Apps' tasks for bots, and the AI work their scripts queue (D-136).
-      startAppJobRunner({
-        jobs: apps.jobs,
-        systemContext,
-        notices,
-        run: (job, signal) => (apps.jobs.isAiWork(job) ? bots.runAppAiWork(job, signal) : bots.runAppTask(job, signal))
-      }),
+      routines,
+      appJobs,
       // Long chats are summarised in the background (@jskit-ai/agent-runtime summaries), once across servers.
       bots.compaction.start(),
       // Bots asking bots (D-46): each next step claimed once across servers.
@@ -143,8 +148,17 @@ export function createBotLoops({ records, systemContext, notices, files, apps, c
     await Promise.all([...loops.map((loop) => loop.drain(ms)), bots.handOverReplies().then(() => bots.drain(ms))]);
   }
 
+  /**
+   * Once the loops started, a promise that settles when the routine and Apps job runners have each looked once, so the
+   * routines due and the tasks queued as this server started are claimed (here or on another server); null on a server
+   * whose loops never started: one that isn't listening, or a computers server (D-131), which claims none of that work.
+   * @returns {Promise<void> | null}
+   */
+  const looked = () => looks;
+
   return Object.freeze({
     start,
-    drain
+    drain,
+    looked
   });
 }

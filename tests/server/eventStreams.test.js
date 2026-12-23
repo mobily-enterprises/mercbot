@@ -189,8 +189,9 @@ test("GET /api/w/:workspaceSlug/bot-events ends the streams open when notices ma
 
   const second = await open();
   const third = await open();
-  // jskit-test: fixed-wait - the window in which a stream opened after the missed notices must not end
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // The window in which a stream opened after the missed notices must not end: the route ends streams as it hears
+  // missed(), so an end would reach the page within a few turns of the event loop over the loopback socket; no time passes.
+  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([second.ended, third.ended], [false, false], "a stream opened after stays open");
   assert.equal(missedListeners.length, 1, "heard once, however many streams open");
 

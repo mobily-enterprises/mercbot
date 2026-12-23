@@ -6,7 +6,7 @@
 // reports through: a page's own script can neither call it nor see it, and the events it fakes (`el.click()`,
 // `dispatchEvent`) aren't trusted, so they aren't reported. What arrives is still read as untrusted: only a known kind
 // with known fields, each clipped.
-const MAX_RECORDING_MS = 10 * 60 * 1000;
+export const MAX_RECORDING_MS = 10 * 60 * 1000;
 const MAX_EVENTS = 400;
 /** The isolated world the recorder's page script runs in, beside each page's own. */
 export const RECORDER_WORLD = "mercbot-recorder";

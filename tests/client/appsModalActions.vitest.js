@@ -62,8 +62,12 @@ const modal = (props, drive = () => {}) => {
   const failures = [];
   return renderedWithPresses(MercbotAppsModal, { modelValue: true, onFailure: (error) => failures.push(error), ...props }, {
     drive: async (setup) => {
-      await vi.waitFor(() => expect(setup.loaded).toBe(true));
-      if (props.appId) await vi.waitFor(() => expect(setup.current?.id).toBe(props.appId));
+      await promiseSteps();
+      expect(setup.loaded).toBe(true);
+      if (props.appId) {
+        await promiseSteps();
+        expect(setup.current?.id).toBe(props.appId);
+      }
       await drive(setup);
     }
   }).then((shown) => ({ ...shown, failures }));

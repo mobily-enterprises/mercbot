@@ -34,9 +34,10 @@ const corner = (page: Page) => peek(page).evaluate((element: HTMLElement) => {
 
 /**
  * A chat of the test's own with the fixtures' bot Otto, open at `width`, its computer watched small from Chat details'
- * Computer tab, and Details put away (Escape, as on a phone it covers the chat). Resolves with the chat's id.
+ * Computer tab (`beforeAway` run then, Details still open), and Details put away (Escape, as on a phone it covers the
+ * chat). Resolves with the chat's id.
  */
-async function watchingSmall(page: Page, knex: ReturnType<typeof connectTestDb>, width: number) {
+async function watchingSmall(page: Page, knex: ReturnType<typeof connectTestDb>, width: number, beforeAway = async () => {}) {
   await page.setViewportSize({ width, height: 800 });
   const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
   const homeId = String(home.id);
@@ -52,6 +53,7 @@ async function watchingSmall(page: Page, knex: ReturnType<typeof connectTestDb>,
   // The computer is off: Watch asks to turn it on first (D-336).
   await page.getByRole("dialog", { name: "Turn it on to watch?" }).getByRole("button", { name: "Turn on", exact: true }).click();
   await expect(peek(page)).toBeVisible();
+  await beforeAway();
   await page.keyboard.press("Escape");
   await expect(details).toBeHidden();
   return chatId;
@@ -80,25 +82,11 @@ for (const width of [1280, 390]) {
     });
 
     test("Watch small opens the chat's computer small and watching, and it stays as Details are put away", async ({ page }) => {
-      await page.setViewportSize({ width, height: 800 });
-      const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
-      const me = String(home.owner_user_id);
-      const otto = String((await knex("bots").where({ workspace_id: home.id, name: "Otto" }).first()).id);
-      const title = `Peek ${width} ${Date.now().toString(36)}`;
-      chatId = String((await seedChat(knex, { homeId: String(home.id), title, people: [me], bots: [otto], madeBy: me })).id);
-      await openShell(page, `?chat=${chatId}`);
-      await shell.chatChip(page, title).click();
-      const details = shell.details(page, "Chat details");
-      await details.getByRole("tab", { name: "Computer", exact: true }).click();
-      await details.getByRole("button", { name: "Watch small", exact: true }).click();
-      // The computer is off: Watch asks to turn it on first (D-336).
-      await page.getByRole("dialog", { name: "Turn it on to watch?" }).getByRole("button", { name: "Turn on", exact: true }).click();
-      await expect(peek(page)).toBeVisible();
-      // What the person is doing with it, on its bar (the screen under it says so too, for a screen reader).
-      await expect(peek(page).getByRole("button", { name: "Move the small view: drag it, or use the arrow keys" })).toContainText("Watching");
-      await expect(page.getByRole("dialog", { name: "This chat's computer" })).toHaveCount(0);
-      await page.keyboard.press("Escape");
-      await expect(details).toBeHidden();
+      chatId = await watchingSmall(page, knex, width, async () => {
+        // What the person is doing with it, on its bar (the screen under it says so too, for a screen reader).
+        await expect(peek(page).getByRole("button", { name: "Move the small view: drag it, or use the arrow keys" })).toContainText("Watching");
+        await expect(page.getByRole("dialog", { name: "This chat's computer" })).toHaveCount(0);
+      });
       await expect(peek(page)).toBeVisible();
     });
 

@@ -74,12 +74,15 @@ describe("the shared field types in forms", () => {
   });
 
   it("show a moment in the reader's own zone, not UTC", () => {
+    const before = process.env.TZ;
     process.env.TZ = "America/New_York";
     try {
       expect(localDateTime("2026-11-24T08:30:00.000Z")).toBe("2026-11-24T03:30");
       expect(storedOf(field("datetime"), "2026-11-24T03:30")).toBe("2026-11-24T08:30:00.000Z");
     } finally {
-      process.env.TZ = "UTC";
+      // The zone the run had, so the tests after this one read moments as they would without it.
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
     }
   });
 });

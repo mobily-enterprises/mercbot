@@ -11,9 +11,8 @@ import { GateError, isRefusal } from "./validate.js";
 const ON = { create: ["create"], update: ["update"], any: ["create", "update"] };
 // Changes are read a page at a time; a claim reads every page up to the horizon.
 const PAGE = 1000;
-const SHOWN = 20;
-const PER_HOUR = 30;
-const HOUR_MS = 3_600_000;
+export const SHOWN = 20;
+export const PER_HOUR = 30;
 // News of a home's records (its "apps-data" notice) has the loop look at most this often, and once more this long after
 // the last news: a change a transaction still open held behind the change horizon is seen then (D-222).
 const NEWS_GAP_MS = 5000;
@@ -458,8 +457,7 @@ export function createWatches({ resources, repository, systemContext, registry, 
       // waiting, which may yet run, so a backlog never runs more. The firing over that pauses it, and records what the
       // limit counted, so the watch shows as paused by its limit; its task, queued as any other, finds it paused and
       // its chat gets the one line saying so (whyNotRun), as do the tasks still waiting.
-      const sameHour = watch.runsHourStart && Date.now() - new Date(watch.runsHourStart).getTime() < HOUR_MS;
-      const counted = (sameHour ? Number(watch.runsInHour) : 0) + (await repository.waitingTasks(watch.id, home));
+      const counted = await repository.countedInHour(watch.id, home);
       const paused = counted >= PER_HOUR;
       await appWatches.patch(
         watch.id,

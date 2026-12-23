@@ -8,10 +8,7 @@ import { interrupt, morphFrames, morphFrom, rectMemory, rememberRect, takeRect }
 // an element here is a stand-in with a box on the page and an animate() that records what it plays.
 const EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 
-afterEach(() => {
-  interrupt();
-  vi.unstubAllGlobals();
-});
+afterEach(() => interrupt());
 
 /** A stand-in element laid out at `box`, `laidOutWidth` wide before its parents scale it. */
 function elementAt(box, laidOutWidth = box.width) {

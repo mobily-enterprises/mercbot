@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import { bareMountChild } from "./bareMount.js";
 import { renderedWithPresses } from "./ssrPresses.js";
+import { nextTurn } from "./settle.js";
 
 // A box setting one stored value (AppSaveInput.vue, Material 3's text field): it shows the stored value (`value`) as the
 // screen's data arrives and changes, but never over what the person is typing; it saves on Enter, or on leaving it
@@ -26,7 +27,6 @@ function mount(node = LEFT, item = { left: 40, price: 1250 }, answer = async () 
   const part = bareMountChild(AppSaveInput, () => ({ node, path: "content/0" }), { [APP_SCREEN_KEY]: runtime });
   return { runs, runtime, box: part.state, unmount: part.unmount };
 }
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("a box saving one stored value", () => {
   it("shows the stored value", () => {
@@ -41,7 +41,7 @@ describe("a box saving one stored value", () => {
     const { box, runtime } = mount(LEFT, null);
     expect(box().text).toBe("");
     runtime.data.item = { left: 30 };
-    await settle();
+    await nextTurn();
     expect(box().text).toBe("30");
   });
 
@@ -50,7 +50,7 @@ describe("a box saving one stored value", () => {
     box().focus();
     box().typing("55");
     runtime.data.item = { left: 41 };
-    await settle();
+    await nextTurn();
     expect(box().text).toBe("55");
   });
 
@@ -96,7 +96,7 @@ describe("a box saving one stored value", () => {
     const { box, runs, runtime } = mount();
     box().focus();
     runtime.data.item = { left: 41 };
-    await settle();
+    await nextTurn();
     await box().leave();
     expect([runs, box().text]).toEqual([[], "41"]);
   });
@@ -107,7 +107,7 @@ describe("a box saving one stored value", () => {
     box().typing("12.50");
     await box().save();
     runtime.data.item = { left: 40, price: 1250 };
-    await settle();
+    await nextTurn();
     await box().leave();
     expect(runs).toEqual([["content/0/onSave", "12.50"]]);
   });
@@ -130,7 +130,7 @@ describe("a box saving one stored value", () => {
     box().typing("56");
     await box().leave();
     runtime.data.item = { left: 55 };
-    await settle();
+    await nextTurn();
     finish({});
     await first;
     expect([runs, box().text]).toEqual([[["content/0/onSave", "55"], ["content/0/onSave", "56"]], "56"]);

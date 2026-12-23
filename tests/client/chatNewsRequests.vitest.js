@@ -39,7 +39,8 @@ vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await 
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMounted: (run) => run(), onBeforeUnmount: () => {} }));
 vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   const { ref: vueRef } = await vi.importActual("vue");
-  return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
+  // The page's home, "rossi", is home 7 of the person's homes.
+  return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef({ id: "7", slug: "rossi" }), load: async () => {} }) };
 });
 
 stubGlobalForFile("EventSource", FakeEvents);
@@ -137,6 +138,24 @@ describe("news of chats in a home of a few chats and in one of hundreds (D-15)",
       expect(news.renamedTitle, "a renamed room shows its new name").toBe("Garden");
       expect(news.inList, "the room joined and the private room made are the person's").toEqual([true, true]);
     }
+  });
+});
+
+describe("news of chats in another of the person's homes", () => {
+  it("reads nothing for a chat of another home they have open, and this home's chat as before", async () => {
+    home(5);
+    const { chats, rooms, events } = await openPage();
+    world.chats.set("30001", chatView("30001"));
+    world.requests.length = 0;
+    // Home 8's new room, its room renamed and its chat deleted: this page's routes would answer 404 for each.
+    events.send("chat", { chatId: 40001, change: "created", homeId: "8" });
+    events.send("chat", { chatId: 40002, change: "renamed", homeId: "8" });
+    events.send("chat", { chatId: Number(world.mine[0]), change: "deleted", homeId: "8" });
+    events.send("chat", { chatId: 30001, change: "created", homeId: "7" });
+    await nextTurn();
+    expect(world.requests).toEqual(["GET /api/w/rossi/chats/30001"]);
+    expect(chats.value.map((chat) => chat.id), "this home's chats stay").toEqual(world.mine);
+    expect(rooms.value.map((room) => room.id)[0], "this home's new public room is listed faded").toBe("30001");
   });
 });
 

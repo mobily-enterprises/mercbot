@@ -68,30 +68,32 @@ const benCard = (ben) => ({
   for: { id: ben, name: "Ben" }
 });
 
-test("a browser step refused with an ask leaves one card in the chat for the person it names", async (context) => {
-  const { ben, cards } = await setup(context);
-  assert.deepEqual(cards.map(({ body: { authorName: _name, ...body } }) => body), [benCard(ben)]);
-});
+// The default refusal, set up once: each thing it leaves is a subtest of its own, so one that breaks fails alone.
+test("a browser step refused with an ask", async (context) => {
+  const { ben, anna, chat, as, turns, told, cards, heard } = await setup(context);
 
-test("a browser step refused with an ask tells the bot who has to do what, and that the card is in this chat", async (context) => {
-  const { told } = await setup(context);
-  assert.deepEqual(told, [{ error: TOLD }]);
+  await context.test("leaves one card in the chat for the person it names", () => {
+    assert.deepEqual(cards.map(({ body: { authorName: _name, ...body } }) => body), [benCard(ben)]);
+  });
+
+  await context.test("tells the bot who has to do what, and that the card is in this chat", () => {
+    assert.deepEqual(told, [{ error: TOLD }]);
+  });
+
+  await context.test("is told to the pages of the person it names, and no one else's", () => {
+    assert.deepEqual(heard.filter((event) => event.type === "refused"), [{ person: ben, type: "refused", chatId: String(chat) }]);
+  });
+
+  // Last, as it is the one that tries a write (refused, so nothing changes).
+  await context.test("leaves a card a member it isn't for can't answer", async () => {
+    await assert.rejects(turns.chat.answerChoice(chat, String(cards[0].id), [ASK.actionLabel], as(anna)),
+      { statusCode: 403, code: "bots_waiting_for_other", message: "This is waiting for Ben's OK." });
+  });
 });
 
 test("a second refused step in the same turn leaves no second card", async (context) => {
   const { told, cards } = await setup(context, { steps: 2 });
   assert.deepEqual([told.length, cards.length], [2, 1]);
-});
-
-test("a member the card isn't for can't answer it", async (context) => {
-  const { turns, anna, chat, as, cards } = await setup(context);
-  await assert.rejects(turns.chat.answerChoice(chat, String(cards[0].id), [ASK.actionLabel], as(anna)),
-    { statusCode: 403, code: "bots_waiting_for_other", message: "This is waiting for Ben's OK." });
-});
-
-test("the refusal is told to the pages of the person it names, and no one else's", async (context) => {
-  const { ben, chat, heard } = await setup(context);
-  assert.deepEqual(heard.filter((event) => event.type === "refused"), [{ person: ben, type: "refused", chatId: String(chat) }]);
 });
 
 test("a reply whose own model call is refused with an ask leaves the card for its person instead of the paused line", async (context) => {

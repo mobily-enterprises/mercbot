@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLayerStack, holdFlight, NO_LAYER_HISTORY, routerLayerHistory, seedDeepEntry } from "../../src/components/mercbot/layerStack.js";
+import { nextTurn } from "./settle.js";
 
 // Where Back goes (amazing mode, plan-review gap 2): a page opened straight on another chat (a notification, a link)
 // has Mercbot's chat put under it, so Back lands there rather than leaving; Back or Escape during a flight reverses it
@@ -30,7 +31,6 @@ function standInRouter({ path = "/home/acme", query = { chat: "9" }, hash = "" }
   return router;
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve));
 const OPENED = { back: null, current: "/home/acme?chat=9", forward: null, position: 0, replaced: true, scroll: null };
 
 describe("a page opened straight on another chat", () => {
@@ -39,7 +39,7 @@ describe("a page opened straight on another chat", () => {
   it("has Mercbot's chat put under it, so Back lands there", async () => {
     const router = standInRouter();
     const seeded = seedDeepEntry(router, { ...OPENED }, { query: { chat: "3" } });
-    await settle();
+    await nextTurn();
     expect([seeded, router.calls]).toEqual([true, [
       ["replace", { path: "/home/acme", query: { chat: "9" }, hash: "", force: true, state: { mbSeeded: true, mbOwnBehind: { query: { chat: "3" } }, mbLayer: 0 } }],
       ["push", { path: "/home/acme", query: { chat: "9" }, hash: "", force: true, state: { mbSeeded: true } }]
@@ -49,7 +49,7 @@ describe("a page opened straight on another chat", () => {
   it("is left as it is where the tab has history behind it", async () => {
     const router = standInRouter();
     const seeded = seedDeepEntry(router, { ...OPENED, back: "/home/acme?chat=3" }, { query: { chat: "3" } });
-    await settle();
+    await nextTurn();
     expect([seeded, router.calls]).toEqual([false, []]);
   });
 
@@ -114,7 +114,7 @@ describe("a layer's entry", () => {
   it("is the router's, another view of the same page marked with its position", async () => {
     const router = standInRouter();
     routerLayerHistory(router, standInPage()).push(1);
-    await settle();
+    await nextTurn();
     expect(router.calls).toEqual([["push", { path: "/home/acme", query: { chat: "9" }, hash: "", force: true, state: { mbLayer: 1 } }]]);
   });
 
@@ -123,7 +123,7 @@ describe("a layer's entry", () => {
     const history = routerLayerHistory(router, standInPage());
     history.push(1);
     history.push(2);
-    await settle();
+    await nextTurn();
     expect(router.calls.map(([, to]) => to.state.mbLayer)).toEqual([1, 2]);
   });
 
@@ -132,7 +132,7 @@ describe("a layer's entry", () => {
     const history = routerLayerHistory(router, standInPage());
     void router.push({ query: { chat: "3" } });
     history.push(1);
-    await settle();
+    await nextTurn();
     expect(router.calls).toEqual([["push", { query: { chat: "3" } }]]);
   });
 
@@ -155,7 +155,7 @@ describe("a page opened straight on another chat, with a layer's spare entry ove
     const router = standInRouter();
     const spare = { ...OPENED, back: OPENED.current, position: 1, replaced: false, mbLayer: 1 };
     const seeded = seedDeepEntry(router, spare, { query: { chat: "3" } });
-    await settle();
+    await nextTurn();
     expect([seeded, router.calls]).toEqual([true, [
       ["replace", { path: "/home/acme", query: { chat: "9" }, hash: "", force: true, state: { mbSeeded: true, mbOwnBehind: { query: { chat: "3" } }, mbLayer: 0 } }],
       ["push", { path: "/home/acme", query: { chat: "9" }, hash: "", force: true, state: { mbSeeded: true } }]

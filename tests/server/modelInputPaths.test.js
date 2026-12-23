@@ -133,7 +133,8 @@ test("every path with a fixed start of its own sends it under its key, and has a
 test("every path that sends the shared start has a test that renders its requests against the warm-up's", () => {
   const shared = MODEL_INPUTS.filter((row) => row.start === "shared").map((row) => row.file);
   assert.deepEqual(shared.sort(), Object.keys(SHARED_PROOFS).sort());
-  for (const proof of Object.values(SHARED_PROOFS)) assert.match(readFileSync(path.join(ROOT, proof), "utf8"), /warmUp/u, proof);
+  // The comparison itself: where the warm-up's rendered request and the real one first differ (deepseekTemplate.mjs).
+  for (const proof of Object.values(SHARED_PROOFS)) assert.match(readFileSync(path.join(ROOT, proof), "utf8"), /firstDifference\(/u, proof);
 });
 
 test("a new model call, or one in a file with no row, fails the guard by name", () => {

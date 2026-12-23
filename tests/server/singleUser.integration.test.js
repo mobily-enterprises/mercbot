@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import test, { after, before } from "node:test";
+import test, { after, before, beforeEach } from "node:test";
 import { fileURLToPath } from "node:url";
 import knexLib from "knex";
 import { AI_KINDS } from "../../packages/account/src/server/providers/index.js";
@@ -14,6 +14,7 @@ import { freePort } from "../support/freePort.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { testDatabaseConfig } from "../support/testDatabase.mjs";
 import { testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
 // A person's own copy (D-81), started as Mercbot starts (bin/server.js) on this computer's
 // loopback: it makes its key and its one person, opens with the key, and refuses every request, websocket included,
@@ -21,6 +22,9 @@ import { testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
 
 const EMAIL = "you@mercbot.localhost";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+// The longest a copy may take from its start to listening: a hang's bound, under the runner's 10 seconds a hook or test
+// may take (test-time-bounds.json), so a copy that stalls fails with what it said rather than the runner's time-out.
+const LISTEN_MS = 8_000;
 
 /**
  * The copy, started by bin/server.js on a free loopback port, with `env`; answers its port and a stop that drains it
@@ -44,7 +48,7 @@ async function startCopy(env) {
   });
   const exited = new Promise((resolve) => copy.once("exit", resolve));
   let output = "";
-  await new Promise((resolve, reject) => {
+  const listening = new Promise((resolve, reject) => {
     for (const stream of [copy.stdout, copy.stderr]) {
       stream.on("data", (chunk) => {
         output = `${output}${chunk}`.slice(-20000);
@@ -53,6 +57,14 @@ async function startCopy(env) {
     }
     exited.then((code) => reject(new Error(`The copy stopped (${code}) before it listened:\n${output.slice(-3000)}`)));
   });
+  // A copy that stalls without exiting ends the test here, with what it said, rather than at the run's time limit.
+  try {
+    await withinOrFail(listening, () => `The copy didn't listen within ${LISTEN_MS / 1000} seconds:\n${output.slice(-3000)}`, LISTEN_MS);
+  } catch (error) {
+    if (copy.exitCode === null) copy.kill("SIGKILL");
+    await exited;
+    throw error;
+  }
   return {
     port,
     async stop() {
@@ -146,10 +158,7 @@ before(async () => {
     SERVER_SURFACE: "all",
     PORT: "0",
     MERCBOT_DATA_DIR: dataDir,
-    HOST: "127.0.0.1",
-    // The file's tests share the copy's one person, signed in by its key 11 times in all within a few seconds: past
-    // JSKIT's 10 sign-ins an account may make in 15 minutes, which no single test comes near.
-    AUTH_LOCAL_SIGN_IN_ATTEMPTS_PER_ACCOUNT: "20"
+    HOST: "127.0.0.1"
   });
   for (const kind of Object.values(AI_KINDS)) Object.assign(env, { [kind.providerSetting]: Object.keys(kind.types)[0], [kind.keySetting]: "no-ai-in-this-test" });
   copy = await startCopy(env);
@@ -159,6 +168,10 @@ before(async () => {
 after(async () => {
   while (sharedCleanups.length) await sharedCleanups.pop()();
 });
+
+// The file's tests share the copy's one person, and JSKIT lets an account sign in 10 times in 15 minutes, counted in
+// the database every server shares: each test starts with none counted, so no test's sign-ins refuse another's.
+beforeEach(() => knex("http_rate_limits").del());
 
 /** `mercbot open` and the session it gives: every cookie it set, and the signed-in session's answer. */
 async function opened() {
@@ -311,8 +324,7 @@ test("a session that ran out: the key's cookie alone signs the person in again, 
   assert.deepEqual(Object.keys(cookiesOf(again)).sort(), ["_csrf", "jskit_local_access_token", "jskit_local_refresh_token"], "with new session cookies and CSRF secret");
 
   // That session ended on the server (revoked, or past its time) while the browser kept its refresh cookie: the request
-  // has a session cookie but no session, and the key's cookie signs the person in again all the same. (One sign-in more,
-  // not a test of its own: it takes the file's sign-ins to 11, which the limit set in its `before` allows.)
+  // has a session cookie but no session, and the key's cookie signs the person in again all the same.
   const { jskit_local_refresh_token: refresh } = cookiesOf(again);
   await knex("auth_local_sessions").whereNull("revoked_at").update({ revoked_at: new Date() });
   const ended = await send(copy.port, { url: "/api/session", headers: { cookie: cookieHeader({ mercbot_key: key, jskit_local_refresh_token: refresh }) } });

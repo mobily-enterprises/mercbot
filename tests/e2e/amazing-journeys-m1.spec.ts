@@ -1,9 +1,9 @@
 import type { Knex } from "knex";
 import type { Locator } from "@playwright/test";
-import { COMPUTER, SIZES, amazingDevice, animatedCount, animatedSince, card, menuItem, mercbot, standing, tapCounter } from "./amazing";
+import { COMPUTER, OFF_ON_GLASS, SIZES, amazingDevice, animatedCount, animatedSince, card, menuItem, mercbot, standing, tapCounter } from "./amazing";
 import { type Excuse, expectAxeContrast } from "./axe";
 import { expectReadable } from "./readable";
-import { connectTestDb, directChat, expect, homeApi, homeWithBen, makeChat, newHome, othersHome, removeHome, shell, test, type Browser, type Page } from "./harness";
+import { connectTestDb, directChat, expect, guardedSharedPage, homeApi, homeWithBen, makeChat, newHome, othersHome, removeHome, shell, test, type Browser, type Page } from "./harness";
 
 // Amazing mode's Milestone 1 walked in a real browser (plan item 14; amazing-journeys.md J1, J2, J13's moves and J16):
 // a first visit to a new home (Mercbot big and awake, "tap me", the setup cards in his chat, then asleep after 30 s
@@ -32,7 +32,7 @@ import { connectTestDb, directChat, expect, homeApi, homeWithBen, makeChat, newH
 // phone shows) and "Accounts" (Chef), made once for the file and removed after it; the first visit's new home and the invitation's home are each
 // made by their own test and removed after it. The device is in amazing mode and past its first visits
 // (amazing.ts amazingDevice), but for the first visit's own.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m1.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/amazing-journeys-m1.spec.ts
 
 /** The one tap a drawn thing's first use costs over the journeys' counts: its peek (plan item 28). */
 const PEEK = 1;
@@ -62,6 +62,8 @@ type Shared = {
   page: Page;
 };
 let shared: Shared;
+// The API guard on the shared page (harness.ts guardedSharedPage), checked after each test.
+let guard: Awaited<ReturnType<typeof guardedSharedPage>> | undefined;
 
 const header = (page: Page) => page.locator("header.mb-amazing");
 /** The room's name sign, which says the room is open (MercbotRoomScene.vue). */
@@ -121,9 +123,14 @@ async function reachable(target: Locator) {
   return at.inView && at.onTop && at.width >= TARGET_PX && at.height >= TARGET_PX ? "" : JSON.stringify(at);
 }
 
+// The API guard: on each test's own context (apiGuard) and on the shared page (guard.check), after each test.
+test.use({ apiGuard: true });
+test.afterEach(async () => guard?.check());
+
 test.beforeAll(async ({ browser }) => {
   const knex = connectTestDb();
-  const page = await browser.newPage({ viewport: PHONE });
+  guard = await guardedSharedPage(browser, { viewport: PHONE });
+  const page = guard.page;
   const home = await homeWithBen(page, knex, { people: 3, bots: 1 });
   const mainBot = String((await knex("bots").where({ workspace_id: home.homeId, is_main: true }).first("id")).id);
   const rooms = {
@@ -147,7 +154,7 @@ test.afterEach(async () => {
 
 test.afterAll(async () => {
   if (!shared) return;
-  await shared.page.close().catch(() => null);
+  await guard?.close().catch(() => null);
   await shared.home.remove();
   await shared.knex.destroy();
 });
@@ -227,7 +234,8 @@ test("a first visit's setup cards: two apps picked, Next, Add to home, and they'
     const done = card(page, "All set");
     await expect(done.getByRole("status")).toHaveText("2 apps added. Your apps are a tap away on the + by the chat, and your crew is in Go to a room.");
     const listed = (await (await homeApi(page, home.path)).get("/apps")).apps.map((app: { name: string }) => app.name);
-    expect(listed).toEqual(expect.arrayContaining(["Customer orders", "Stock"]));
+    // A new home's starter apps and Calendar (D-130, D-277), and the two picked, by name.
+    expect(listed).toEqual(["Calendar", "Contacts", "Customer orders", "Stock", "To-dos"]);
     await done.getByRole("button", { name: "Done", exact: true }).click();
     await expect(done).toHaveCount(0);
   });
@@ -346,6 +354,11 @@ test("from the keyboard alone: Tab and Enter on a door go in, the scene's door p
   await page.keyboard.press("Enter");
   const goBack = peek(page, "Door").getByRole("button", { name: "Go back", exact: true });
   await expect(goBack).toBeFocused();
+  // A peek's action is a tap target 44 px tall and at least 44 px wide (its label sets the rest), as the page draws it.
+  // Measured once the peek's opening has played (it grows into place).
+  await goBack.evaluate((button) => Promise.all(button.closest("[role=dialog]")!.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  const target = (await goBack.boundingBox())!;
+  expect([target.height, target.width >= 44]).toEqual([44, true]);
   await page.keyboard.press("Escape");
   await expect(goBack).toHaveCount(0);
   await expect(sceneDoor).toBeFocused();
@@ -424,6 +437,11 @@ for (const size of SIZES) {
   test(`at ${size.width} by ${size.height}: the doors, the way back and who's in a room in reach, at most four and "+n" on a phone, the band on a short screen`, async () => {
     const { page } = shared;
     await page.setViewportSize(size);
+    // A call an earlier test left (J16's Chef, done in his den while she was in the new room) is put away, as Not now
+    // puts it: what this test reaches is the header's and the room's, which a call never covers (MercbotRoomCall.vue).
+    const notNow = page.getByRole("region", { name: "Calls from other rooms" }).getByRole("button", { name: /^Not now: /u });
+    for (let left = await notNow.count(); left > 0; left -= 1) await notNow.first().click();
+    await expect(notNow).toHaveCount(0);
     if (await backToMercbot(page).isVisible()) await backToMercbot(page).click();
     await inMercbotsChat(page);
     await settledDown(page);
@@ -482,13 +500,6 @@ async function pictureExcuses(picture: Locator, title: string): Promise<Excuse[]
     { text: title, reason: "imgNode", why: "the name sign's pill over the picture's drawing; readable.ts measures it on its pill" }
   ];
 }
-
-/**
- * The small screen's "Off" (MercbotScreenSlot.vue, plan item 12), which axe reads against the computer's drawing under
- * it: white at 70% on the drawn computer's dark glass, 8.2:1 on the lightest glass of any scene (#1C2533), its glint in
- * the glass's top corner, clear of the word.
- */
-const OFF_ON_GLASS: Excuse = { text: "Off", reason: "imgNode", why: "the small screen's word on the drawn computer's dark glass, 8.2:1 or more; axe can't see the drawing under it" };
 
 test("Mercbot's header and doors, a room's picture and Go to a room read well in light and dark (axe's contrast check)", async () => {
   const { page } = shared;

@@ -2,7 +2,7 @@ import type { Knex } from "knex";
 import type { Locator } from "@playwright/test";
 import { COMPUTER, SIZES, amazingDevice, animatedCount, animatedWhereSince, card, menuItem, mercbot, openedWindows, settled, standing, tapCounter, tapMoving } from "./amazing";
 import { expectAxeContrast } from "./axe";
-import { connectTestDb, expect, homeApi, homeWithBen, makeChat, othersHome, seedMessage, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, guardedSharedPage, homeApi, homeWithBen, makeChat, othersHome, seedMessage, shell, test, type Page } from "./harness";
 
 // Amazing mode's Milestone 5 walked in a real browser (plan item 41; amazing-journeys.md J8, J10, J11's find, J12, and
 // J13's dark mode): changing a setting (the pocket's Dark mode, then Settings as a card of tiles with a section's card
@@ -24,7 +24,7 @@ import { connectTestDb, expect, homeApi, homeWithBen, makeChat, othersHome, seed
 // with a room "Launch party" (Chef; Ben is invited) whose folder holds Suppliers/flour-prices.txt, which Chef shared there; and
 // another home the person belongs to, "Family" (harness.ts othersHome). Both are made once for the file and removed
 // after it; the account's theme is put back as the fixtures left it.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m5.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/amazing-journeys-m5.spec.ts
 
 /** J13's (amazing-journeys.md): Dark mode from the pocket, a home switched from its houses. */
 const J13 = { dark: 2, switchHome: 2 };
@@ -51,6 +51,8 @@ type Shared = {
   page: Page;
 };
 let shared: Shared;
+// The API guard on the shared page (harness.ts guardedSharedPage), checked after each test.
+let guard: Awaited<ReturnType<typeof guardedSharedPage>> | undefined;
 
 /** Mercbot's own chat open, once it shows. */
 async function inMercbotsChat(page: Page) {
@@ -96,9 +98,14 @@ const mercbotSaid = (page: Page, text: string) => shell.chat(page).locator("[dat
 /** She sent it and put the phone down: the composer empty and unfocused (the nudge rule). */
 const putDown = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
+// The API guard: on each test's own context (apiGuard) and on the shared page (guard.check), after each test.
+test.use({ apiGuard: true });
+test.afterEach(async () => guard?.check());
+
 test.beforeAll(async ({ browser }) => {
   const knex = connectTestDb();
-  const page = await browser.newPage({ viewport: COMPUTER });
+  guard = await guardedSharedPage(browser, { viewport: COMPUTER });
+  const page = guard.page;
   const home = await homeWithBen(page, knex, { people: 1, bots: 1 });
   // Ben isn't in the room yet: J10 invites him.
   const room = await makeChat(page, { title: ROOM, bots: [home.chef] }, home.path);
@@ -139,7 +146,7 @@ test.afterAll(async () => {
     headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
     data: JSON.stringify({ data: { type: "user-preferences", attributes: { theme: "system" } } })
   });
-  await page.close().catch(() => null);
+  await guard?.close().catch(() => null);
   await shared.family.remove();
   await shared.home.remove();
   await shared.knex.destroy();
@@ -332,7 +339,8 @@ for (const size of SIZES) {
     await openHome(page);
     await openMenu(page);
     const menu = page.getByRole("menu").filter({ has: menuItem(page, "Find anything").first() });
-    await settled(menu);
+    // Its popover's opening played (Vuetify animates the box around the menu, which takes no taps until it's done).
+    await settled(page.locator(".v-overlay__content").filter({ has: menu }));
     const wrong: Record<string, unknown> = {};
     const box = await standing(menu);
     if (!box.inView) wrong.menu = box;

@@ -28,17 +28,16 @@ async function serverWithBridge(context, upgradePaths = config.realtime?.upgrade
   return { port: server.address().port, taken };
 }
 
-/** The status line and how long an upgrade request to `path` took to be answered. */
+/** The status line an upgrade request to `path` is answered with. */
 function upgrade(port, path) {
   return new Promise((done, fail) => {
-    const started = Date.now();
     const socket = net.connect(port, "127.0.0.1", () => {
       socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
         "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
     });
     socket.once("data", (chunk) => {
       socket.destroy();
-      done({ status: String(chunk).split("\r\n")[0], ms: Date.now() - started });
+      done({ status: String(chunk).split("\r\n")[0] });
     });
     socket.once("error", fail);
   });
@@ -48,12 +47,14 @@ test("Mercbot's config declares the screen and DevTools bridges' upgrade paths",
   assert.deepEqual(config.realtime?.upgradePaths, ["/api/computer-vnc", "/api/computer-cdp"]);
 });
 
-test("an upgrade no listener takes, to / or the bare /socket.io, is refused within a second", async (context) => {
+// Timers stand still here, so an upgrade held until one fires (a declared path's wait for its listener) is never
+// answered and the test fails at its time limit; one refused at once is answered.
+test("an upgrade no listener takes, to / or the bare /socket.io, is refused at once, before any timer fires", async (context) => {
   const { port } = await serverWithBridge(context);
+  context.mock.timers.enable({ apis: ["setTimeout"] });
   for (const path of ["/", "/socket.io"]) {
-    const { status, ms } = await upgrade(port, path);
+    const { status } = await upgrade(port, path);
     assert.equal(status, "HTTP/1.1 404 Not Found", path);
-    assert.ok(ms < 1000, `${path} took ${ms} ms`);
   }
 });
 

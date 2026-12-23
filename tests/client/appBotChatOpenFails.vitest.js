@@ -16,8 +16,8 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
     markRead: async () => {}
   }
 }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     botChat: async () => {
       const refusal = world.refusals.shift();
@@ -33,13 +33,25 @@ async function open(refusals) {
   return renderedWithPresses(AppBotChat, { slug: "study", bot: { id: "7", name: "Coach" }, snapshot: () => null }, { drive: () => nextTurn() });
 }
 
+/** A refusal as the server answers one: its status, its code and its words. */
+const refused = (status, code, message) => Object.assign(new Error(message), { status, code });
+const alertOf = async (refusals) => wordsIn((await open(refusals)).html, /role="alert"/u);
+
 describe("an app's chat that couldn't open", () => {
   it("says so in its place, with Try again", async () => {
-    expect(wordsIn((await open([new Error("")])).html, /role="alert"/u)).toEqual(["The chat couldn't open. Try again"]);
+    expect(await alertOf([new Error("")])).toEqual(["The chat couldn't open. Try again"]);
   });
 
   it("says the server's words when it refused", async () => {
-    expect(wordsIn((await open([new Error("This app's bot is archived.")])).html, /role="alert"/u)).toEqual(["This app's bot is archived. Try again"]);
+    expect(await alertOf([refused(409, "apps_bot_archived", "This app's bot is archived.")])).toEqual(["This app's bot is archived. Try again"]);
+  });
+
+  it("never says words that didn't come from the server", async () => {
+    expect(await alertOf([new TypeError("Cannot read properties of undefined (reading 'id')")])).toEqual(["The chat couldn't open. Try again"]);
+  });
+
+  it("says Mercbot couldn't be reached when the request never got an answer", async () => {
+    expect(await alertOf([refused(0, "", "Failed to fetch")])).toEqual(["The chat couldn't open. Couldn't reach Mercbot. Check your connection and try again. Try again"]);
   });
 
   it("Try again opens it, with its messages", async () => {

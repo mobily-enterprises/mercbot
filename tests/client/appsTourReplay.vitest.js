@@ -14,12 +14,15 @@ const { default: MercbotAccountMenu } = await import("../../src/components/mercb
 const { replays } = await import("../../src/components/mercbot/tour/appsTourApi.js");
 
 describe("the account menu's Take the apps tour", () => {
-  it("closes the menu and asks the tour to run again", () => {
+  it("closes the menu and asks the tour to run again, never the server", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
     const menu = bareMount(MercbotAccountMenu, { displayName: "Ben Rossi", initials: "BR" });
     menu.setup.menuOpen = true;
     const before = replays.value;
     menu.setup.takeAppsTour();
-    expect([menu.setup.menuOpen, replays.value - before]).toEqual([false, 1]);
+    expect([menu.setup.menuOpen, replays.value - before, fetch.mock.calls]).toEqual([false, 1, []]);
     menu.unmount();
+    vi.unstubAllGlobals();
   });
 });

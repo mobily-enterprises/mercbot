@@ -25,7 +25,8 @@ test("Pipeline lists every lead but the lost ones", async (context) => {
   const { gate, ctx, query } = await freshTemplateApp(context, "crm", "crm-pipeline");
   await leads(gate, ctx, [["Ana", "Qualified", 1000, 2], ["Ben", "Customer", 2000, 1], ["Cy", "Lost", 300, 1], ["Di", "Lead", 500, 8]]);
 
-  assert.deepEqual(names((await query("pipeline", "crm_contacts_shown")).records).sort(), ["Ana", "Ben", "Di"]);
+  // In the order of the stages (sort: stage).
+  assert.deepEqual(names((await query("pipeline", "crm_contacts_shown")).records), ["Di", "Ana", "Ben"]);
 });
 
 test("Pipeline's Worth, by stage adds up the leads' value at each stage", async (context) => {

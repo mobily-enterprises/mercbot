@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
@@ -51,6 +51,8 @@ test("Customer orders' search box finds an order by its number", async (context)
 // product's price, filled by the rule that keeps the line's amount (order_lines_amount), so the amount and the order's
 // total count it. One typed in stays, 0 too; with no price on either, the line is refused in words that say what to do.
 test("an order line left without a price takes its product's price, and its amount and the order's total count it", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const home = await appsHome(context, { slug: "orders-price" });
   const ctx = await asOwner(home);
   const { app, errors } = await home.apps.installTemplate(ctx, "orders");

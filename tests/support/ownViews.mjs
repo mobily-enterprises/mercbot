@@ -31,8 +31,11 @@ const byStage = (table, kind) => ({
  * @param {import("knex").Knex} knex the worker's test database
  * @param {string} tag
  * @param {string} [home] the fixtures' home's slug
+ * @param {{ card?: boolean, changed?: boolean, drafted?: boolean }} [made] `card`: Vera's card for "Contacts by stage"
+ *   (the default); `changed`: "Everyone's stages" has a third version since the Reports app copied it, so the app asks
+ *   whether to update its copy; `drafted`: that copy already updated in the Reports app's draft, as its Update does.
  */
-export async function makeOwnViews(knex, tag, home = "you") {
+export async function makeOwnViews(knex, tag, home = "you", { card: withCard = true, changed = false, drafted = false } = {}) {
   const workspace = await knex("workspaces").where({ slug: home }).first("id", "slug", "owner_user_id");
   if (!workspace) throw new Error(`The fixtures' home "${home}" isn't on this database.`);
   const homeId = String(workspace.id);
@@ -68,8 +71,8 @@ export async function makeOwnViews(knex, tag, home = "you") {
     }, options);
     for (const [name, stage] of [["Ana Ruiz", "Active"], ["Ben Okafor", "New"], ["Carla Mendes", "Won"]]) await gate.create(ctx, table, { name, stage });
 
-    const saveView = async (input) => {
-      const saved = await views.save(ctx, input, { botId: vera, userId: user.id });
+    const saveView = async (input, isBuilder = false) => {
+      const saved = await views.save(ctx, input, { botId: vera, userId: user.id, isBuilder });
       if (saved.errors.length) throw new Error(`The views test's own view was refused: ${JSON.stringify(saved.errors)}`);
       return saved.view;
     };
@@ -111,11 +114,20 @@ export async function makeOwnViews(knex, tag, home = "you") {
     const second = await apps.createApp(person, { name: `Second report ${tag}`, icon: "chart" }, options);
     check(await apps.saveDraft(person, second.slug, { home: "home", screens: { home: { content: [{ type: "view", view: everyones.key }] } } }, "Also shows the view", options));
     await apps.publish(person, second.slug, {}, options);
+    // As the home's Builder changes a view apps show (a person may only restore one).
+    if (changed || drafted) await saveView({ view: everyones.key, title: everyones.title, summary: "As a line", definition: byStage(table, "line") }, true);
+    if (drafted) {
+      // The copy is a screen of its own in the app, named as copyUpdates finds it.
+      const { definition } = await apps.get(reports.slug, { version: "draft" }, options);
+      for (const { screen } of await views.copyUpdates(definition, options)) await views.updateCopy(person, reports.slug, screen, options);
+    }
 
     // Its card in Vera's direct chat with the person (D-112), which the fixtures made.
-    const direct = await knex("conversations").where({ direct_user_id: user.id, direct_bot_id: vera }).first("id");
-    if (!direct) throw new Error("The fixtures' home has no direct chat between its person and Vera.");
-    card = await seedMessage(knex, { homeId, chatId: direct.id, kind: "view", botId: vera, body: { path: mine.key, title: mine.title, summary: mine.summary } });
+    if (withCard) {
+      const direct = await knex("conversations").where({ direct_user_id: user.id, direct_bot_id: vera }).first("id");
+      if (!direct) throw new Error("The fixtures' home has no direct chat between its person and Vera.");
+      card = await seedMessage(knex, { homeId, chatId: direct.id, kind: "view", botId: vera, body: { path: mine.key, title: mine.title, summary: mine.summary } });
+    }
 
     return {
       table,

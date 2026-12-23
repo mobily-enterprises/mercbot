@@ -1,5 +1,6 @@
 import { h } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { promiseSteps } from "./settle.js";
 import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
 import { whenText } from "../../src/components/apps/appRuntime.js";
 
@@ -59,7 +60,8 @@ beforeEach(() => {
 /** The dialog for `app`, once the preview is in and `steps` has done what the person would. */
 function dialog(app, steps = () => {}) {
   return rendered(AppProposeDialog, { app }, async (setup) => {
-    await vi.waitFor(() => expect(setup.preview).not.toBe(null));
+    await promiseSteps();
+    expect(setup.preview).not.toBe(null);
     await steps(setup);
   });
 }
@@ -179,7 +181,8 @@ describe("the Propose dialog", () => {
   it("says in place, in the server's words, when what's sent couldn't be read, with Try again", async () => {
     api.previewRefusal = refused(409, "apps_propose_unpublished", "Publish the app first: only a published app can be proposed.");
     const { html, text } = await rendered(AppProposeDialog, { app: shopping }, async (setup) => {
-      await vi.waitFor(() => expect(setup.previewProblem).not.toBe(""));
+      await promiseSteps();
+      expect(setup.previewProblem).not.toBe("");
     });
     expect(html).toMatch(PLACE_ALERT);
     expect(text).toContain("Publish the app first: only a published app can be proposed. Try again");
@@ -188,7 +191,8 @@ describe("the Propose dialog", () => {
   it("reads what's sent again on Try again", async () => {
     api.previewRefusal = refused(503, "unavailable", "The apps service is busy.");
     const { html } = await rendered(AppProposeDialog, { app: shopping }, async (setup) => {
-      await vi.waitFor(() => expect(setup.previewProblem).not.toBe(""));
+      await promiseSteps();
+      expect(setup.previewProblem).not.toBe("");
       api.previewRefusal = null;
       await setup.readPreview();
     });

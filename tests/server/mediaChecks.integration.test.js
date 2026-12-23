@@ -127,11 +127,10 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     assert.deepEqual(queued.map((row) => row.wait), [0, 0], "each may be taken at once");
   });
 
-  let twoRowSweep = null;
   await context.test("a sweep checks what's due: a blocked file is removed, an allowed one kept, and both rows go", async (t) => {
     verdicts = { "/files/chat/cat.png": { verdict: "block", ref: "check-1" } };
     const said = t.mock.method(console, "info", () => {});
-    twoRowSweep = await statementsDuring(knex, async () => assert.equal(await checks.sweep(), 2), /media_checks/u);
+    assert.equal(await checks.sweep(), 2);
     assert.equal(existsSync(cat), false, "the blocked picture is gone");
     assert.deepEqual(await fs.readFile(dog), MP4, "the allowed video stays");
     assert.deepEqual(await rows(), []);
@@ -161,13 +160,21 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
     assert.deepEqual(await rows(), []);
   });
 
-  await context.test("a sweep's statements follow its batch, not its rows", async () => {
-    const names = Array.from({ length: 8 }, (_, at) => `many-${at}.png`);
-    for (const name of names) await save(name, PICTURE);
-    await checks.filesLater(turn(names));
-    const eight = await statementsDuring(knex, async () => assert.equal(await checks.sweep(), 8), /media_checks/u);
-    assert.equal(eight.length, twoRowSweep.length, `two rows took ${twoRowSweep.length} statements, eight took ${eight.length}`);
-    assert.deepEqual(await rows(), []);
+  await context.test("a sweep's statements follow its batch, not its rows", async (t) => {
+    t.mock.method(console, "info", () => {});
+    /** The media_checks statements of a sweep of `count` new pictures, `blocked` of them blocked. */
+    const sweepOf = async (count, blocked) => {
+      const names = Array.from({ length: count }, (_, at) => `many-${count}-${at}.png`);
+      for (const name of names) await save(name, PICTURE);
+      await checks.filesLater(turn(names));
+      verdicts = Object.fromEntries(names.slice(0, blocked).map((name) => [`/files/chat/${name}`, { verdict: "block" }]));
+      const statements = await statementsDuring(knex, async () => assert.equal(await checks.sweep(), count), /media_checks/u);
+      assert.deepEqual(await rows(), []);
+      return statements.length;
+    };
+    const two = await sweepOf(2, 1);
+    const eight = await sweepOf(8, 4);
+    assert.equal(eight, two, `two rows took ${two} statements, eight took ${eight}`);
   });
 
   await context.test("a file that can't be checked now stays, and waits longer each time it can't", async (t) => {
@@ -397,4 +404,29 @@ test("a file a bot saved that a later check blocks is removed, and its chat's pe
   const lines = await knex("messages").where({ conversation_id: chat.id }).orderBy("id").select("role", "kind", "body");
   assert.deepEqual(lines, [{ role: "system", kind: "event", body: { text: "Removed beach.png, which a bot saved here. This file can't be used." } }]);
   assert.deepEqual(published, [["bots", [{ keys: [userId], event: { type: "messages", chatId: chat.id } }]]], "the chat's people see it at once");
+});
+
+test("a file that grew past its size before it was read waits for the next sweep, unchecked", async (context) => {
+  const { knex, userId, home, volume } = await mediaHome(context, "Media grew");
+  const { resources, systemContext } = (await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS })).features["mercbot.files"];
+  const store = createFileStore({ root: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const place = store.placeFor({ homeId: home, chatId: "5", chatKind: "public", botId: "41" });
+  await store.prepare(place);
+  const real = await store.resolve(place, "/files/chat/growing.png");
+  await fs.mkdir(path.dirname(real), { recursive: true });
+  await fs.writeFile(real, PICTURE);
+  const asked = [];
+  const guard = createMediaGuard({ check: async (item) => asked.push(item) && { verdict: "allow" }, checkText: async () => ({ verdict: "allow" }) });
+  const queuing = createMediaChecks({ guard, mediaChecks: resources.mediaChecks, systemContext, store, records: null, notices: null });
+  await queuing.filesLater({ place, paths: ["/files/chat/growing.png"], workspaceId: home, userId, chatBotId: "52" });
+  // By its time the file is one the kernel writes as it is read (/proc/self/stat): its size says 0 bytes and reading it
+  // gives more, as a file a bot's command goes on writing after its size was told.
+  const growing = { ...store, existingFile: async () => ({ real: "/proc/self/stat" }) };
+  const sweeping = createMediaChecks({ guard, mediaChecks: resources.mediaChecks, systemContext, store: growing, records: null, notices: null });
+  assert.equal(await sweeping.sweep(), 1);
+  const waiting = await knex("media_checks").where({ workspace_id: home })
+    .select("path", "attempts", knex.raw("round(extract(epoch from check_after - now()))::int as wait"));
+  assert.deepEqual(waiting, [{ path: "/files/chat/growing.png", attempts: 1, wait: 60 }]);
+  assert.deepEqual(asked, [], "nothing of it was sent to the checker");
+  assert.deepEqual(await fs.readFile(real), PICTURE, "nor was it removed");
 });

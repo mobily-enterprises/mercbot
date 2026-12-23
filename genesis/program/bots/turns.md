@@ -295,7 +295,7 @@ Staging, Together's cache was cold 18 minutes after a real call while a fixed 10
 `sendingSharedStart`; an evaluation's variant, browser steps, pictures, a reply's checks and status lines
 and summaries don't send it, so never count; a reply's call whose system text is the instructions and which has tools
 is routed with the shared start, and recorded as sending it only when its tools begin with all its route's warm-up
-sends (`sendingSharedStart(call, warms)`, `knowSharedStarts`), never the engine's closing account of a reply that
+sends (`sendingSharedStart(call, warms)`, the turn's `sharedStarts` from `turnTools`), never the engine's closing account of a reply that
 stopped early or a reply without tools). A path whose system text is fixed in every home has a key of its own
 (`sendingFixedStart`): Stagehand's browser steps (`browser-step`), the script writer (`script-writer`), the claims check
 (`claims-check`), rooms memory digests (`rooms-memory`), Add bots' plans (`bot-plan`), template drafts

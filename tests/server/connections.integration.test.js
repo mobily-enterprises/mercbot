@@ -865,7 +865,7 @@ test("unlinking signs out every account that borrowed the hub's sign-in, in ever
 // from that home, which records it in the home's Activity trail; once the linker's account is gone, the owners and
 // admins of any home. A member who doesn't manage the home, and the owner of a home the linker isn't in, may not:
 // making a home of one's own mustn't be a way to cut everyone else off.
-test("the linker, and the owners and admins of a home the linker is in, may unlink; the home's Activity trail records it", async (context) => {
+test("who may unlink", async (context) => {
   const { knex, userId, connections, as } = await setup(context);
   // Made without their own cleanup: the test removes them, in the order below.
   const [lee, kim, sam] = await newPeople({ knex }, ["lee", "kim", "sam"]);
@@ -874,42 +874,61 @@ test("the linker, and the owners and admins of a home the linker is in, may unli
   try {
     const told = [];
     const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor: (url, token) => ({ unlink: async () => { told.push([url, token]); } }) });
+    /** The copy linked by `linkedBy` (null: their account is gone), the hub told of nothing yet and no home's trail written. */
     const link = async (linkedBy) => {
+      told.length = 0;
+      await knex("audit_events").whereIn("workspace_id", [patHome, samHome]).del();
       await knex("bridge_link").del();
       await knex("bridge_link").insert({ hub_url: "https://hub.example", name: "Pat's laptop", linked_by: linkedBy, token: seal("install-token", Buffer.from(VAULT, "base64")) });
     };
     const MANAGE = ["workspace.settings.update"];
     const inHome = (id, home, permissions = []) => requestContextOptions({ user: { id, displayName: { [lee]: "Lee", [kim]: "Kim", [sam]: "Sam" }[id] }, workspace: { id: home }, permissions });
     const refused = { code: "integrations_unlink_forbidden", message: "Only the person who linked this copy, or an owner or admin of a home they're in, can unlink it." };
+    /** Whom `options` may not unlink as: told so, refused, and the copy still linked with nothing told to the hub. */
+    const mayNot = async (options) => {
+      assert.equal((await local.linkStatus(options)).canUnlink, false);
+      await assert.rejects(local.unlink(options), refused);
+      assert.deepEqual([(await knex("bridge_link")).length, told], [1, []]);
+    };
+    const trail = async (home) => (await knex("audit_events").where({ workspace_id: home })).map((entry) => [entry.action, entry.actor, entry.via, entry.changes]);
+    const unlinked = (id, name) => ["settings", { type: "person", id, name }, { kind: "settings" }, { unlinkedCopy: { name: "Pat's laptop", hub: "hub.example" } }];
 
-    await link(userId);
-    for (const [who, options] of [["a member", inHome(kim, patHome)], ["another home's owner", inHome(sam, samHome, MANAGE)], ["another home's owner outside it", requestContextOptions({ user: { id: sam } })]]) {
-      assert.equal((await local.linkStatus(options)).canUnlink, false, who);
-      await assert.rejects(local.unlink(options), refused, who);
-    }
-    assert.equal((await local.linkStatus(as)).canUnlink, true, "the linker");
-    const admin = inHome(lee, patHome, MANAGE);
-    assert.equal((await local.linkStatus(admin)).canUnlink, true, "an admin of a home the linker is in");
-    assert.equal((await local.unlink(admin)).linked, false);
-    assert.deepEqual(told, [["https://hub.example", "install-token"]], "the hub is told");
-    const [entry, ...more] = await knex("audit_events").where({ workspace_id: patHome });
-    assert.equal(more.length, 0);
-    assert.deepEqual(
-      [entry.action, entry.actor, entry.via, entry.changes],
-      ["settings", { type: "person", id: lee, name: "Lee" }, { kind: "settings" }, { unlinkedCopy: { name: "Pat's laptop", hub: "hub.example" } }]
-    );
+    await context.test("a member of the linker's home who doesn't manage it may not", async () => {
+      await link(userId);
+      await mayNot(inHome(kim, patHome));
+    });
 
-    // The linker's account is gone: the owners and admins of any home may unlink, still not a member who doesn't manage it.
-    await link(null);
-    await assert.rejects(local.unlink(inHome(kim, patHome)), refused);
-    assert.equal((await local.linkStatus(inHome(sam, samHome, MANAGE))).canUnlink, true);
-    assert.equal((await local.unlink(inHome(sam, samHome, MANAGE))).linked, false);
-    assert.equal((await knex("audit_events").where({ workspace_id: samHome })).length, 1);
+    await context.test("the owner of a home the linker isn't in may not, from it or outside any home", async () => {
+      await link(userId);
+      await mayNot(inHome(sam, samHome, MANAGE));
+      await mayNot(requestContextOptions({ user: { id: sam } }));
+    });
 
-    // The linker unlinks from outside any home: there is no home's trail to record it in.
-    await link(userId);
-    assert.equal((await local.unlink(as)).linked, false);
-    assert.equal((await knex("audit_events").whereIn("workspace_id", [patHome, samHome])).length, 2);
+    await context.test("the linker may, outside any home, and no home's trail records it", async () => {
+      await link(userId);
+      assert.equal((await local.linkStatus(as)).canUnlink, true);
+      assert.equal((await local.unlink(as)).linked, false);
+      assert.deepEqual(told, [["https://hub.example", "install-token"]]);
+      assert.deepEqual([await trail(patHome), await trail(samHome)], [[], []]);
+    });
+
+    await context.test("an admin of a home the linker is in may, the hub is told, and that home's trail records it", async () => {
+      await link(userId);
+      const admin = inHome(lee, patHome, MANAGE);
+      assert.equal((await local.linkStatus(admin)).canUnlink, true);
+      assert.equal((await local.unlink(admin)).linked, false);
+      assert.deepEqual(told, [["https://hub.example", "install-token"]]);
+      assert.deepEqual(await trail(patHome), [unlinked(lee, "Lee")]);
+    });
+
+    await context.test("once the linker's account is gone, any home's owner may, still not a member who doesn't manage it", async () => {
+      await link(null);
+      await mayNot(inHome(kim, patHome));
+      const owner = inHome(sam, samHome, MANAGE);
+      assert.equal((await local.linkStatus(owner)).canUnlink, true);
+      assert.equal((await local.unlink(owner)).linked, false);
+      assert.deepEqual(await trail(samHome), [unlinked(sam, "Sam")]);
+    });
   } finally {
     await knex("audit_events").whereIn("workspace_id", [patHome, samHome]).del();
     await knex("workspace_memberships").whereIn("workspace_id", [patHome, samHome]).del();

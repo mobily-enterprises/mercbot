@@ -8,9 +8,8 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () 
 // Open Mercbot is the dark pill, a RouterLink: drawn here as the link it renders, without a router.
 const route = vi.hoisted(() => ({ path: "/nowhere" }));
 vi.mock("vue-router", async (original) => {
-  const { defineComponent, h } = await import("vue");
-  const RouterLink = defineComponent({ props: { to: { type: [String, Object], required: true } }, setup: (props, { slots }) => () => h("a", { href: String(props.to) }, slots.default?.()) });
-  return { ...(await original()), RouterLink, useRoute: () => route, useLink: () => ({ href: { value: "/" }, navigate: () => {}, isActive: { value: false }, isExactActive: { value: false } }) };
+  const { RouterLinkAnchor } = await import("./routerLinkAnchor.js");
+  return { ...(await original()), RouterLink: RouterLinkAnchor, useRoute: () => route, useLink: () => ({ href: { value: "/" }, navigate: () => {}, isActive: { value: false }, isExactActive: { value: false } }) };
 });
 const { default: NotFound } = await import("../../src/views/NotFound.vue");
 

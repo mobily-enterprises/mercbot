@@ -32,7 +32,7 @@ test("leaving a private room others stay in answers left, tells the leaver of it
   assert.deepEqual(await chats.leave(secret.id, asBen), { left: true });
   assert.deepEqual(heard, [
     { keys: [anna], type: "messages", chatId: secret.id },
-    { keys: [ben], type: "chat", chatId: secret.id, change: "members" }
+    { keys: [ben], type: "chat", chatId: secret.id, change: "members", homeId }
   ], "the others' open pages read the line that says Ben left");
   assert.deepEqual(removed, [], "the room stays, with its computer and files");
   const { chat: kept } = await chats.get(secret.id, asAnna);

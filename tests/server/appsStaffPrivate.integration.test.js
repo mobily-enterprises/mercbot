@@ -1,28 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { asOwner } from "../support/templateTests.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
 
 // Staff records: a person has one set of private details, however they're added; and Summary counts the people by
-// department and by status.
+// department and by status. Its owner (Pat) works on 8 June 2026 at noon, which stands still while the test runs.
 
-/**
- * `key` installed afresh in a home of its own and published by its owner (Pat), on 8 June 2026 at noon, which stands
- * still while the test runs: their gate ctx, the gate and the app's screens' reads.
- */
-async function installed(context, slug, key) {
+/** Staff installed afresh in a home of its own and published by Pat. */
+function installed(context, slug) {
   context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-06-08T12:00:00.000Z") });
-  const home = await appsHome(context, { slug });
-  const ctx = await asOwner(home);
-  const { app, errors } = await home.apps.installTemplate(ctx, key);
-  assert.deepEqual(errors, []);
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  const read = (screen, query, params = {}) => home.apps.runtime.query(ctx, { slug: app.slug, screen, query, params });
-  return { home, ctx, app, gate: home.apps.gate, read };
+  return freshTemplateApp(context, "staff", slug);
 }
 
 test("A second set of private details for the same person is refused", async (context) => {
-  const { gate, ctx } = await installed(context, "staff-private", "staff");
+  const { gate, ctx } = await installed(context, "staff-private");
   const ana = await gate.create(ctx, "staff", { name: "Ana Lima", status: "Active" });
   const ben = await gate.create(ctx, "staff", { name: "Ben Ode", status: "Active" });
   await gate.create(ctx, "staff_private", { staff: ana.id, contract: "Permanent" });
@@ -46,16 +36,17 @@ async function staffOfFour(gate, ctx) {
   return { [design.id]: "Design", [sales.id]: "Sales" };
 }
 
-test("Summary counts the people in each department, leaving out who has left", async (context) => {
-  const { gate, ctx, read } = await installed(context, "staff-departments", "staff");
+test("Summary, of four people", async (context) => {
+  const { gate, ctx, query } = await installed(context, "staff-summary");
   const names = await staffOfFour(gate, ctx);
-  const byDepartment = (await read("summary", "byDepartment")).totals;
-  assert.deepEqual(byDepartment.map((group) => [names[group.key] ?? group.key, group.count]).sort(), [[null, 1], ["Design", 2]]);
-});
 
-test("Summary counts everyone by status, who has left too", async (context) => {
-  const { gate, ctx, read } = await installed(context, "staff-statuses", "staff");
-  await staffOfFour(gate, ctx);
-  const byStatus = (await read("summary", "byStatus")).totals;
-  assert.deepEqual(byStatus.map((group) => [group.key, group.count]).sort(), [["Active", 2], ["Left", 1], ["On leave", 1]]);
+  await context.test("counts the people in each department, leaving out who has left", async () => {
+    const byDepartment = (await query("summary", "byDepartment")).totals;
+    assert.deepEqual(byDepartment.map((group) => [names[group.key] ?? group.key, group.count]).sort(), [[null, 1], ["Design", 2]]);
+  });
+
+  await context.test("counts everyone by status, who has left too", async () => {
+    const byStatus = (await query("summary", "byStatus")).totals;
+    assert.deepEqual(byStatus.map((group) => [group.key, group.count]).sort(), [["Active", 2], ["Left", 1], ["On leave", 1]]);
+  });
 });

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bareMount } from "./bareMount.js";
 import { buttonNamed, wordsIn } from "./ssrRendered.js";
 import { rendered } from "./ssrRendered.js";
 
@@ -7,9 +8,10 @@ import { rendered } from "./ssrRendered.js";
 // accounts' line offers the person by role; "+ Connect another" lists the apps one can connect, each opening a
 // one-account card with the Add account step, and an app connected with API credentials has its form in the card. The
 // apps' routes are stand-ins; the card renders as the dialog frame's dialog, in place.
-const server = vi.hoisted(() => ({ listed: null, added: null }));
+// `read` answers the list (by default with `listed`); a test holds it or fails it.
+const server = vi.hoisted(() => ({ listed: null, added: null, removed: null, read: null }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
-  pluginsApi: { list: async () => server.listed, addAccount: async () => server.added },
+  pluginsApi: { list: () => server.read(), addAccount: async () => server.added, removeAccount: async () => server.removed },
   openSignIn: () => {}
 }));
 vi.mock("../../src/components/mercbot/homesApi.js", async () => {
@@ -47,6 +49,10 @@ const IMAP = app("imap", { oauth: null, credentials: { what: "mail server passwo
 const SEDNA = app("sedna", { oauth: null, credentials: { home: true, fields: [] } });
 const TODO = app("todo");
 const PLUGINS = [GMAIL, DRIVE, SOON, NOTES, IMAP, SEDNA, TODO];
+
+beforeEach(() => {
+  server.read = async () => server.listed;
+});
 
 describe("Your accounts' badges", () => {
   it("are one per account of each added app, saying how it stands, and one for an added app with no account yet", () => {
@@ -98,11 +104,11 @@ describe("Connect another's apps", () => {
   });
 });
 
-/** The card, its list read, after `drive` did what the person would. */
-async function card(drive = () => {}, plugins = PLUGINS) {
+/** The card, its list read (unless `waitForRead` is false), after `drive` did what the person would. */
+async function card(drive = () => {}, plugins = PLUGINS, { waitForRead = true } = {}) {
   server.listed = { plugins, skills: [], managesHome: false };
   return rendered(MercbotAccountsCards, { open: true }, async (setup) => {
-    await vi.waitFor(() => expect(setup.loaded).toBe(true));
+    if (waitForRead) await vi.waitFor(() => expect(setup.loaded).toBe(true));
     await drive(setup);
   }, { quiet: true });
 }
@@ -151,5 +157,58 @@ describe("the Your accounts card", () => {
       await setup.addAccount(IMAP, { label: "" });
     });
     expect(wordsIn(html, /data-testid="account-card"/u)[0]).toContain("Credentials for 12");
+  });
+});
+
+// The list's read: one that failed says so in place with Try again, and an answer that came while it was on its way
+// (a removal's, a sign-in's) is newer than it and stays.
+describe("the Your accounts card's list read", () => {
+  const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
+
+  it("says the list didn't load, with Try again, and shows no badges", async () => {
+    server.read = async () => { throw OFFLINE; };
+    const { html } = await card();
+    expect([wordsIn(html, /class="v-alert\b/u), buttonNamed(html, "Try again") !== null, wordsIn(html, /data-testid="account-badge"/u)]).toEqual([
+      ["Your accounts didn't load. Couldn't reach Mercbot. Check your connection and try again. Try again"], true, []
+    ]);
+  });
+
+  it("reads the list again on Try again, and shows its badges once it answers", async () => {
+    server.read = async () => { throw OFFLINE; };
+    const { html } = await card(async (setup) => {
+      server.read = async () => server.listed;
+      setup.retryLoad();
+      await vi.waitFor(() => expect(setup.loaded).toBe(true));
+    });
+    expect([wordsIn(html, /class="v-alert\b/u), wordsIn(html, /data-testid="account-badge"/u)]).toEqual([
+      [], ["Shop · shop@example.com Connected", "pat@example.com Sign in again", "kim@example.com Needs sign-in", "Drive No account yet"]
+    ]);
+  });
+
+  it("keeps the list a removal answered while the read was on its way", async () => {
+    let answer = null;
+    server.read = () => new Promise((resolve) => { answer = resolve; });
+    server.removed = { plugins: [DRIVE] };
+    const { html } = await card(async (setup) => {
+      await setup.removeAccount(GMAIL.accounts[0]);
+      answer({ plugins: PLUGINS, skills: [], managesHome: false });
+      await vi.waitFor(() => expect(setup.loaded).toBe(true));
+    }, PLUGINS, { waitForRead: false });
+    expect(wordsIn(html, /data-testid="account-badge"/u)).toEqual(["Drive No account yet"]);
+  });
+});
+
+// An account's card whose account is gone (removed here, or by someone else meanwhile) goes back to Your accounts.
+describe("the Your accounts card when the open account goes", () => {
+  it("goes back to Your accounts once the account is removed", async () => {
+    server.listed = { plugins: PLUGINS, skills: [], managesHome: false };
+    server.removed = { plugins: PLUGINS.map((plugin) => (plugin.id === "gmail" ? { ...GMAIL, accounts: GMAIL.accounts.slice(1) } : plugin)) };
+    const { setup, unmount } = bareMount(MercbotAccountsCards, { open: true });
+    await vi.waitFor(() => expect(setup.loaded).toBe(true));
+    setup.openBadge(setup.badges[0]);
+    expect([setup.title, setup.chosen]).toEqual(["Gmail", { pluginId: "gmail", accountId: "1" }]);
+    await setup.removeAccount(GMAIL.accounts[0]);
+    await vi.waitFor(() => expect([setup.title, setup.chosen]).toEqual(["Your accounts", null]));
+    unmount();
   });
 });

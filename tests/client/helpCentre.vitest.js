@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive } from "vue";
 import { bareMount } from "./bareMount.js";
-import { rule, stylesOf } from "./componentStyles.js";
 import { buttonNamed, rendered } from "./ssrRendered.js";
 
 // The help centre (/help): its search's results are reached from the keyboard as well as the mouse, and Copy for AI
@@ -21,8 +19,6 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () 
 const { default: HelpCentre } = await import("../../src/components/help/HelpCentre.vue");
 
 const key = (name) => ({ key: name, preventDefault: vi.fn() });
-/** HelpCentre.vue's source, whose styles the client tests can't draw. */
-const SOURCE = readFileSync(new URL("../../src/components/help/HelpCentre.vue", import.meta.url), "utf8");
 
 /** The help centre, once its page's text has come. */
 async function opened() {
@@ -37,12 +33,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The help pages a search for "files" finds, best first. */
+const FOUND_FOR_FILES = ["files", "troubleshooting", "settings", "messaging", "computer-and-apps", "homes", "own-copy", "apps-data"];
+
 describe("the help centre's search", () => {
   it("moves through the results with the arrow keys, and Enter opens the one chosen", async () => {
     const page = await opened();
     page.setup.query = "files";
-    await vi.waitFor(() => expect(page.setup.results.length).toBeGreaterThan(2));
-    expect(page.setup.results.slice(0, 2).map((entry) => entry.slug)).toEqual(["files", "troubleshooting"]);
+    await vi.waitFor(() => expect(page.setup.results.map((entry) => entry.slug)).toEqual(FOUND_FOR_FILES));
     expect(page.setup.active).toBe(0);
     page.setup.searchKey(key("ArrowDown"));
     expect(page.setup.active).toBe(1);
@@ -60,7 +58,7 @@ describe("the help centre's search", () => {
   it("clears the search on Escape, which closes its results", async () => {
     const page = await opened();
     page.setup.query = "files";
-    await vi.waitFor(() => expect(page.setup.results.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(page.setup.results.map((entry) => entry.slug)).toEqual(FOUND_FOR_FILES));
     page.setup.searchKey(key("Escape"));
     expect([page.setup.query, page.setup.results]).toEqual(["", []]);
     page.unmount();
@@ -98,29 +96,10 @@ describe("Copy for AI", () => {
   });
 });
 
-describe("the help centre on a phone", () => {
-  // Help opens in a tab of its own (the account menu's Help centre), where a phone has no Back to Mercbot: its bar keeps
-  // Open Mercbot at every width, and on a phone the brand shows its picture alone, so the search still fits (UX pass).
-  it("keeps Open Mercbot in its bar, the way back from the tab help opens in, and only the brand's name makes room", async () => {
-    const { default: postcss } = await import("postcss");
-    const css = /<style scoped>([\s\S]*?)<\/style>/u.exec(SOURCE)?.[1] || "";
-    const hidden = [];
-    postcss.parse(css).walkAtRules("media", (media) => media.walkDecls("display", (decl) => {
-      if (decl.value === "none") hidden.push(decl.parent.selector);
-    }));
-    const phone = [];
-    postcss.parse(css).walkAtRules("media", (media) => {
-      if (media.params.includes("599px")) media.walkRules((rule) => phone.push(rule.selector));
-    });
-    expect([hidden, phone.includes(".mb-help__brand-name"), SOURCE.includes('<span class="mb-help__brand-name">Mercbot help</span>')])
-      .toEqual([[".mb-help__outline"], true, true]);
-  });
-});
-
 // What a page shows (docs/ui-style.md, section 6, rich text; UI pass): its outline names each heading as the page draws
-// it, code without Markdown's backticks and quotes curled as in the text; code in the text breaks after its own
-// punctuation (an underscore, a dot, a slash) rather than inside a word, in a table's narrow cell too; and a quote has a
-// 2px outline-variant rule at its left, as a bot's reply draws one.
+// it, code without Markdown's backticks and quotes curled as in the text; code in the text marked to break after its own
+// punctuation (an underscore, a dot, a slash). How the page lays them out (code broken only there, a quote's rule, the
+// phone's bar, the search's results under the field) is the browser's, in tests/e2e/help.spec.ts.
 describe("a help page", () => {
   it("names its headings in the outline as the page draws them", async () => {
     route.params.slug = "own-copy";
@@ -138,7 +117,6 @@ describe("a help page", () => {
     route.params.slug = "own-copy";
     const page = await opened();
     expect(page.setup.html).toContain("<code>APP_<wbr>PUBLIC_<wbr>URL</code>");
-    expect(SOURCE).not.toMatch(/overflow-wrap:\s*anywhere/u);
     page.unmount();
     route.params.slug = "files";
   });
@@ -154,22 +132,5 @@ describe("a help page", () => {
     expect([whileRead, page.setup.raw.startsWith("# "), page.setup.raw === lastText]).toEqual([[true, false, 0], true, false]);
     page.unmount();
     route.params.slug = "files";
-  });
-
-  it("draws a quote with the rich text's rule at its left", () => {
-    const quote = /\.mb-help__article :deep\(blockquote\)\s*\{([^}]*)\}/u.exec(SOURCE)?.[1] || "";
-    expect(quote).toMatch(/border-left:\s*2px solid rgb\(var\(--v-theme-outline-variant\)\)/u);
-  });
-});
-
-// The results open under the search field, never over its foot: their top is the field's height, as Vuetify draws a field
-// of its density (VInput.css's --v-input-control-height), and the 4px gap every search's results keep (Connect apps').
-describe("the help centre's search results", () => {
-  it("open 4px under the search field, as tall as Vuetify draws it", () => {
-    const density = /<div class="mb-help__search-box">\s*<v-text-field[^>]*?\sdensity="(\w+)"/u.exec(SOURCE)?.[1];
-    const vuetify = readFileSync(new URL("../../node_modules/vuetify/lib/components/VInput/VInput.css", import.meta.url), "utf8");
-    const height = Number(new RegExp(`\\.v-input--density-${density}\\s*\\{[^}]*--v-input-control-height:\\s*(\\d+)px`, "u").exec(vuetify)?.[1]);
-    const top = Number(/^(\d+)px$/u.exec(rule(stylesOf("components/help/HelpCentre.vue"), ".mb-help__results").top || "")?.[1]);
-    expect([density, height, top]).toEqual(["comfortable", 48, height + 4]);
   });
 });

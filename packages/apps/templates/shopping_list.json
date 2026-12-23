@@ -10142,7 +10142,7 @@
       "code": "// Used up (D-171): the thing leaves the kitchen, and how it went (eaten, not binned) is kept with the day it was used,\n// so \"Used up lately\" can show it and bring it back. A purchase keeps its item's id, not its name, so the item is read\n// to name it in the notice (the row's own item is the id). The Kitchen tick's Undo, and Put back, is put_in_kitchen.\nasync function main(input) {\n  const purchase = input && input.id ? await records.get(\"shopping_purchases\", String(input.id)) : null;\n  if (!purchase) return { notify: \"That's no longer in the kitchen.\" };\n  await records.update(\"shopping_purchases\", purchase.id, { used_up: true, ended: \"Used up\", used_on: today() });\n  const item = purchase.item ? await records.get(\"shopping_items\", String(purchase.item)) : null;\n  return item && item.name ? { notify: item.name + \" used up.\" } : { notify: \"Used up.\" };\n}",
       "tests": [
         {
-          "name": "Used up on a thing in the kitchen says nothing back",
+          "name": "Used up on a thing in the kitchen says it's used up",
           "input": {
             "id": "1"
           },
@@ -11633,11 +11633,6 @@
           },
           "today": "2026-11-29",
           "expect": {},
-          "notify": {
-            "member": {
-              "error": "nothing should be sent"
-            }
-          },
           "records": {
             "shopping_items": [
               {
@@ -14792,6 +14787,7 @@
       },
       {
         "name": "Opening milk in the Kitchen says it's opened",
+        "today": "2026-11-29",
         "given": [
           {
             "table": "shopping_shops",
@@ -14839,7 +14835,10 @@
               "saved": [
                 {
                   "table": "shopping_purchases",
-                  "action": "update"
+                  "action": "update",
+                  "values": {
+                    "opened_on": "2026-11-29"
+                  }
                 }
               ],
               "notify": "Milk opened",

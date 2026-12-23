@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rule, stylesOf } from "./componentStyles.js";
+import { nextTurn } from "./settle.js";
 import { rendered, textOf } from "./ssrRendered.js";
 
 // Quality pass: a spending report moved to another period shows its shape while that period's figures come, never the
@@ -58,7 +59,7 @@ describe("a spending report read twice for the same period", () => {
       api.answers[1](REPORT);
       await vi.waitFor(() => expect(setup.report).not.toBe(null));
       await api.answers[0]({ ...REPORT, totalNano: 9_000_000_000 });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTurn();
     });
     expect(total(html)).toBe("$4.00");
   });
@@ -68,7 +69,7 @@ describe("a spending report read twice for the same period", () => {
       await vi.waitFor(() => expect(api.answers.length).toBe(1));
       setup.load();
       api.answers[0](REPORT);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTurn();
     });
     expect(/data-testid="spending"[^>]*aria-busy="([^"]*)"/u.exec(html)?.[1]).toBe("true");
   });

@@ -1,6 +1,7 @@
 import { effectScope, nextTick } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubGlobalForFile } from "./fileGlobals.js";
+import { promiseSteps, nextTurn } from "./settle.js";
 
 // Unsent messages, one per chat, kept on this device: each chat shows its own, an emptied one is forgotten, and a draft
 // another window leaves (Ask Builder, D-185) shows at once. They're kept once typing pauses (400 ms), not with every
@@ -49,7 +50,9 @@ describe("a chat's draft", () => {
     const archivedAmong = async (ids) => (asked.push(ids), ids.filter((id) => id === "15"));
     const scope = effectScope();
     const { drafts } = scope.run(() => useDrafts({ currentChatId: () => "7", listed: { chatIds: ["7", "8", "12"], archivedAmong } }));
-    await vi.waitFor(() => expect(drafts.value).toEqual({ 7: "Pick up milk", 12: "Hidden chat's words", 15: "Archived chat's words" }));
+    // The clock is held: the list's question answers in promise steps, never a timer.
+    await promiseSteps();
+    expect(drafts.value).toEqual({ 7: "Pick up milk", 12: "Hidden chat's words", 15: "Archived chat's words" });
     expect(asked, "one question, about the chats the list hasn't").toEqual([["9", "15"]]);
     await nextTick();
     await vi.advanceTimersByTimeAsync(PAUSE);
@@ -65,7 +68,8 @@ describe("a chat's draft", () => {
     const archivedAmong = async (chatIds) => (asked.push(chatIds), chatIds.filter((id) => Number(id) < 1100));
     const scope = effectScope();
     const { drafts } = scope.run(() => useDrafts({ currentChatId: () => "1", listed: { chatIds: ["1"], archivedAmong } }));
-    await vi.waitFor(() => expect(Object.keys(drafts.value)).toEqual(ids.slice(0, 100)));
+    await nextTurn();
+    expect(Object.keys(drafts.value)).toEqual(ids.slice(0, 100));
     expect(asked, "a hundred chats a question, in turn").toEqual([ids.slice(0, 100), ids.slice(100)]);
     scope.stop();
   });
@@ -76,8 +80,8 @@ describe("a chat's draft", () => {
     const failing = async () => { asked += 1; throw new Error("Bad gateway"); };
     const scope = effectScope();
     const { drafts } = scope.run(() => useDrafts({ currentChatId: () => "7", listed: { chatIds: ["7"], archivedAmong: failing } }));
-    await vi.waitFor(() => expect(asked).toBe(1));
-    await nextTick();
+    await nextTurn();
+    expect(asked).toBe(1);
     expect(drafts.value).toEqual({ 7: "Pick up milk", 9: "Maybe archived" });
     scope.stop();
     const again = effectScope();

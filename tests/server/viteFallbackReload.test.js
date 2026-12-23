@@ -13,7 +13,10 @@ import { createServer } from "vite";
 // 8.4.4 sent that reload once, to whoever was connected when the build ended, so a page whose socket arrived later,
 // with another tab open, waited forever.
 const FALLBACK_HEADING = "<h1>Bundling in progress</h1>";
-// Measured: the late page's reload arrives within a few milliseconds of its announcement.
+// It guards Mercbot's Preview against a Vite whose fallback page never reloads (a dependency moved back past 8.4.4).
+// Measured: the late page's reload arrives within a few milliseconds of its announcement. This is only a failure
+// bound, never waited out by a passing run: it turns a missing reload into a failure naming the page, ahead of the
+// test's own time limit.
 const RELOAD_WAIT_MS = 2000;
 
 function reloadOn(socket, label) {

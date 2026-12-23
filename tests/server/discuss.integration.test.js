@@ -115,7 +115,7 @@ async function setup(context, { notices, estimateNano = null, servers = notices 
 }
 
 test("a discussion needs two bots, the chat's person and a question, and is proposed with what it may cost", async (context) => {
-  const { knex, homeId, pat, kim, lee, ada, bo, estimates, turns, as, chatOf, chat, propose, cardOf } = await setup(context);
+  const { homeId, pat, kim, lee, ada, bo, estimates, turns, as, chatOf, chat, propose, cardOf } = await setup(context);
   const lonely = await chatOf([ada]);
   await assert.rejects(propose(lonely, pat, "Paint the kitchen?"), { statusCode: 409, code: "bots_discussion_needs_bots" });
   const kitchen = await chatOf([ada, bo]);
@@ -133,12 +133,17 @@ test("a discussion needs two bots, the chat's person and a question, and is prop
   assert.deepEqual(body.bots, [{ id: ada, name: "Ada" }, { id: bo, name: "Bo" }], "the chat's bots, in its order");
   assert.equal(body.rounds, DISCUSSION_LIMITS.defaultRounds);
 
-  // The estimate: the chat's tokens (its messages before the card, no summary yet) on each turn's prefix, at the meter's prices.
-  const before = await knex("messages").where({ conversation_id: kitchen }).where("id", "<", card.id);
-  const chatTokens = before.reduce((sum, row) => sum + Math.ceil(JSON.stringify(row.body).length / 4), 0);
-  const expected = discussionTokens({ bots: 2, baseTokens: DISCUSSION_LIMITS.prefixTokens + chatTokens });
+  // The estimate: the chat's tokens (its messages before the card, no summary yet) on each turn's prefix, at the meter's
+  // prices. The chat before the card is Kim's one message, {"text":"We need to decide about the kitchen","authorName":"Kim"}:
+  // 65 characters, so 17 tokens at four characters a token.
+  const expected = discussionTokens({ bots: 2, baseTokens: DISCUSSION_LIMITS.prefixTokens + 17 });
   const cost = (tokens) => tokens.input * PER_INPUT + tokens.output * PER_OUTPUT;
   assert.deepEqual(body.choices, expected.map((choice) => ({ rounds: choice.rounds, upToNano: cost(choice.all), turnNano: cost(choice.turn), wrapNano: cost(choice.wrap) })));
+  assert.deepEqual(body.choices, [
+    { rounds: 1, turnNano: 30017, upToNano: 93251, wrapNano: 34417 },
+    { rounds: 2, turnNano: 32417, upToNano: 159285, wrapNano: 36817 },
+    { rounds: 3, turnNano: 34817, upToNano: 230119, wrapNano: 39217 }
+  ], "the estimate, in nano-dollars");
   assert.ok(body.choices[0].upToNano < body.choices[1].upToNano && body.choices[1].upToNano < body.choices[2].upToNano);
   assert.deepEqual(estimates.map(({ provider: _provider, ...input }) => input), [
     { workspaceId: homeId, kind: WORK.chat.kind, cacheMiss: 1e6 },

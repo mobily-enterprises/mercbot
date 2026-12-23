@@ -568,6 +568,11 @@
                   }
                 }
               ],
+              "notify": "Bike helmet is given",
+              "shows": [
+                "Bike helmet",
+                "Already given"
+              ],
               "hides": [
                 "About 45.00"
               ]

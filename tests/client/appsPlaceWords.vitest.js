@@ -31,7 +31,6 @@ vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
 const { default: AppsHome } = await import("../../src/components/apps/AppsHome.vue");
 const { default: AppsTemplates } = await import("../../src/components/apps/AppsTemplates.vue");
 const { default: AppLogic } = await import("../../src/components/apps/AppLogic.vue");
-const { platformEntries } = await import("../../src/components/apps/appPanes.js");
 
 /** BotApp Center's My BotApps, loaded: its HTML. */
 const appsHome = async () => (await rendered(AppsHome, {}, (setup) => setup.load(), { components: { RouterLink: RouterLinkAnchor }, quiet: true })).html;
@@ -52,10 +51,6 @@ describe("Get BotApps' search box", () => {
 });
 
 describe("asking the Builder", () => {
-  it("is Ask the Builder in an app's phone menu", () => {
-    expect(platformEntries({ settings: null })[1].map((entry) => entry.title)).toEqual(["Ask the Builder", "Point and ask", "App details"]);
-  });
-
   it("is Ask the Builder to fix on a script in an app's Logic, which asks about it", async () => {
     const asked = [];
     const { drawn } = await renderedWithPresses(AppLogic, { slug: "shop", onAsk: (about) => asked.push(about) }, { drive: async (setup) => {

@@ -1,11 +1,10 @@
-import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { parse } from "@vue/compiler-sfc";
 import { createSSRApp, h, nextTick, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
+import { screenRuntimeDouble } from "./screenRuntimeDouble.js";
 import { theme } from "../../src/theme/index.js";
 import { APP_SWATCHES } from "../../src/theme/palettes.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
@@ -15,6 +14,7 @@ import AppList from "../../src/components/apps/AppList.vue";
 import { lifeLeft, lifeScale } from "../../src/components/apps/appLife.js";
 import { lineCount, listEntries, rowMoves, undoWords } from "../../src/components/apps/appListItems.js";
 import { bareMountChild } from "./bareMount.js";
+import { media, rule, stylesOf } from "./componentStyles.js";
 
 // On the server a snackbar renders nothing: here it renders in place, as it does once open.
 vi.mock("vuetify/components/VSnackbar", async () => {
@@ -31,12 +31,18 @@ function vuetifyFor(dark, width = 390) {
   const options = createMaterialVuetifyOptions(theme);
   return createVuetify({ ...options, theme: { ...options.theme, defaultTheme: dark ? "dark" : "light" }, ssr: { clientWidth: width, clientHeight: 800 } });
 }
-async function schemeOf(color, dark) {
-  const vuetify = vuetifyFor(dark);
-  const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color } }) });
-  app.use(vuetify);
-  await renderToString(app);
-  return vuetify.theme.themes.value[`app-${dark ? "dark" : "light"}-${color.slice(1).toLowerCase()}-soft`].colors;
+// Each colour's scheme, light or dark, drawn once for the file: the tests below read the same schemes again and again.
+const schemes = new Map();
+function schemeOf(color, dark) {
+  const key = `${color} ${dark}`;
+  if (!schemes.has(key)) schemes.set(key, (async () => {
+    const vuetify = vuetifyFor(dark);
+    const app = createSSRApp({ render: () => h(AppTheme, { theme: { ...DEFAULT_THEME, color } }) });
+    app.use(vuetify);
+    await renderToString(app);
+    return vuetify.theme.themes.value[`app-${dark ? "dark" : "light"}-${color.slice(1).toLowerCase()}-soft`].colors;
+  })());
+  return schemes.get(key);
 }
 
 describe("the life indicator's colours", () => {
@@ -139,21 +145,13 @@ describe("a list item's life indicator", () => {
     { id: "2", item: "Yoghurt", used: 1, left: -4, life: "Past its open life", detail: "Opened 9 days ago", open: true, state: "Open" },
     { id: "3", item: "Long-life milk", used: null, left: null, life: "Keeps unopened", detail: "Bought today", open: false, state: "Unopened" }
   ];
-  const runtime = () => reactive({
-    data: { things: ROWS },
-    loading: new Set(),
-    attention: {},
+  const runtime = () => screenRuntimeDouble({
+    rows: ROWS,
+    key: "things",
     lists: {},
-    dialogs: {},
-    state: {},
     screen: { data: { things: { script: "kitchen" } }, content: [] },
-    busy: { value: false },
-    showsPictures: true,
-    run: vi.fn(async () => ({ effects: [] })),
+    table: null,
     showMore: vi.fn(),
-    referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
-    queryTable: () => null,
-    rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: null }),
     evaluate: (setting, scope = {}) => {
       if (typeof setting !== "string" || !setting.startsWith("=")) return setting;
       if (setting === "=!row.open") return !scope.values.row.open;
@@ -240,11 +238,8 @@ describe("a list item's life indicator", () => {
   // gives those 16px; a margin of the part's own would add 16 more.
   it("starts the words 16px after its 40px leading part, nothing added", async () => {
     const { html } = await render();
-    for (const item of items(html)) expect(/<div class="v-list-item__prepend"[^>]*>([\s\S]*?)<div class="v-list-item__spacer"/u.exec(item)?.[1]).not.toMatch(/\bm[es]-\d/u);
-    const source = await listSource();
-    const prepend = /<template v-if="node.leading \|\| node.life \|\| keepsSlot" #prepend>([\s\S]*?)<\/template>\n\s*<div v-if="overlineOf/u.exec(source)?.[1] ?? "";
-    expect(prepend).toContain("<AppLife");
-    expect(prepend).not.toMatch(/class="me-4"/u);
+    const prepends = items(html).map((item) => /<div class="v-list-item__prepend"[^>]*>([\s\S]*?)<div class="v-list-item__spacer"/u.exec(item)?.[1] ?? "");
+    expect(prepends.map((prepend) => [prepend.includes('class="app-life'), /\bm[es]-\d/u.test(prepend)])).toEqual(ROWS.map(() => [true, false]));
   });
 
   it("names each row's button with its item, as its menu is", async () => {
@@ -258,10 +253,10 @@ describe("a list item's life indicator", () => {
   it("gives each trailing button a 48px target, 8px apart", async () => {
     const { html } = await render();
     expect(html).toMatch(/<span class="app-list__actions d-flex align-center ga-2"/u);
-    const source = await listSource();
-    expect(/\.app-list__action::after \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe('content: ""; position: absolute; inset: -4px;');
+    const css = stylesOf("components/apps/AppList.vue");
+    expect(rule(css, ".app-list__action::after")).toEqual({ content: '""', position: "absolute", inset: "-4px" });
     // Material 3's icon button: a 24px icon in its 40px button (Vuetify's small button drew 18px).
-    expect(/\.app-list__action :deep\(\.v-icon\) \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("font-size: 24px;");
+    expect(rule(css, ".app-list__action :deep(.v-icon)")).toEqual({ "font-size": "24px" });
   });
 
   // On a compact window, where no pointer hovers to show a tooltip, a trailing button says its name: a tonal button.
@@ -352,11 +347,11 @@ describe("a list item's life indicator", () => {
   });
 
   it("fades rows coming and going, and not under reduced motion", () => {
-    const css = parse(readFileSync(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8")).descriptor.styles.map((style) => style.content).join("\n");
-    const rule = (selector) => /\{([^}]*)\}/u.exec(css.slice(css.indexOf(`${selector} {`)))?.[1].replace(/\s+/gu, " ").trim();
-    expect(rule(".app-list-row-enter-active,\n.app-list-row-leave-active")).toBe("transition: opacity 200ms linear;");
-    expect(rule("  .app-list-row-enter-active,\n  .app-list-row-leave-active")).toBe("transition: none;");
-    expect(css.indexOf("  .app-list-row-enter-active,\n  .app-list-row-leave-active {")).toBeGreaterThan(css.indexOf("@media (prefers-reduced-motion: reduce) {"));
+    const css = stylesOf("components/apps/AppList.vue");
+    const reduced = media(css, "(prefers-reduced-motion: reduce)");
+    const always = css.replace(/@media\s*[^{]+\{(?:[^{}]*\{[^{}]*\})*\s*\}/gu, "");
+    const fades = (sheet) => [".app-list-row-enter-active", ".app-list-row-leave-active"].map((selector) => rule(sheet, selector).transition);
+    expect([fades(always), fades(reduced)]).toEqual([["opacity 200ms linear", "opacity 200ms linear"], ["none", "none"]]);
   });
 
   // The Undo snackbar says what happened: the step's own notify, else the action and its item.

@@ -11,6 +11,7 @@ import { registerDriveTokenRoute } from "../../../packages/files/src/server/driv
 import { createRemoteMounts } from "../../../packages/files/src/server/remoteMounts.js";
 import { startFakeDrive } from "../../support/fakeDrive.mjs";
 import { moduleClock } from "../../support/moduleClock.mjs";
+import { childProcesses, moving } from "../../support/mountClock.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
@@ -93,6 +94,19 @@ async function until(check, ms, why) {
   }
 }
 
+/**
+ * Whether the mount's settle ends of itself (`"settled"`) well short of the 30 s it waits for saves that can arrive
+ * (remoteMounts.js SETTLE_MS), or is `"still waiting"` at 5 s: a settle that waited for saves that can't arrive would
+ * still be waiting then, and the test says so at once rather than after the whole wait.
+ */
+async function settledSoon(mounts) {
+  let late = null;
+  return Promise.race([
+    mounts.settle("3").then(() => "settled"),
+    new Promise((resolve) => (late = setTimeout(resolve, 5000, "still waiting")))
+  ]).finally(() => clearTimeout(late));
+}
+
 const SKIP = toolboxSkip(["rclone"]) || (has("openssl") ? false : "openssl isn't installed, which the stand-in Drive's certificate needs");
 
 test("a Google Drive folder is mounted: listed, saved to, read, renamed and deleted, and a refused key loses nothing", { skip: SKIP }, async (context) => {
@@ -167,6 +181,8 @@ test("a Google Drive folder is mounted: listed, saved to, read, renamed and dele
 
   // Signed in again: the save arrives.
   signedOut = false;
+  // rclone tries a waiting save again on its own clock, which no test moves (2, 4, then 8 s later: 14 s in all), so the
+  // wait is real and bounded past that; the same holds for the renewed key's save below.
   await until(() => drive.named("while-signed-out.txt") !== null, 25000, "the waiting save arrives once signed in again");
   assert.equal(drive.named("while-signed-out.txt").data.toString("utf8"), "Kept until signed in again.");
 });
@@ -223,9 +239,7 @@ test("a key Drive turns down before it runs out is renewed at once, once; a refu
   assert.equal(drive.named("third.txt"), null);
 
   // Nothing arrives before the account is signed in again, so a reply or a shutdown doesn't wait for it.
-  const settling = Date.now();
-  await mounts.settle("3");
-  assert.ok(Date.now() - settling < 5000, "settling doesn't wait for saves that can't arrive");
+  assert.equal(await settledSoon(mounts), "settled", "settling doesn't wait for saves that can't arrive");
 });
 
 test("a renewal that fails for another reason isn't tried again at once", { skip: SKIP }, async (context) => {
@@ -254,9 +268,7 @@ test("a renewal that fails for another reason isn't tried again at once", { skip
   assert.equal(renewals.length, 1, "not again before the wait is over");
 
   // Nothing arrives before a renewal works, so a reply or a shutdown doesn't wait for it.
-  const settling = Date.now();
-  await mounts.settle("3");
-  assert.ok(Date.now() - settling < 5000, "settling doesn't wait for saves that can't arrive");
+  assert.equal(await settledSoon(mounts), "settled", "settling doesn't wait for saves that can't arrive");
 });
 
 // D-268: a server listening on a Unix socket binds no TCP port, so there rclone asks no one for a key: the mount's rclone
@@ -266,26 +278,6 @@ test("a renewal that fails for another reason isn't tried again at once", { skip
 // moved (moduleClock), never waited out; its rclone, a real process, gets real time to start in.
 const CHECK_SECONDS = 240;
 const LAST_MINUTE_MS = 50_000;
-
-/** This process's child processes still running: the mount's rclones. */
-const children = () => process.getActiveResourcesInfo().filter((kind) => kind === "ProcessWrap").length;
-
-/**
- * Runs the mount's `work`, moving its clock past each short pause it takes on the way: while it waits for its rclone, a
- * real process, to start answering, that process gets real time to start in.
- */
-async function moving(clock, work) {
-  let done = false;
-  const going = work.finally(() => (done = true));
-  while (!done) {
-    if (clock.timeouts()) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await clock.advance(150);
-    }
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  return going;
-}
 
 /** Moves the clock in short steps until the mount's rclone was swapped: a second one started, and one is left. */
 async function swapped(clock, rclones, why) {
@@ -305,7 +297,7 @@ async function swapped(clock, rclones, why) {
  */
 async function socketDrive(context, driveKey) {
   const drive = await startFakeDrive();
-  const base = children();
+  const base = childProcesses();
   const clock = moduleClock(context, "remoteMounts.js", { dates: true });
   const startedAt = Date.now();
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-drive-socket-"));
@@ -334,7 +326,7 @@ async function socketDrive(context, driveKey) {
     folder,
     open: () => moving(clock, mounts.folder("3", settings)),
     settle: () => moving(clock, mounts.settle("3")),
-    rclones: () => children() - base
+    rclones: () => childProcesses() - base
   };
 }
 
@@ -457,12 +449,7 @@ test("on a server listening on a Unix socket, a Drive mount signed out at a chec
   await clock.advance(CHECK_SECONDS * 1000);
   await swapped(clock, rclones, "the mount's rclone was swapped for one with no key");
   await fs.writeFile(path.join(dir, "while-signed-out.txt"), "Kept until signed in again.");
-  let late = null;
-  const settled = await Promise.race([
-    mounts.settle("3").then(() => "settled"),
-    new Promise((resolve) => (late = setTimeout(resolve, 5000, "still waiting")))
-  ]).finally(() => clearTimeout(late));
-  assert.equal(settled, "settled", "settling doesn't wait for saves that can't arrive");
+  assert.equal(await settledSoon(mounts), "settled", "settling doesn't wait for saves that can't arrive");
   assert.equal(drive.named("while-signed-out.txt"), null);
   assert.equal(await fs.readFile(path.join(dir, "while-signed-out.txt"), "utf8"), "Kept until signed in again.");
 

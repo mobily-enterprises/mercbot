@@ -17,7 +17,7 @@ import { answered, connectTestDb, expect, HOME, othersHome, pastIntro, removeHom
 //   check on it and on the start page's step, in light and dark.
 // The fixtures give every person a country (fixtures.mjs: AU); each test takes the copy's one person's away for itself
 // and puts it back, with their currency, after. The homes the tests make are deleted.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/country-first.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/country-first.spec.ts
 
 test.use({ apiGuard: true });
 
@@ -30,6 +30,9 @@ async function thePerson(knex: Knex) {
   const settings = await knex("user_settings").where({ user_id: me }).first("currency_code");
   return { me, country: country?.country ?? null, currency: settings?.currency_code ?? "USD" };
 }
+
+/** The person's name as the copy keeps it. */
+const nameOf = async (knex: Knex, me: string) => String((await knex("users").where({ id: me }).first("display_name")).display_name);
 
 /** Takes the person's country away, so they're someone who hasn't said; `restore` puts back what the test found. */
 async function withoutCountry(knex: Knex) {
@@ -114,7 +117,8 @@ test.describe("a new person in Classic, in Ireland", () => {
       const screen = await startWithNoHome(page);
       const name = screen.getByRole("textbox", { name: "Your name" });
       await expect(name).toBeFocused();
-      if (!(await name.inputValue())) await name.fill("Pat Lee");
+      // The person's name, as the copy keeps it, is offered as it is (the fixtures' person is named, not after their email).
+      await expect(name).toHaveValue(await nameOf(knex, person.me));
       await screen.getByRole("button", { name: "Next", exact: true }).click();
       // Right after the name, before the mode question: where they are, with the country's currency beneath it.
       await expect(screen.getByRole("heading", { name: ASK })).toBeVisible();
@@ -166,7 +170,8 @@ test.describe("a new person in Amazing!, in New Zealand", () => {
       const screen = await startWithNoHome(page);
       const name = screen.getByRole("textbox", { name: "Your name" });
       await expect(name).toBeFocused();
-      if (!(await name.inputValue())) await name.fill("Pat Lee");
+      // The person's name, as the copy keeps it, is offered as it is (the fixtures' person is named, not after their email).
+      await expect(name).toHaveValue(await nameOf(knex, person.me));
       await screen.getByRole("button", { name: "Next", exact: true }).click();
       await expect(screen.getByRole("heading", { name: ASK })).toBeVisible();
       await expect(field(screen, "Country")).toHaveValue("New Zealand");

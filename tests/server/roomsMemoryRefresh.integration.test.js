@@ -326,6 +326,10 @@ test("a refresh that fails is tried again later, waiting longer each time", asyn
     await f.kit.knex("rooms_memory_queue").where({ bot_id: f.chef }).update({ due_at: f.kit.knex.fn.now() });
   }
   assert.deepEqual(waits, [1, 2, 4], "1, 2, then 4 minutes");
+  // After six failures the doubling would reach 64 minutes: the wait stops at an hour.
+  await f.kit.knex("rooms_memory_queue").where({ bot_id: f.chef }).update({ attempts: 6 });
+  assert.equal(await f.kit.roomsMemory.runner.runOne(), true);
+  assert.equal(Math.round(await f.dueIn()), 60, "never more than 60 minutes");
   assert.equal(await f.digest(), undefined, "no digest is written by a failed refresh");
 });
 

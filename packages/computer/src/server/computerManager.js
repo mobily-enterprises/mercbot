@@ -520,11 +520,13 @@ export function createComputerManager({
    * stays "awake" while it's put away, until its display and every helper are gone.
    */
   async function startScreen(computer, displayEnv) {
-    computer.vncSocket = path.join(os.tmpdir(), `mbvnc-${process.pid}-${computer.display}.sock`);
-    await rm(computer.vncSocket, { force: true });
-    const vnc = await startProcess("x11vnc", env.MERCBOT_X11VNC || "x11vnc", x11vncArgs(computer.display, computer.vncSocket), {
+    // Its own socket, which the start waits on: putting the computer away clears the computer's while a start goes on.
+    const socketPath = path.join(os.tmpdir(), `mbvnc-${process.pid}-${computer.display}.sock`);
+    computer.vncSocket = socketPath;
+    await rm(socketPath, { force: true });
+    const vnc = await startProcess("x11vnc", env.MERCBOT_X11VNC || "x11vnc", x11vncArgs(computer.display, socketPath), {
       env: displayEnv,
-      ready: () => canConnect(computer.vncSocket)
+      ready: () => canConnect(socketPath)
     });
     computer.vnc = vnc;
     let errors = "";

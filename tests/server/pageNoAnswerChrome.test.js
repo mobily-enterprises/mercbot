@@ -22,13 +22,18 @@ const skip = existsSync(CHROMIUM) ? false : "Playwright's Chromium isn't install
 // The bot leads its chat, so the chat's computer, by the chat's id (D-197), is the one its tools use.
 const SEAT = Object.freeze({ id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "9", chat: { id: "14", kind: "private" } });
 
-// The requests the site took and never answered, ended when the test's site closes.
+// The requests the site took and never answered, ended when the test's site closes, and the moment the first came.
 const held = new Set();
+let firstAsked;
+const asked = new Promise((resolve) => {
+  firstAsked = resolve;
+});
 
 function silentSite() {
   const server = createServer((request, response) => {
     request.resume();
     held.add(response);
+    firstAsked();
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
@@ -77,14 +82,16 @@ test("a site that sends nothing within 20 seconds is an error that says so", { s
   const opening = tools.tools.openWebPage.execute({ url: `${site}/` }).then((said) => {
     answer = said;
   });
-  // A quarter of a second of the page's clock at a time, each after a real moment for the browser to do what it can.
-  while (!answer) {
-    await clock.advance(250);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  // The browser asks the site for the page, the navigation's limit set as it does; the clock then moves to a moment
+  // before the limit, and to it.
+  await asked;
+  assert.equal([...clock.pending].some((timer) => timer.at === OPEN_LIMITS.answer), true, "the navigation's limit is set");
+  await clock.advance(OPEN_LIMITS.answer - 1);
+  assert.equal(answer, null, "no answer before its 20 seconds");
+  await clock.advance(1);
   await opening;
   assert.deepEqual(answer, { error: "Couldn't open that page: The site didn't answer within 20 seconds." });
-  // Not before its 20 seconds: the site asked once, and given its whole time to answer.
+  // The site was asked once, and given its whole time to answer.
   assert.equal(held.size, 1);
-  assert.ok(clock.now() >= OPEN_LIMITS.answer && clock.now() < OPEN_LIMITS.answer + OPEN_LIMITS.settle, `took ${clock.now()} ms on the page's clock`);
+  assert.equal(clock.now(), OPEN_LIMITS.answer);
 });

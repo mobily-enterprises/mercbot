@@ -11,7 +11,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // Every route the real server registers on JSKIT's router, with the auth and home context it declares: the
 // server tests that call a route's handler without a server (tests/support/routeStandIn.mjs) prove its body, and this
 // file proves, for all of them at once, who may call it. JSKIT reads a route with no `auth` as public.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 // The routes anyone may call without signing in, in the order of their method and path, each for its reason. A route
 // added to this list is a decision. Those without a note of their own are JSKIT's: the page's start, the service worker,

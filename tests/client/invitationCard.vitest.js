@@ -49,7 +49,7 @@ describe("the Invitation card", () => {
   it("lists each home that invited the person, with its role, Join and No thanks", async () => {
     invitationsForTest.value = [TOM, BAKERY];
     const { text } = await card();
-    expect(text).toContain("T Tom's home Invited you as Member No thanks Join B Bakery Invited you as Admin No thanks Join");
+    expect(text).toBe("Invitations T Tom's home Invited you as Member No thanks Join B Bakery Invited you as Admin No thanks Join");
   });
 
   it("joins a home with Join, and goes there", async () => {
@@ -76,12 +76,13 @@ describe("the Invitation card", () => {
     const { text } = await renderedWithPresses(MercbotInvitationCard, { open: true }, {
       drive: async (setup) => { await setup.answer(TOM, "accept"); }
     });
-    expect(text).toContain("Tom's home Invited you as Member That invitation has expired.");
+    // Tom's home stays listed, its Join there to try again.
+    expect(text).toBe("Invitations T Tom's home Invited you as Member That invitation has expired. No thanks Join");
   });
 
   it("says so when none are left", async () => {
     invitationsForTest.value = [];
     const { text } = await card();
-    expect(text).toContain("No invitations are waiting for you.");
+    expect(text).toBe("Invitations No invitations are waiting for you.");
   });
 });

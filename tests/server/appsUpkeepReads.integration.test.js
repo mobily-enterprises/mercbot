@@ -53,7 +53,7 @@ const readOf = (plan) => {
 /** The test's plans, for its failure's message. */
 const plans = () => planned.join("\n\n");
 
-test("a watch's tasks still waiting are counted through ix_app_jobs_waiting_watch, its 3 beside 40 it ran as beside 2,040", async (context) => {
+test("a watch's 5 runs in the hour and its tasks still waiting are counted in one read, its 3 through ix_app_jobs_waiting_watch beside 40 it ran as beside 2,040", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "waiting-reads" });
   const { knex, workspaceId, userId } = home;
@@ -62,7 +62,8 @@ test("a watch's tasks still waiting are counted through ix_app_jobs_waiting_watc
   const chat = await seedChat(knex, { homeId: workspaceId, kind: "public", title: "Posts", people: [userId], bots: [String(bot.id)] });
   const seat = chat.chatBotIds.get(String(bot.id));
   const [watch, other] = await knex("app_watches").insert(["New posts", "New orders"].map((name) => ({
-    workspace_id: workspaceId, chat_bot_id: seat, name, table_id: "t1", on: "create", instructions: "Reply.", cursor: "0"
+    workspace_id: workspaceId, chat_bot_id: seat, name, table_id: "t1", on: "create", instructions: "Reply.", cursor: "0",
+    runs_in_hour: 5, runs_hour_start: knex.raw("now() - interval '10 minutes'")
   }))).returning("id");
   const job = (watchId, status) => ({ workspace_id: workspaceId, kind: "watch", bot_id: bot.id, chat_bot_id: seat, watch_id: watchId, title: "Ran", prompt: "x", status });
   await insertAll(knex, "app_jobs", Array.from({ length: 3 }, () => job(watch.id, "queued")));
@@ -71,14 +72,15 @@ test("a watch's tasks still waiting are counted through ix_app_jobs_waiting_watc
   const counted = async () => {
     await knex.raw("vacuum analyze app_jobs");
     let waiting = null;
-    const read = await sentOnce(knex, async () => (waiting = await repository.waitingTasks(String(watch.id), home.job)), /^\s*select\b[\s\S]*"app_jobs"/iu);
+    const read = await sentOnce(knex, async () => (waiting = await repository.countedInHour(String(watch.id), home.job)), /^\s*select\b[\s\S]*"app_jobs"/iu);
     return { waiting, read: readOf(await planOf(knex, read)) };
   };
   await history(40);
   const few = await counted();
   await history(2000);
   const many = await counted();
-  assert.deepEqual([few, many], Array(2).fill({ waiting: 3, read: [["ix_app_jobs_waiting_watch"], 3] }), plans());
+  // The watch's runs from its home's two watches (ix_app_watches_workspace), and its 3 tasks waiting.
+  assert.deepEqual([few, many], Array(2).fill({ waiting: 8, read: [["ix_app_watches_workspace", "ix_app_jobs_waiting_watch"], 5] }), plans());
 });
 
 test("the home whose look for linked calendars has come is claimed through ix_layer_homes_due, the one due beside 40 homes as beside 1,040", async (context) => {

@@ -111,7 +111,7 @@ test("a repository not yet allowed gets no key, only a card for the person who a
   await assert.rejects(f.kit.turns.chat.answerChoice(f.room.id, String(card.id), [ALWAYS], f.as(f.ben)), { statusCode: 403, code: "bots_waiting_for_other" });
   await assert.rejects(f.kit.turns.chat.answerChoice(f.room.id, String(card.id), { selected: [ALWAYS], repository: "ben/app" }, f.as(f.ben)), { statusCode: 403, code: "bots_waiting_for_other" });
   assert.deepEqual(await f.grants(), [], "Ben's answers let Ada use nothing");
-  assert.ok(f.github.looked.every((entry) => entry.person === String(f.anna)), "and his GitHub wasn't even asked");
+  assert.deepEqual(f.github.looked, [{ person: String(f.anna), name: "anna/site" }], "Anna's GitHub was asked, and his wasn't even asked");
   assert.equal((await f.cardIn(f.room.id)).body.chosen, null, "the card is still open for Anna");
 
   // Anna says always: the next command runs with a key for that repository alone, which goes when it ends.
@@ -168,6 +168,28 @@ test("in a room, a bot uses the asker's own GitHub and the asker's own yeses, ne
   // Just this task is this room's: Anna's always still counts for her alone, in her private chat too.
   assert.equal((await f.ask(f.anna, f.alone.id, "anna/site")).status, "done");
   assert.equal((await f.ask(f.ben, f.room.id, "ben/app")).status, "waiting_for_approval");
+});
+
+test("a Just this task yes counts only in the bot's seat in that chat", async (context) => {
+  const f = await githubHome(context);
+  await f.ask(f.ben, f.room.id, "anna/site");
+  await f.kit.turns.chat.answerChoice(f.room.id, String((await f.cardIn(f.room.id)).id), [TASK], f.as(f.ben));
+  const other = await seedChat(f.kit.knex, { homeId: f.homeId, title: "Launch", people: [f.anna, f.ben], bots: [f.ada] });
+  assert.equal((await f.ask(f.ben, other.id, "anna/site")).status, "waiting_for_approval", "another chat's seat asks again");
+  assert.deepEqual(f.github.made, [], "and gets no key");
+  assert.equal((await f.ask(f.ben, f.room.id, "anna/site")).status, "done", "while the room's seat uses the yes");
+});
+
+test("a Just this task yes stops counting once it ends, by the database's clock", async (context) => {
+  const f = await githubHome(context);
+  await f.ask(f.ben, f.room.id, "anna/site");
+  await f.kit.turns.chat.answerChoice(f.room.id, String((await f.cardIn(f.room.id)).id), [TASK], f.as(f.ben));
+  const repos = f.kit.records.githubRepos;
+  assert.deepEqual((await repos.listFor(f.ada, f.as(f.ben))).map((entry) => entry.fullName), ["anna/site"]);
+  await f.kit.knex("bot_github_repos").where({ user_id: f.ben }).update({ expires_at: f.kit.knex.raw("now() - interval '1 second'") });
+  assert.deepEqual(await repos.listFor(f.ada, f.as(f.ben)), [], "an ended yes isn't listed");
+  assert.equal((await f.ask(f.ben, f.room.id, "anna/site")).status, "waiting_for_approval", "and Ada asks again");
+  assert.deepEqual(f.github.made, [], "with no key made");
 });
 
 test("a person may choose another of their repositories on the card, checked with their own GitHub; No allows nothing", async (context) => {

@@ -44,13 +44,18 @@ test("the first bot leads; another chosen leads and the chat says so; the chosen
   assert.equal(await leaderOf(kitchen.id), "Pulse");
   const lines = await knex("messages").where({ conversation_id: kitchen.id, kind: "event" }).orderBy("id", "desc").limit(1);
   assert.equal(lines[0].body.text, "Pulse leads this chat now: it uses the chat's computer and runs its routines.");
-  assert.deepEqual(heard.map((event) => event.type), ["chat", "messages"], "its people hear the change and the new line");
+  // The chat's news names its home: a page of another home of Anna's leaves it alone.
+  const news = [
+    { keys: [anna], type: "chat", chatId: kitchen.id, change: "members", homeId },
+    { keys: [anna], type: "messages", chatId: kitchen.id }
+  ];
+  assert.deepEqual(heard, news, "its people hear the change and the new line");
 
   // Pulse taken out: the first bot left leads again (Chef), chosen, with its line, which its people hear of with the
   // change; and with Chef out too, Otto.
   heard.length = 0;
   await chats.removeBot(kitchen.id, pulse, asAnna);
-  assert.deepEqual(heard.map((event) => event.type), ["chat", "messages"], "its people hear of the change and its lines");
+  assert.deepEqual(heard, news, "its people hear of the change and its lines");
   assert.equal(await leaderOf(kitchen.id), "Chef");
   await chats.removeBot(kitchen.id, chef, asAnna);
   assert.equal((await chats.get(kitchen.id, asAnna)).chat.leaderBotId, otto);

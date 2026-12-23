@@ -51,11 +51,17 @@ test("a secret that runs past the size a message is kept to is removed whole, no
 
 // A failure's words may be as long as what the code was given (a database error names the value it refused), and a
 // browser sends its own. Scanning a whole long word for an email address takes time growing with its length squared
-// (100,000 letters took about 12 s), so only what is kept is scrubbed. The bound is far above the milliseconds it takes.
-test("a failure whose message is one 100,000-letter word is kept within a second, cut and scrubbed", () => {
-  const started = performance.now();
+// (100,000 letters took about 12 s), so only what is kept is scrubbed: the message's 500 characters and the stack's
+// 4,000, each with 256 more for a secret running past the cut. Each scrub's pattern is watched as it reads its text.
+test("a failure whose message and stack are one 100,000-letter word each is cut before it's scrubbed, and kept as [removed]", (context) => {
+  const read = [];
+  const replace = RegExp.prototype[Symbol.replace];
+  context.mock.method(RegExp.prototype, Symbol.replace, function (text, ...rest) {
+    read.push(String(text).length);
+    return replace.call(this, text, ...rest);
+  });
   const entry = failureEntry({ ref: "A7K2", source: "browser", message: "a".repeat(100_000), stack: "b".repeat(100_000) });
-  const took = performance.now() - started;
+  context.mock.restoreAll();
   assert.deepEqual([entry.message, entry.stack], ["[removed]", "[removed]"]);
-  assert.ok(took < 1000, `kept in ${Math.round(took)} ms`);
+  assert.deepEqual(read, [756, 756, 756, 4256, 4256, 4256], "the bearer, email and long-token patterns read only what is kept");
 });

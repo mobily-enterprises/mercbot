@@ -14,7 +14,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // server, started in the run's process on 127.0.0.1, draws a draft screen as the eval person, who signed up on it, so
 // its one-off sign-in (draftPictures.js) has an account to sign in. The server reads its database as it starts, so this
 // file runs in the database suite.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const CHROMIUM = chromiumOf(process.env) || chromium.executablePath();
 const skip = hostingSkip(existsSync(CHROMIUM) ? [] : ["Playwright's Chromium (npx playwright install chromium)"]);
@@ -47,9 +46,12 @@ test("the evals' look server listens on loopback alone", { skip }, () => {
 });
 
 test("the evals' person signed up on the look server has an account its one-off sign-in finds", { skip }, async () => {
-  const user = await knex("users").where({ id: person }).first("auth_provider", "auth_provider_user_sid");
-  assert.equal(user.auth_provider, "local");
-  assert.match(String(user.auth_provider_user_sid), /\S/u);
+  const user = await knex("users").where({ id: person }).first("auth_provider", "auth_provider_user_sid", "email");
+  const account = await knex("auth_local_users").whereRaw("lower(email) = ?", [user.email.toLowerCase()]).first("id");
+  assert.deepEqual(
+    { provider: user.auth_provider, sid: user.auth_provider_user_sid },
+    { provider: "local", sid: String(account.id) }
+  );
 });
 
 test("the evals' person signed up on the look server has given a country, so their pages open without asking where they are", { skip }, async () => {

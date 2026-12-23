@@ -377,13 +377,13 @@ test("restore of a backup from a pre-release of the installed version isn't refu
 });
 
 test("versions are ordered as SemVer orders them: by number, a release after its pre-releases, their parts by number then word", () => {
-  const after = (a, b) => spawnSync("bash", ["-c", `. "${MERCBOT}"; mercbot_version_after "$1" "$2"`, "after", a, b]).status === 0;
   const ordered = ["0.9.0", "1.2.0-alpha", "1.2.0-alpha.1", "1.2.0-alpha.beta", "1.2.0-beta", "1.2.0-rc.2", "1.2.0-rc.10", "1.2.0", "1.10.0"];
-  for (const [index, version] of ordered.entries()) {
-    for (const [other, earlier] of ordered.entries()) {
-      assert.equal(after(version, earlier), index > other, `${version} after ${earlier}`);
-    }
-  }
+  // Every pair in one bash, the script sourced once: a line "<version> <earlier> <yes|no>" for each.
+  const script = `. "${MERCBOT}"; for a in "$@"; do for b in "$@"; do if mercbot_version_after "$a" "$b"; then echo "$a $b yes"; else echo "$a $b no"; fi; done; done`;
+  const run = spawnSync("bash", ["-c", script, "after", ...ordered], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const expected = ordered.flatMap((version, index) => ordered.map((earlier, other) => `${version} ${earlier} ${index > other ? "yes" : "no"}`));
+  assert.deepEqual(run.stdout.trim().split("\n"), expected);
 });
 
 // A release's version names its folder under releases/, which an upgrade empties and `current` links, so an archive

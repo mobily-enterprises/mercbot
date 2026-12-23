@@ -502,7 +502,7 @@ const items = computed(() => {
 
 /** @type {() => boolean} Newest first on a chat's first draw, the older ones going in after, unless drawn whole (timelineWindow.js). */
 const drawnWhole = inject(TIMELINE_WHOLE_KEY, () => false);
-const { shown: shownItems, hidden: hiddenItems } = useTimelineWindow({ items: () => items.value, chat: () => String(props.chat?.id ?? ""), whole: drawnWhole });
+const { shown: shownItems, hidden: hiddenItems, actionsDrawn } = useTimelineWindow({ items: () => items.value, chat: () => String(props.chat?.id ?? ""), whole: drawnWhole });
 
 function spacing(index) {
   const current = items.value[index];
@@ -714,8 +714,13 @@ const fileDate = (iso) => {
           @focusin="showActionTip"
           @focusout="hideActionTip"
         >
+          <template v-if="!actionsDrawn">
+            <span v-if="mayReact(message, me)" class="mb-action-place" />
+            <span class="mb-action-place" />
+            <span class="mb-action-place" />
+          </template>
           <v-btn
-            v-if="mayReact(message, me)"
+            v-else-if="mayReact(message, me)"
             icon="$mood"
             size="x-small"
             variant="text"
@@ -729,8 +734,9 @@ const fileDate = (iso) => {
             @click="openAction($event, 'react', message)"
             @keydown.down.prevent="openAction($event, 'react', message)"
           />
-          <v-btn icon="$reply" size="x-small" variant="text" density="comfortable" class="mb-action" aria-label="Reply" @click="emit('reply', message)" />
+          <v-btn v-if="actionsDrawn" icon="$reply" size="x-small" variant="text" density="comfortable" class="mb-action" aria-label="Reply" @click="emit('reply', message)" />
           <v-btn
+            v-if="actionsDrawn"
             icon="$moreHoriz"
             size="x-small"
             variant="text"

@@ -36,7 +36,10 @@ test("Par Level asks for the stock at or below its reorder point and the stock w
   assert.equal(words.includes("Read every row of the Stock items table"), false);
   assert.equal(/read the Stock items table, add/u.test(words), false, "its routine reads the low items, not the table");
   assert.ok(words.includes(LOW_STOCK) && words.includes(NO_REORDER_POINT), "both wheres, as run below");
-  assert.ok(words.includes("data_export"), "more than a page of them is read whole");
+  assert.ok(
+    words.includes("a page holds at most 50, so when a total is more than the records it gave, read that where with data_export."),
+    "more than a page of them is read whole"
+  );
 });
 
 test("Par Level reads the Suggested reorders once, not once for each item", () => {
@@ -64,6 +67,7 @@ test("Rapport reads the open leads, then their contacts in one read, not whole t
   assert.equal(words.includes("read the contacts, crm_contacts and deals tables"), false);
   assert.ok(words.includes(`the crm_contacts rows still open (data_query ${OPEN_LEADS})`));
   assert.ok(words.includes("their contacts' last contacted dates and tags in one read of the contacts table with data_export, never a contact at a time"));
+  assert.ok(words.includes(`data_query ${OPEN_DEALS}`), "the open deals, as run below");
 });
 
 test("Shortlist's weekly status reads the candidates still in play, not every candidate ever", () => {
@@ -75,7 +79,8 @@ test("Shortlist's weekly status reads the candidates still in play, not every ca
 test("Gauge reads the weeks its charts show, and past a page of them with data_export", () => {
   const words = wordsOf("weekly-kpi-report");
   assert.ok(words.includes("where week_starting >= the first of the last twelve weeks"));
-  assert.ok(words.includes("data_export"));
+  assert.ok(words.includes("with several measures that's more than its page of 50, so when its total is more than the records it gave, read " +
+    "that where with data_export."));
 });
 
 test("Tender takes the next quote number from the highest of the newest quotes, compared as a number", () => {
@@ -144,6 +149,5 @@ test("the templates' wheres find every matching record among more than a page of
   assert.equal(open.total, 35);
   // 60 deals, 24 of them still open (New or Proposal): a stage in a list, as Rapport and Shortlist ask.
   await importRows("deals", Array.from({ length: 60 }, (_, index) => ({ title: `Deal ${index}`, stage: ["New", "Proposal", "Won", "Lost", "Won"][index % 5] })));
-  assert.equal(wordsOf("customer-follow-up").includes(`data_query ${OPEN_DEALS}`), true);
   assert.equal((await query({ table: "deals", where: OPEN_DEALS.replace("where ", ""), limit: 50 })).total, 24);
 });

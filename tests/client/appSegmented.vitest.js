@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
 import { reactive } from "vue";
 import { describe, expect, it } from "vitest";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // A segmented button (AppSegmented.vue, Material 3): one of two to five options chosen on a screen, side by side, the
@@ -41,11 +41,10 @@ describe("a segmented button", () => {
   });
 
   it("is 40px high, its chosen option on the secondary container", () => {
-    const source = readFileSync(new URL("../../src/components/apps/AppSegmented.vue", import.meta.url), "utf8");
-    const rule = (selector) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} \\{([^}]*)\\}`, "u").exec(source)?.[1].replace(/\s+/gu, " ").trim();
-    expect([rule(".app-segmented"), rule(".app-segmented :deep(.v-btn--active)")]).toEqual([
-      "height: 40px; border-color: rgb(var(--v-theme-outline));",
-      "background: rgb(var(--v-theme-secondary-container)); color: rgb(var(--v-theme-on-secondary-container));"
+    const css = stylesOf("components/apps/AppSegmented.vue");
+    expect([rule(css, ".app-segmented"), rule(css, ".app-segmented :deep(.v-btn--active)")]).toEqual([
+      { height: "40px", "border-color": "rgb(var(--v-theme-outline))" },
+      { background: "rgb(var(--v-theme-secondary-container))", color: "rgb(var(--v-theme-on-secondary-container))" }
     ]);
   });
 });

@@ -1,6 +1,7 @@
 import { h } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buttonNamed, rendered, wordsIn } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // A page's Versions (MercbotPageVersions.vue) when there's nothing to list or a read fails: a page with none says so, a
 // read that failed says so in place instead of a list, with Try again, an Older versions read that failed says so under
@@ -52,7 +53,7 @@ beforeEach(() => {
 async function versionsShown(drive) {
   const restored = [];
   const { html, setup } = await rendered(MercbotPageVersions, { ...props, onRestored: () => restored.push(true) }, async (state) => {
-    await vi.waitFor(() => expect(state.versions).not.toBe(null));
+    await nextTurn();
     await drive?.(state);
   });
   return {
@@ -114,8 +115,8 @@ describe("a page's Versions", () => {
       state.askRestore(state.versions[1]);
     });
     question.agree();
-    await vi.waitFor(() => expect(restored).toEqual([true]));
-    expect([routes.restored, setup.asking]).toEqual([[["7", "/files/chat/Pages/diary.html", "2", "9"]], null]);
+    await nextTurn();
+    expect([restored, routes.restored, setup.asking]).toEqual([[true], [["7", "/files/chat/Pages/diary.html", "2", "9"]], null]);
   });
 
   it("says a version couldn't be restored when the Restore failed, and restores nothing", async () => {

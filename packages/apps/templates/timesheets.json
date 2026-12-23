@@ -422,12 +422,23 @@
         ]
       },
       {
-        "name": "Mine says where to log time",
+        "name": "Mine leaves out time logged by others",
         "today": "2026-06-08",
+        "given": [
+          {
+            "table": "time_entries",
+            "values": {
+              "worked_on": "2026-06-08",
+              "task": "Site visit",
+              "hours": 3
+            }
+          }
+        ],
         "steps": [
           {
             "expect": {
               "shows": [
+                "Site visit",
                 "Nothing logged by you yet: log today's under Everyone."
               ]
             }

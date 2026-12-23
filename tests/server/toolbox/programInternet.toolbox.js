@@ -2,12 +2,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import http from "node:http";
-import os from "node:os";
-import path from "node:path";
 import { after, before, test } from "node:test";
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { createPrograms } from "../../../packages/files/src/server/programs.js";
 import { __testables } from "../../../packages/files/src/server/shell.js";
+import { productionLengthTmpdir } from "../../support/standInInternet.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 
@@ -17,9 +16,7 @@ import { testServerEnv } from "../../support/testEnv.mjs";
 const skip = toolboxSkip(["gvisor"]);
 
 // Under a TMPDIR as long as production's, so the gateway's socket path is as long as it is there (commandInternet.toolbox.js).
-const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";
-const longTmp = await fs.mkdtemp(path.join(os.tmpdir(), "p".repeat(Math.max(1, PRODUCTION_TMPDIR.length - os.tmpdir().length - 7))));
-process.env.TMPDIR = longTmp;
+const longTmp = await productionLengthTmpdir("p");
 const HELLO = "Hello from the stand-in internet";
 const FETCH = "python3 -c 'import urllib.request; print(urllib.request.urlopen(\"http://files.example.test/hello.txt\", timeout=10).read().decode().strip())'";
 

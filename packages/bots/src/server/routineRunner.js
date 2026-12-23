@@ -110,5 +110,8 @@ export function startRoutineRunner({ work, systemContext, notices, run }) {
     await tellHandedOver(notices, ROUTINES_HANDED_OVER, await handOverRuns(running));
   }
 
-  return Object.freeze({ drain });
+  return Object.freeze({
+    drain,
+    looked: loop.looked
+  });
 }

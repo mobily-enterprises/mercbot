@@ -2,7 +2,7 @@ import type { Knex } from "knex";
 import type { Locator } from "@playwright/test";
 import { COMPUTER, SIZES, amazingDevice, animatedCount, animatedSince, landedOn, settled, standing, tapCounter } from "./amazing";
 import { expectAxeContrast } from "./axe";
-import { connectTestDb, expect, homeApi, homeWithBen, seedChat, seedMessage, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, guardedSharedPage, homeApi, homeWithBen, seedChat, seedMessage, shell, test, type Page } from "./harness";
 
 // Amazing mode's Milestone 3 walked in a real browser (plan item 27; amazing-journeys.md J3, J4 and J7): making an app
 // from "I need…" to published (Mercbot taking her to the Workshop, his question, the blueprint lighting up in the room's
@@ -36,7 +36,7 @@ import { connectTestDb, expect, homeApi, homeWithBen, seedChat, seedMessage, she
 // One home of the file's own (harness.ts homeWithBen: Ben Rossi a member, the owner's bot Chef, Mercbot its main bot and
 // Builder) with two rooms: "Workshop" (Private: the person and Mercbot) and "Accounts" (the person and Chef), made once
 // for the file and removed after it. The device is in amazing mode and past its first visits (amazing.ts amazingDevice).
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m3.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/amazing-journeys-m3.spec.ts
 
 /** The one tap a drawn thing's first use costs over the journeys' counts: its peek (plan item 28). */
 const PEEK = 1;
@@ -73,6 +73,8 @@ type Shared = {
   app: { id: string; slug: string } | null;
 };
 let shared: Shared;
+// The API guard on the shared page (harness.ts guardedSharedPage), checked after each test.
+let guard: Awaited<ReturnType<typeof guardedSharedPage>> | undefined;
 
 /** The room's name sign, which says the room is open (MercbotRoomScene.vue). */
 const sign = (page: Page, title: string) => page.getByRole("button", { name: `${title}: the room's card`, exact: true });
@@ -185,9 +187,14 @@ async function reachable(target: Locator) {
   return at.inView && at.onTop && at.width >= TARGET_PX && at.height >= TARGET_PX ? "" : JSON.stringify(at);
 }
 
+// The API guard: on each test's own context (apiGuard) and on the shared page (guard.check), after each test.
+test.use({ apiGuard: true });
+test.afterEach(async () => guard?.check());
+
 test.beforeAll(async ({ browser }) => {
   const knex = connectTestDb();
-  const page = await browser.newPage({ viewport: PHONE });
+  guard = await guardedSharedPage(browser, { viewport: PHONE });
+  const page = guard.page;
   const home = await homeWithBen(page, knex, { people: 1, bots: 1 });
   const mainBot = String((await knex("bots").where({ workspace_id: home.homeId, is_main: true }).first("id")).id);
   const workshop = await seedChat(knex, { homeId: home.homeId, kind: "private", title: ROOMS.workshop, people: [home.owner], bots: [mainBot], madeBy: home.owner });
@@ -214,7 +221,7 @@ test.afterEach(async () => {
 
 test.afterAll(async () => {
   if (!shared) return;
-  await shared.page.close().catch(() => null);
+  await guard?.close().catch(() => null);
   await shared.knex("agent_runs").whereIn("conversation_id", Object.values(shared.seats)).del();
   await shared.home.remove();
   await shared.knex.destroy();
@@ -393,8 +400,8 @@ test.describe("the app J3 makes, used", () => {
     await taps.tap(call.getByRole("button", { name: "Go there", exact: true }));
     await expect(shell.composer(page)).toHaveAccessibleName("Message Chef");
     await expect(beside).toBeVisible();
-    // The drag counted as J4 counts it, one (the counter counts clicks); putting the stage away first is the one more.
-    expect(taps.taps + J4.dock, "open it, ask Chef, keep it beside, answer his call (putting the stage away first)").toBe(J4.open + J4.ask + 1 + J4.dock + J4.go);
+    // The drag J4 counts as one isn't a click, so the counter has none for it; putting the stage away first is the one more.
+    expect(taps.taps, "open it, ask Chef, keep it beside, answer his call (putting the stage away first)").toBe(J4.open + J4.ask + 1 + J4.go);
     await beside.getByRole("button", { name: "Back to the bar" }).click();
     await expect(beside).toHaveCount(0);
     // Back in Mercbot's chat for what follows (Chef's own chat has no cloud back to him: his menu has it).

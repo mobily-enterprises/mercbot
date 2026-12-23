@@ -66,7 +66,7 @@ export function memberAdder({ records, notices, openChat, requireInChat, require
     });
     if (botIds.length || peopleNew) {
       const inIt = (await chats.people(chat.id, options)).map((person) => person.user_id);
-      await tell(inIt, chat.id, "members");
+      await tell(inIt, chat.id, "members", options);
       // Its people's open pages read the new lines.
       await notices.publishEach("bots", inIt, { type: "messages", chatId: String(chat.id) })
         .catch((error) => console.warn("Telling people about a chat's new line failed; they see it on their next read.", error));

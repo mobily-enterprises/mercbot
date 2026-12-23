@@ -108,6 +108,25 @@ test("a description is read only at https addresses, through no redirect to plai
   assert.equal((await moved.connector.provider(PLUGIN, {})).client.id, "client-1");
 });
 
+test("an app's description is followed through three redirects, and not through a fourth", async () => {
+  const DESCRIPTION = "GET https://tasks.example/.well-known/oauth-protected-resource/mcp";
+  const described = () => json({ resource: APP, authorization_servers: ["https://auth.tasks.example"] });
+  /** The description reached after `hops` redirects, each to the next address of the app's. */
+  const after = (hops) => Object.fromEntries(Array.from({ length: hops + 1 }, (_, at) => [
+    at === 0 ? DESCRIPTION : `GET https://tasks.example/hop-${at}`,
+    at === hops ? described : () => redirect(`/hop-${at + 1}`)
+  ]));
+  const three = standIn(after(3));
+  assert.equal((await three.connector.provider(PLUGIN, {})).client.id, "client-1");
+  assert.equal(three.asked.includes("GET https://tasks.example/hop-3"), true);
+
+  // A fourth redirect isn't followed: the description isn't found there, and the app, which then answers for its own
+  // sign-in, doesn't describe one.
+  const four = standIn(after(4));
+  await assert.rejects(four.connector.provider(PLUGIN, {}), refused("its sign-in server didn't describe itself"));
+  assert.equal(four.asked.includes("GET https://tasks.example/hop-4"), false, "the fourth redirect's address is never asked");
+});
+
 test("a key goes only to the app's connection point: an answer redirecting it elsewhere is an error", async () => {
   const { connector, asked } = standIn({ [`POST ${APP}`]: () => redirect("https://elsewhere.example/mcp") });
   await assert.rejects(connector.tools(PLUGIN, { token: "the-key" }), (error) => {

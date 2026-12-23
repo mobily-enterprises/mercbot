@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { chatService } from "../support/chatService.mjs";
+import { newHome } from "../support/homes.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The sections of a person's chat list (PATCH, POST …/move and DELETE /chat-sections/:sectionId, through
@@ -19,16 +19,7 @@ const NOT_FOUND = { statusCode: 404, code: "bots_section_not_found" };
 async function start(context) {
   const [anna, ben] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
   assert.ok(ben, "the test database needs two users");
-  const homeOf = async (name) => {
-    const [row] = await knex("workspaces").insert({ slug: `sections-${randomBytes(5).toString("hex")}`, name, owner_user_id: anna, is_personal: false }).returning("id");
-    const homeId = String(row.id);
-    context.after(() => knex("workspaces").where({ id: homeId }).del());
-    await knex("workspace_memberships").insert([
-      { workspace_id: homeId, user_id: anna, role_sid: "owner", status: "active" },
-      { workspace_id: homeId, user_id: ben, role_sid: "member", status: "active" }
-    ]);
-    return homeId;
-  };
+  const homeOf = async (name) => (await newHome({ knex, cleanup: context }, anna, { members: [ben], name, slug: "sections" })).homeId;
   const { chats } = chatService(await startChatRecords(knex, context));
   return { anna, ben, homeOf, chats };
 }
@@ -125,4 +116,16 @@ test("deleting a section answers the ids of every chat the person had in it, arc
 
   const deleted = await chats.deleteSection(renovation.id, asAnna);
   assert.deepEqual(deleted, { sections: [], chatIds: [inUse.id, archived.id] });
+});
+
+// A section made from a chat the person isn't in is refused inside its transaction, so no section is left behind.
+test("a section made from a chat the person isn't in is refused, and no section is made", async (context) => {
+  const { anna, ben, homeOf, chats } = await start(context);
+  const homeId = await homeOf("Rossi");
+  const asBen = memberOptions({ userId: ben, homeId });
+  await chats.createSection({ name: "Mine" }, asBen);
+  const annas = await seedChat(knex, { homeId, title: "Anna's notes", people: [anna] });
+
+  await assert.rejects(chats.createSection({ name: "Taken", chatId: annas.id }, asBen), { statusCode: 404, code: "bots_chat_not_in" });
+  assert.deepEqual(await sectionsOf(homeId, ben), [["Mine", 0, false]], "Ben's sections are as they were");
 });

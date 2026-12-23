@@ -14,8 +14,8 @@ export function registeredRoutes(register) {
 }
 
 /**
- * Calls a route's `handler` with `request` and a reply that keeps what it was told: `{ status, body }`, each only once
- * the handler set it (code() and send()). With `status`, the answer's status is that until the handler sets its own, as
+ * Calls a route's `handler` with `request` and a reply that keeps what it was told: `{ status, headers, body }`, each
+ * only once the handler set it (code(), header() and send()). With `status`, the answer's status is that until the handler sets its own, as
  * Fastify's reply starts at 200.
  * @param {Function} handler
  * @param {object} request
@@ -32,7 +32,8 @@ export async function callRoute(handler, request, options = {}) {
       answer.body = sent;
       return reply;
     },
-    header() {
+    header(name, value) {
+      (answer.headers ||= {})[name] = value;
       return reply;
     }
   };

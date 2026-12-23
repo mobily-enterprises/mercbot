@@ -7,6 +7,7 @@ import { appsChanged } from "../apps/usePinnedApps.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotPill from "./MercbotPill.vue";
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { SETUP_STEPS, appChoices, crewChoices, setUpPicks, setupSummary, togglePick } from "./setupCards.js";
 
@@ -40,8 +41,8 @@ async function load() {
     const [{ templates: apps = [] }, { apps: homeApps = [] }, { templates: bots = [] }, { bots: homeBots = [] }] =
       await Promise.all([appsApi.templates(), appsApi.list(), templatesApi.gallery(), botsApi.list()]);
     choices.value = { apps: appChoices(apps, homeApps), crew: crewChoices(bots, homeBots) };
-  } catch {
-    problem.value = "The ready-made apps and bots didn't load.";
+  } catch (error) {
+    problem.value = saidByServer(error, "The ready-made apps and bots didn't load.");
   } finally {
     loading.value = false;
   }

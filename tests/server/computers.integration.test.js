@@ -20,6 +20,7 @@ import { separateHome, testBot } from "../support/homes.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { within } from "../support/within.mjs";
+import { lockWaiters, waitingOn } from "../support/lockWaits.mjs";
 import { sealedValuesFor } from "../support/sealedValues.mjs";
 
 // A copy that checks no pictures (Mercbot's own): nothing is queued.
@@ -864,9 +865,8 @@ test("a server's shutdown waits for the registration it cut short, so none of it
   await holder.raw("lock table chat_computers in access exclusive mode");
   const order = [];
   const registering = computers.register({ address: "127.0.0.1", port: 9 }).then(() => order.push("registered"));
-  const waiting = async () => (await knex.raw("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].n;
-  for (const deadline = Date.now() + 10_000; !(await waiting()) && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(await waiting(), 1, "register waits on the table");
+  await waitingOn(knex, { what: "register waits on the table" });
+  assert.equal(await lockWaiters(knex), 1, "register waits on the table");
   const shut = computers.shutdown().then(() => order.push("shut"));
   // A shutdown that doesn't wait ends meanwhile; one that waits can't.
   // jskit-test: fixed-wait - the window proves the shutdown doesn't end while the registration it cut short still waits
@@ -890,22 +890,40 @@ test("a computer's states are recorded in the order they change, even when the f
     await knex("bots").where({ id: bot.id }).del();
     await knex.destroy();
   });
+  // The first write's lookup of the home is held until the test lets it go; each write's transaction is numbered.
   let lookups = 0;
+  let transactions = 0;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const numbered = new WeakMap();
+  const chatComputers = resources.chatComputers;
+  const counted = {
+    ...chatComputers,
+    withTransaction(options, work) {
+      const number = ++transactions;
+      return chatComputers.withTransaction(options, (txOptions) => {
+        numbered.set(txOptions, number);
+        return work(txOptions);
+      });
+    }
+  };
   const records = createComputerRecords({
-    resources,
+    resources: { ...resources, chatComputers: counted },
     system: () => ({ context: systemContext("record the test bot's computer") }),
-    homeOf: async () => {
+    homeOf: async (_computerId, txOptions) => {
       lookups += 1;
-      // jskit-test: fixed-wait - a slow first lookup of the home, which this stand-in simulates
-      if (lookups === 1) await new Promise((resolve) => setTimeout(resolve, 300));
+      if (numbered.get(txOptions) === 1) await held;
       return String(bot.workspace_id);
     }
   });
   const computerId = String(bot.conversation_id);
-  await Promise.all([
-    records.recordState(computerId, "integration-ordered", { state: "waking", url: "", error: "" }),
-    records.recordState(computerId, "integration-ordered", { state: "asleep", url: "", error: "This home's work is paused." })
-  ]);
+  const waking = records.recordState(computerId, "integration-ordered", { state: "waking", url: "", error: "" });
+  const asleep = records.recordState(computerId, "integration-ordered", { state: "asleep", url: "", error: "This home's work is paused." });
+  await until(() => lookups >= 1, "the first write looking up the home");
+  // A second write already under way while the first is held lands first: it's let finish before the first goes on.
+  if (transactions > 1) await asleep;
+  release();
+  await Promise.all([waking, asleep]);
   assert.deepEqual(
     await knex("chat_computers").where({ conversation_id: computerId }).first("state", "error"),
     { state: "asleep", error: "This home's work is paused." }
@@ -956,7 +974,9 @@ test("a copy that says where computers run passes them to the servers it chooses
     ["placement-web", "placement-A", "placement-B"].map((id) => ({ id, alive: known.get(id)?.alive, awake: known.get(id)?.awake, url: known.get(id)?.url })),
     [{ id: "placement-web", alive: true, awake: 0, url: web.url }, { id: "placement-A", alive: true, awake: 1, url: a.url }, { id: "placement-B", alive: true, awake: 1, url: b.url }]
   );
-  assert.ok(Date.now() - Date.parse(known.get("placement-A").seenAt) < 45_000);
+  // Each server is seen when its row says, by the database's clock, which every server reads (D-15).
+  const seenRow = await knex("mercbot_servers").where({ id: "placement-A" }).first("seen_at");
+  assert.equal(known.get("placement-A").seenAt, new Date(seenRow.seen_at).toISOString());
   await web.computers.browse(String(first.conversation_id), "example.com");
   assert.ok(log.includes("placement-A browsed example.com"));
 
@@ -985,7 +1005,7 @@ test("a copy that says where computers run passes them to the servers it chooses
   open = false;
   await assert.rejects(web.computers.wake(String(first.conversation_id)), (error) => error.statusCode === 503 && error.code === "computer_none_free");
   assert.ok(!log.some((line) => line.startsWith("placement-web ")));
-  await new Promise(setImmediate);
+  await until(() => events.length > 0, "the refusal told to who listens");
   assert.deepEqual(events, [{ kind: "refused", computerId: String(first.conversation_id), serverId: "placement-web", code: "computer_none_free" }]);
 });
 

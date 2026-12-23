@@ -90,16 +90,23 @@ beforeEach(() => {
     querySelectorAll: (selector) => page.slots.filter((slot) => selector.startsWith(".mb-screen-slot") && !(selector.includes("paused") && slot.screen === "paused")).map(slotElement)
   });
 });
+// Each slot a test mounted is unmounted after it, while its page and clock are still the test's: its watchers, timeouts
+// and its listener on the page all go with it.
+const mounted = [];
 afterEach(() => {
+  while (mounted.length) mounted.pop()();
+  const listening = page.listeners.visibilitychange ?? [];
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  expect(listening, "the unmounted slots stopped listening to the page").toEqual([]);
 });
 
 /** The slot mounted with `props` (a reactive object the test may change), its state and its computer's stream. */
 function slot(props) {
   const shown = reactive({ chatId: "9", ...props });
   const { state, unmount } = bareMountChild(MercbotScreenSlot, () => ({ ...shown }));
-  return { props: shown, state, stream: () => computer.streams.at(-1), unmount };
+  mounted.push(unmount);
+  return { props: shown, state, stream: () => computer.streams.at(-1) };
 }
 
 /** The tab hidden, or shown again, as the browser says. */

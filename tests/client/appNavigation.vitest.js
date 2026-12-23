@@ -12,6 +12,7 @@ import AppMoreMenu from "../../src/components/apps/AppMoreMenu.vue";
 import AppDialog from "../../src/components/apps/AppDialog.vue";
 import { listPaneOf, platformEntries } from "../../src/components/apps/appPanes.js";
 import { SETTINGS, belowTop, destinationOf, returnsToTop, sameScreenStep, screenAt } from "../../src/components/apps/appNavigation.js";
+import { rule, stylesOf } from "./componentStyles.js";
 
 // An app's navigation is the platform's, chosen by the window (D-168): Material 3's navigation bar on a phone, on the
 // main screens only, and its navigation rail wider, with the app's Settings page as the rail's last destination.
@@ -180,10 +181,8 @@ describe("the app's Settings page", () => {
 
   // On the screen's keyline, as every app list is (its icons started 16px past it at 1400, its rows 1376px wide), and at
   // a reading width: the list reaches into the screen's margin and stops at 720px.
-  it("reaches into the screen's margin, so its icons start on the keyline, and stops at 720px", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppSettingsPage.vue", import.meta.url), "utf8");
-    expect(/\.app-settings-page \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("padding: 0; margin-inline: -16px; max-width: 720px;");
+  it("reaches into the screen's margin, so its icons start on the keyline, and stops at 720px", () => {
+    expect(rule(stylesOf("components/apps/AppSettingsPage.vue"), ".app-settings-page")).toMatchObject({ padding: "0", "margin-inline": "-16px", "max-width": "720px" });
   });
 });
 

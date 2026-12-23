@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 
 // Copying or moving a private chat's file where more people can open it asks first (useFileTransfer): the question
 // names who will see it, and its button says what it does, Copy or Move, never Continue. The transfer route is a
@@ -23,7 +24,8 @@ describe("the question before more people see a file", () => {
     it(`names who will see it, and its button says ${label}`, async () => {
       const files = useFileTransfer({ report: () => {} });
       const done = files.transfer({ mode, from: FROM, path: "/files/chat/menu.md", to: HOME, folder: "/files/home" });
-      await vi.waitFor(() => expect(files.asking.value).toBe(true));
+      await nextTurn();
+      expect(files.asking.value).toBe(true);
       expect([files.question.value, files.confirmLabel.value]).toEqual(["Everyone who can open Home files will see this file.", label]);
       files.confirm();
       expect(await done).toBe("/files/home/menu.md");

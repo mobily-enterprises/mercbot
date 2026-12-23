@@ -22,7 +22,6 @@ import { createPageFiles, __testables as pageFilesTestables } from "../../packag
 import { pageHeaders } from "../../packages/files/src/server/pageHeaders.js";
 import { createPages, __testables as pagesTestables } from "../../packages/files/src/server/pages.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
-import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
@@ -353,26 +352,6 @@ test("a standalone copy reads each of the page's style sheets once, however they
   const [, more] = /url\("(data:[^"]+)"\)/u.exec(data(look));
   assert.equal(data(look).replace(more, "MORE"), 'body { background: none; } h1 { background: url("MORE"); }');
   assert.equal(data(more), "p { background: none; } a { background: none; }");
-});
-
-test("the server logs at LOG_LEVEL, info without it, so a test server set to warn doesn't log every request", () => {
-  assert.equal(buildLoggerOptions({ LOG_LEVEL: "warn" }).level, "warn");
-  assert.equal(buildLoggerOptions({ LOG_LEVEL: " " }).level, "info");
-  assert.equal(buildLoggerOptions({}).level, "info");
-});
-
-test("the request log names a page's address without its token", () => {
-  const { req } = buildLoggerOptions({}).serializers;
-  const logged = (url) => req({ method: "GET", url, headers: {}, host: "mercbot.test", ip: "10.0.0.1", socket: { remotePort: 4000 } });
-  const frame = `${Buffer.from(JSON.stringify({ h: "1", b: "2", p: "/files/bot/Pages/party.html", x: 1 })).toString("base64url")}.${"S".repeat(43)}`;
-  assert.deepEqual(logged(`/api/pages/${frame}/party.html`), {
-    method: "GET", url: "/api/pages/…/party.html", version: undefined, host: "mercbot.test", remoteAddress: "10.0.0.1", remotePort: 4000
-  });
-  assert.equal(logged(`/api/pages/${frame}/party.files/a.png?x=1`).url, "/api/pages/…/party.files/a.png?x=1");
-  assert.equal(logged(`/api/w/home/bots/2/pages/${"T".repeat(43)}/party.html`).url, "/api/w/home/bots/2/pages/…/party.html", "a token under any pages folder");
-  for (const kept of ["/api/w/home/bots/2/pages/frame?path=x", "/api/w/home/bots/2/pages/versions?path=x", "/api/files/pages-and-more", `/pages/${frame}/party.html`]) {
-    assert.equal(logged(kept).url, kept, "other addresses are logged as they are");
-  }
 });
 
 test("a page the bot moves with move_file takes its versions along", async (context) => {

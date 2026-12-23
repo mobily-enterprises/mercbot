@@ -131,8 +131,13 @@ test("the app job runner finishes a task that ended, and leaves one stopped for 
     { id: 3, workspaceId: 7, outcome: "taken over" }
   ];
   const finished = [];
+  const released = [];
   const ran = [];
-  const jobs = jobsWith({ claimNext: async () => queued.shift() || null, finish: async (job, status) => finished.push([job.id, status]) });
+  const jobs = jobsWith({
+    claimNext: async () => queued.shift() || null,
+    finish: async (job, status) => finished.push([job.id, status]),
+    release: async (job) => released.push(job.id)
+  });
   const runner = appJobRunner(jobs, async (job) => {
     ran.push(job.id);
     if (job.outcome === "fails") throw new Error("The model is down.");
@@ -143,6 +148,7 @@ test("the app job runner finishes a task that ended, and leaves one stopped for 
   await runner.drain();
   assert.deepEqual(ran, [1, 2, 3]);
   assert.deepEqual(finished.sort(), [[1, "done"], [2, "failed"]]);
+  assert.deepEqual(released, [], "the task taken over keeps the lease the other server holds");
 });
 
 // A task that failed is marked failed for its app, and its error goes to the log: the server's people can see why.

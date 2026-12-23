@@ -1,5 +1,6 @@
 import { effectScope } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import { inLocale } from "./screenRuntimeDouble.js";
 import { calculate, withNamedFormulas } from "@local/apps/shared";
 import { chartData, createScreenRuntime, formulaRecord, listProblem, previewNotice, refersToRemovedField, showValue, windowedQueries } from "../../src/components/apps/appRuntime.js";
 import { appScrollBehavior, followAppScreens, screenShown } from "../../src/components/apps/appScroll.js";
@@ -12,18 +13,8 @@ const liveScreen = (options) => createScreenRuntime({ version: "live", params: {
 
 // App screens are forgiving (D-35): missing values show "—", removed fields are skipped, links show
 // their label, and formulas always get typed values.
-/** The browser's locale for the work: dates are written with whatever `toLocaleDateString(undefined, ...)` gives. */
-function inBritain(work) {
-  const original = Date.prototype.toLocaleDateString;
-  const spy = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (_default, options) {
-    return original.call(this, "en-GB", options);
-  });
-  try {
-    return work();
-  } finally {
-    spy.mockRestore();
-  }
-}
+/** The work in Britain's date format (inLocale). */
+const inBritain = (work) => inLocale("en-GB", work);
 
 describe("apps screen helpers", () => {
   it("shows values by field type", () => {

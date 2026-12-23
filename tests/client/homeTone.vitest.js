@@ -55,7 +55,7 @@ describe("the home's tone in Settings", () => {
     expect([checkedValue(html), defaults]).toEqual(["neutral", ["Neutral · Default Neither serious nor silly, fine with both."]]);
   });
 
-  it("is moved through with the arrow keys, its radios sharing one name", async () => {
+  it("has its radios share one name, so the browser moves through them with the arrow keys", async () => {
     const { html } = await toneSection();
     const names = new Set(radios(html).map((radio) => radio.name));
     expect([names.size, [...names][0].length > 0]).toEqual([1, true]);

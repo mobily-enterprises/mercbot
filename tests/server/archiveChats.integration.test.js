@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { MockLanguageModelV4 } from "ai/test";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -26,19 +27,25 @@ const refused = (status, code) => (error) => {
   return true;
 };
 
+// One connection and the bots' parts for the file, stopped after every test's own cleanup has run; each test has its
+// own people, homes and bots service.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const parts = await startBotParts(knex, fileCleanup);
+const pat = String((await knex("users").orderBy("id").first()).id);
+
 /**
  * A home of its own with Pat (its owner, who may change any chat) and Kim (a member), the bot Ledger, a second home, and
  * a bots service whose replies record each turn. The Apps' watches pause those `pausedWatches` name, by their seat.
  */
 async function setup(context, { pausedWatches = [] } = {}) {
-  const knex = await connectTestDatabase();
-  const pat = String((await knex("users").orderBy("id").first()).id);
   const stamp = newStamp();
   // Made without their own cleanup: the test's rows go in the order below.
   const [kim] = await newPeople({ knex }, ["Kim"], { stamp });
   const { homeId } = await newHome({ knex }, pat, { members: [kim], name: "Hilltop", slug: "archive", stamp });
   const { homeId: otherHome } = await newHome({ knex }, pat, { name: "Elsewhere", slug: "archive-other", stamp });
-  // The service's background work finishes first, then the test's rows go, then the connection closes.
+  // The service's background work finishes first, then the test's rows go.
   let bots = null;
   context.after(async () => {
     await bots?.drain(10000);
@@ -47,9 +54,7 @@ async function setup(context, { pausedWatches = [] } = {}) {
     await knex("workspace_memberships").whereIn("workspace_id", [homeId, otherHome]).del();
     await knex("workspaces").whereIn("id", [homeId, otherHome]).del();
     await knex("users").where({ id: kim }).del();
-    await knex.destroy();
   });
-  const parts = await startBotParts(knex, context);
   const turns = [];
   const watchCalls = [];
   const watchReasons = [];

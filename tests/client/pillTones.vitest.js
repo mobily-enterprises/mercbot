@@ -1,5 +1,6 @@
 import { computed } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 import { rendered, textOf } from "./ssrRendered.js";
 
 // Every filled button is the pill (docs/ui-style.md, section 6): one `<button>` with `.mb-set-pill`, in its tone (none,
@@ -83,7 +84,8 @@ describe("Connect accounts' pills", () => {
   async function modal(props, drive = () => {}) {
     plugins.answer = Promise.resolve({ plugins: [NOTION, SOON, GMAIL, STRIPE], skills: [SKILL], managesHome: true, pasteSignIn: true });
     const { html } = await rendered(MercbotAppsModal, { modelValue: true, ...props }, async (setup) => {
-      await vi.waitFor(() => expect(setup.loaded).toBe(true));
+      await nextTurn();
+      expect(setup.loaded).toBe(true);
       await drive(setup);
     });
     return pills(html);

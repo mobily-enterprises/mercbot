@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { text } from "node:stream/consumers";
-import test from "node:test";
+import test, { after } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createReports } from "../../packages/account/src/server/reports.js";
@@ -10,6 +10,7 @@ import { HOMES_PER_FILE, createRetention } from "../../packages/account/src/serv
 import { createSpending } from "../../packages/account/src/server/spending.js";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
 import { createTaskRuns, createUsageRecorder } from "../../packages/account/src/server/usage.js";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -20,12 +21,19 @@ import { tempFolder } from "../support/tempFolder.mjs";
 // provider, and never holds, refuses or pauses anything; who sees which spending; and old daily totals archived once
 // by many servers.
 
+// One connection and one set of the account feature's handles for the file, stopped after every test's own cleanup has
+// run: each test has its own home, people and bots on them.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { features, profiles } = await ownedHandles(knex, fileCleanup, { "mercbot.account": ACCOUNT_OWNS });
+const { resources, systemContext } = features["mercbot.account"];
+
 /**
  * A home of its own with an owner, a member and two bots (the member's named like a spreadsheet formula), so each
  * test's figures are its own.
  */
 async function setup(context) {
-  const knex = await connectTestDatabase();
   const stamp = newStamp();
   // Today stands still at noon (UTC) of the day the test starts, so the day Mercbot counts work on and the day the test
   // looks for are one day, a run past midnight too.
@@ -37,13 +45,10 @@ async function setup(context) {
     { made_by: ownerId, workspace_id: homeId, name: "Scout", color: "#1E86FC" },
     { made_by: memberId, workspace_id: homeId, name: "=HYPERLINK(\"x\")", color: "#1E86FC" }
   ]).returning("*");
-  const { features, profiles } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
-  const { resources, systemContext } = features["mercbot.account"];
-  // Database clean-ups a test adds run before the connection closes: a test's own after hooks would run after it.
+  // Database clean-ups a test adds, newest first.
   const cleanups = [];
   context.after(async () => {
     for (const cleanup of cleanups.reverse()) await cleanup();
-    await knex.destroy();
   });
   const directory = {
     botMaker: async (botId) => {

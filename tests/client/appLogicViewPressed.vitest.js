@@ -4,8 +4,8 @@ import { elements, rendered, wordsIn } from "./ssrRendered.js";
 // An app's Logic tab (AppLogic.vue): an open script's views, Code, Tests and Latest runs, are a group named Show of
 // toggle buttons to a screen reader, the view on show pressed, as its look says to the eye. The app routes are stand-ins.
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { name: "SelectField", render: () => null } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     scripts: async () => ({ scripts: [{ key: "promote", summary: "Marks a lead as won", kind: "action", settings: {}, version: 1, enabled: true, runs: [{ ok: true, at: "2026-12-01T10:00:00.000Z", ms: 4, calls: 1 }], tests: [], code: "return 1;" }], canManage: true, connected: null, aiWork: [] }),
     sending: async () => Promise.reject(new Error("not asked"))

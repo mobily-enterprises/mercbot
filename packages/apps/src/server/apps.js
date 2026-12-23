@@ -686,10 +686,11 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     if (!chatIds.length) return;
     try {
       const people = await records.chats.peopleOf(chatIds, passedOn(options));
+      const homeId = String(homeIdOf(options));
       await notices.publishMany("bots", chatIds.flatMap((chatId) => {
         const keys = (people.get(chatId) ?? []).map((person) => person.user_id);
         return [
-          { keys, event: { type: "chat", chatId, change: "members" } },
+          { keys, event: { type: "chat", chatId, change: "members", homeId } },
           { keys, event: { type: "messages", chatId } }
         ];
       }));

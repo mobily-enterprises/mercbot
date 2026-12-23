@@ -33,20 +33,22 @@ afterEach(() => {
 });
 
 describe("an Email account's form", () => {
-  it("opens the setup guide on the provider of the address typed", () => {
+  it("guesses the provider from the address typed", () => {
     const page = bareMount(MercbotCredentialsForm, { plugin: EMAIL, account: { id: "4" } });
-    expect(page.setup.guess).toBe("");
+    const guesses = [page.setup.guess];
     page.setup.values.address = "Pat@Me.com";
-    expect(page.setup.guess).toBe("icloud");
+    guesses.push(page.setup.guess);
     page.setup.values.address = "pat@shop.example";
-    expect(page.setup.guess).toBe("");
+    guesses.push(page.setup.guess);
+    expect(guesses).toEqual(["", "icloud", ""]);
     page.unmount();
+  });
 
+  it("opens the setup guide on the provider guessed, and on the first one when none is", () => {
     const guide = bareMount(MercbotSetupGuideDialog, { open: true, plugin: EMAIL, guess: "icloud" });
-    expect(guide.setup.shown).toBe("icloud");
-    guide.unmount();
     const first = bareMount(MercbotSetupGuideDialog, { open: true, plugin: EMAIL, guess: "" });
-    expect(first.setup.shown).toBe("gmail");
+    expect([guide.setup.shown, first.setup.shown]).toEqual(["icloud", "gmail"]);
+    guide.unmount();
     first.unmount();
   });
 
@@ -67,25 +69,40 @@ describe("an Email account's form", () => {
     page.unmount();
   });
 
-  it("tests once at a time, shows each step, and Save waits for the test", async () => {
+  /** The form for Pat's Gmail address, its password typed. */
+  const typed = () => {
     const page = bareMount(MercbotCredentialsForm, { plugin: EMAIL, account: { id: "4" } });
     Object.assign(page.setup.values, { address: "pat@gmail.com", password: "abcd" });
-    page.setup.test();
-    page.setup.test();
-    page.setup.save();
-    expect(held.calls.map((call) => call.name)).toEqual(["testCredentials"]);
-    expect(held.calls[0].args).toEqual(["4", { address: "pat@gmail.com", password: "abcd", imapHost: "" }]);
-    const steps = [{ id: "read", ok: true, words: "Signed in to imap.gmail.com to read your mail." }, { id: "send", ok: false, words: "smtp.gmail.com wants an app password." }];
-    held.calls[0].resolve({ ok: false, steps });
-    await nextTurn();
-    expect([page.setup.testing, page.setup.tested.steps]).toEqual([false, steps]);
+    return page;
+  };
+  const STEPS = [{ id: "read", ok: true, words: "Signed in to imap.gmail.com to read your mail." }, { id: "send", ok: false, words: "smtp.gmail.com wants an app password." }];
 
-    // A test that didn't run says why, and clears what an earlier test showed.
+  it("tests once at a time, a second Test while one runs asking nothing more", () => {
+    const page = typed();
+    page.setup.test();
+    page.setup.test();
+    expect(held.calls.map((call) => [call.name, call.args])).toEqual([["testCredentials", ["4", { address: "pat@gmail.com", password: "abcd", imapHost: "" }]]]);
+    page.unmount();
+  });
+
+  it("shows each step the test took once it's done", async () => {
+    const page = typed();
+    page.setup.test();
+    held.calls[0].resolve({ ok: false, steps: STEPS });
+    await nextTurn();
+    expect([page.setup.testing, page.setup.tested.steps]).toEqual([false, STEPS]);
+    page.unmount();
+  });
+
+  it("says why a test didn't run, in the server's words, and clears what an earlier test showed", async () => {
+    const page = typed();
+    page.setup.test();
+    held.calls[0].resolve({ ok: false, steps: STEPS });
+    await nextTurn();
     page.setup.test();
     held.calls[1].reject(Object.assign(new Error("That's 5 tests in 10 minutes: wait a few minutes before testing again."), { status: 429 }));
     await nextTurn();
-    expect(page.setup.tested).toBe(null);
-    expect(page.setup.problem).toBe("That's 5 tests in 10 minutes: wait a few minutes before testing again.");
+    expect([page.setup.tested, page.setup.problem]).toEqual([null, "That's 5 tests in 10 minutes: wait a few minutes before testing again."]);
     page.unmount();
   });
 

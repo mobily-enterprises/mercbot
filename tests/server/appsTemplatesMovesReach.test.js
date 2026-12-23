@@ -29,6 +29,8 @@ test("every choice of a ready-made app's field with moves is one a move reaches,
     .filter((field) => field.type === "choice" && field.moves && typeof field.moves === "object")
     .flatMap((field) => unreached(field).map((value) => `${template.key} ${table.key}.${field.key} ${value}`))));
   assert.deepEqual(found.filter((entry) => !UNREACHED_OWED.has(entry)), []);
+  // Every owed entry is still needed: one whose app is fixed goes, so the slip can't come back unseen.
+  assert.deepEqual([...UNREACHED_OWED].filter((entry) => !found.includes(entry)), []);
 });
 
 test("a ready-made app's screen reads no data nothing on it uses", () => {
@@ -39,6 +41,7 @@ test("a ready-made app's screen reads no data nothing on it uses", () => {
       return !new RegExp(`\\bdata\\.${key}\\b`, "u").test(rest) && !rest.includes(`"of":${JSON.stringify(key)}`);
     }).map((key) => `${template.key} ${name} ${key}`)));
   assert.deepEqual(found.filter((entry) => !UNREAD_OWED.has(entry)), []);
+  assert.deepEqual([...UNREAD_OWED].filter((entry) => !found.includes(entry)), []);
 });
 
 // A move a table's rule always refuses someone isn't one to offer them: Expense claims' decisions (approved, rejected,

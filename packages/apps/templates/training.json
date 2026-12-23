@@ -443,6 +443,9 @@
                 "First aid",
                 "Until 1 Jul 2026",
                 "Expiring or expired"
+              ],
+              "hides": [
+                "Nothing expires in the next two months."
               ]
             }
           }
@@ -476,6 +479,9 @@
               "shows": [
                 "Ana",
                 "Expired 1 Jun 2026"
+              ],
+              "hides": [
+                "Nothing expires in the next two months."
               ]
             }
           }

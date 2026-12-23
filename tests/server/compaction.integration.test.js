@@ -22,6 +22,8 @@ const long = (label, tokens) => `${label} ${"More detail. ".repeat(Math.ceil((to
 // Two of these are past compactAt (80,000), and still within summariseNowAt (100,000); each is past keepTokens (40,000),
 // so a summary keeps only the turns after them word for word.
 const HALF_PAST = LIMITS.compactAt / 2 + 5000;
+// Pat's first message, which a summary takes in; it is kept trimmed, as every message is.
+const ADA = "My name is Ada and my budget is 4,200 euros. " + "Some detail. ".repeat(20);
 
 /** Pat's home, with Pat's bots of `names` and a chat of Pat and them. */
 async function chatOf(kit, names) {
@@ -77,7 +79,7 @@ async function memoChat(context) {
   };
   /** Pat's first message, then the chat grown past compactAt and queued: what the first summary takes. */
   const grown = async () => {
-    await say("My name is Ada and my budget is 4,200 euros. " + "Some detail. ".repeat(20));
+    await say(ADA);
     await sayAtLength("Message 2.", "Message 3.");
     await say("Message 4.");
   };
@@ -89,13 +91,15 @@ const databaseNow = async (knex) => (await knex.raw("select now() as now")).rows
 
 test("a chat is queued for a summary once it grows past its size, and not before; until then replies read it all", async (context) => {
   const { seen, say, queued, sayAtLength } = await memoChat(context);
-  await say("My name is Ada and my budget is 4,200 euros. " + "Some detail. ".repeat(20));
+  await say(ADA);
   assert.equal(await queued(), undefined);
   await sayAtLength("Message 2.", "Message 3.");
   await say("Message 4.");
   assert.equal((await queued())?.attempts, 0, "queued once the chat grew past the limit, not tried yet");
-  assert.equal(seen.at(-1).summary, "", "no summary yet: the reply read everything");
-  assert.ok(seen.at(-1).timeline.some((message) => Array.isArray(message.body.transcript)), "replies are read with their transcripts");
+  assert.equal(seen.at(-1).summary, "", "no summary yet");
+  const { timeline } = seen.at(-1);
+  assert.deepEqual(timeline.map((message) => message.body.text), [ADA.trim(), "Answer 1", long("Message 2.", HALF_PAST), long("Message 3.", HALF_PAST), "Message 4."]);
+  assert.deepEqual(timeline.map((message) => Array.isArray(message.body.transcript)), [false, true, false, false, false], "a reply is read with its transcript");
 });
 
 test("a chat's summary asks the model as Mercbot's memory of the chat, for at most HISTORY_LIMITS' summary length", async (context) => {
@@ -219,7 +223,7 @@ test("a summarised chat's page still shows the whole conversation", async (conte
   await grown();
   await kit.turns.compaction.runOne();
   const { messages: all } = await kit.turns.chat.messages(chat, {}, kit.as(pat, homeId));
-  assert.ok(all.some((message) => /My name is Ada/u.test(message.body?.text || "")));
+  assert.deepEqual(all.map((message) => message.body?.text), [ADA.trim(), "Answer 1", long("Message 2.", HALF_PAST), long("Message 3.", HALF_PAST), "Message 4.", "Answer 2"]);
 });
 
 test("a chat with several bots is summarised with who said what, and none of their tool calls", async (context) => {

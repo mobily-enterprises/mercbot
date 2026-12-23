@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import getPlacements from "../../src/placement.js";
 
 describe("account app placement composition", () => {
@@ -38,11 +38,7 @@ describe("the phone app's please update screen", () => {
 
   it("shows inside a phone app and never on the web", () => {
     expect(updateScreen().when({})).toBe(false);
-    globalThis.Capacitor = { isNativePlatform: () => true };
-    try {
-      expect(updateScreen().when({})).toBe(true);
-    } finally {
-      delete globalThis.Capacitor;
-    }
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+    expect(updateScreen().when({})).toBe(true);
   });
 });

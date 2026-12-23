@@ -9,6 +9,7 @@ import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import { ranOut } from "../../packages/integrations/src/server/tokenRenewal.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf, appKey } from "../support/appKey.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { installFetch, routeFetch } from "../support/routeFetch.mjs";
 import gmailPlugin from "../../plugins/gmail/plugin.json" with { type: "json" };
 import googleCalendarPlugin from "../../plugins/google-calendar/plugin.json" with { type: "json" };
@@ -137,12 +138,12 @@ test("a bot is told in words when an account's sign-in ran out, never handed the
 });
 
 test("a mailbox that doesn't answer for two minutes is the bot's answer in words, never a thrown error", async (context) => {
-  context.mock.timers.enable({ apis: ["setTimeout"] });
+  // The search's own two minutes (botTools.js inTime) pass on a clock the test moves, once the search has begun them.
+  const clock = moduleClock(context, "bots/src/server/botTools.js");
   fakeApps(context, { "": () => new Promise(() => {}) });
   const tools = toolsWith("gmail");
   const answer = tools.searchEmail.execute({ query: "from:air" });
-  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  context.mock.timers.tick(2 * 60 * 1000);
+  await clock.passTimeout(2 * 60 * 1000);
   assert.deepEqual(await answer, {
     error: "Searching email is still going after two minutes and may yet finish. Look at what it was changing before you try it again."
   });

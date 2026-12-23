@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { inviteChoices } from "../../src/components/mercbot/chatMenus.js";
 import { rendered, textOf } from "./ssrRendered.js";
 
 // Invite (plan 4.6): a private room's Invite offers the home's people and bots not in it yet, as chips in one field; a
@@ -11,13 +10,14 @@ vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 
 const { default: MercbotInviteDialog } = await import("../../src/components/mercbot/MercbotInviteDialog.vue");
 
-/** The dialog's HTML, open in a home of Anna (looking), Ben and Cara, with Chef, Shopper and the archived Pulse. */
 /** The words of the element the dialog's aria-labelledby names, or null when it names none. */
 const nameOf = (html) => {
   const id = /<div class="v-dialog"[^>]*\saria-labelledby="([^"]+)"/u.exec(html)?.[1];
   return id ? new RegExp(`<h2 id="${id}" class="mb-ctemp__title"[^>]*>([^<]*)</h2>`, "u").exec(html)?.[1] ?? null : null;
 };
-const shown = async (props) => (await rendered(MercbotInviteDialog, { modelValue: true, people: PEOPLE, bots: BOTS, me: "1", ...props })).html;
+/** The dialog, open in a home of Anna (looking), Ben and Cara, with Chef, Shopper and the archived Pulse: its HTML and setup. */
+const opened = (props) => rendered(MercbotInviteDialog, { modelValue: true, people: PEOPLE, bots: BOTS, me: "1", ...props });
+const shown = async (props) => (await opened(props)).html;
 
 const PEOPLE = [{ id: "1", name: "Anna Rossi" }, { id: "2", name: "Ben Rossi" }, { id: "3", name: "Cara Bianchi" }];
 const bot = (id, name, extra = {}) => ({ id, name, color: "#E65100", shape: "cloud", archivedAt: null, ...extra });
@@ -29,12 +29,12 @@ const room = (extra) => ({
 
 describe("Invite", () => {
   it("is Invite in a private room, offering its missing people first, then bots, never an archived one or the person", async () => {
-    const html = await shown({ chat: room() });
+    const { html, setup } = await opened({ chat: room() });
     expect(nameOf(html)).toBe("Invite");
     expect(textOf(html)).toContain("Whoever you invite to “Plans” sees everything said here, from its start.");
     expect(textOf(html)).toContain("People and bots");
-    expect(inviteChoices(room(), { people: PEOPLE, bots: BOTS, me: "1" }).map((choice) => [choice.kind, choice.title]))
-      .toEqual([["person", "Cara Bianchi"], ["bot", "Shopper"]]);
+    // What the dialog's field offers, as it hands it its items.
+    expect(setup.choices.map((choice) => [choice.kind, choice.title])).toEqual([["person", "Cara Bianchi"], ["bot", "Shopper"]]);
   });
 
   it("is Invite in a public room the person is in: people join it and have it in their list, bots answer there", async () => {

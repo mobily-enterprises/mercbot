@@ -1,20 +1,18 @@
 // jskit-test: by-name - runs the bots' real sandboxes (gVisor, rclone, office apps), so only test:toolbox runs it
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, realpath, symlink, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { FOLLOW_LOG } from "../../../packages/computer/src/server/codingRuns.js";
-import { CODING_LIMITS, __testables, startCodingSandbox } from "../../../packages/computer/src/server/codingSandbox.js";
+import { CODING_LIMITS, startCodingSandbox } from "../../../packages/computer/src/server/codingSandbox.js";
 import { folderMount, runSandboxed, sandboxPlace, sandboxSpec, toolsDir } from "../../../packages/files/src/server/gvisor.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
 import { tempFolder } from "../../support/tempFolder.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
-
-const { marked } = __testables;
 
 // A coding run's own sandbox (D-77, the owner's decision of 2026-11-12), in real gVisor: only the
 // project's folder and the tool's sign-in, no other folder, nothing of the computer, and the
@@ -60,28 +58,6 @@ async function inSandbox({ project, home }, script, options = {}) {
 /** What a coding run left of its sandboxes on this server: nothing, once each has ended. */
 const leftovers = async () => (await readdir(path.join(os.tmpdir(), "mercbot-shell")).catch(() => []))
   .filter((name) => name.startsWith(`${process.pid}-mb-coding-`));
-
-test("the folder check: a mark is found only where the folder really is", async (context) => {
-  const { root, project } = await folders(context);
-  await writeFile(path.join(project, ".mercbot-x"), "");
-  assert.equal(await marked([project], ".mercbot-x"), true);
-  assert.equal(existsSync(path.join(project, ".mercbot-x")), false, "the mark goes once found");
-  assert.equal(await marked([project], ".mercbot-x"), false, "nor is a missing one found");
-  // The folder swapped for a link, as a bot's command could do while a run starts: the mount would
-  // have gone where the link leads, with the mark there.
-  await writeFile(path.join(root, "other", ".mercbot-y"), "");
-  await rm(project, { recursive: true });
-  await symlink(path.join(root, "other"), project);
-  assert.equal(await marked([project], ".mercbot-y"), false);
-  // A folder above it swapped for a link: the path still opens as a folder, but another one.
-  const above = path.join(root, "above");
-  await mkdir(path.join(above, "site"), { recursive: true });
-  await mkdir(path.join(root, "elsewhere", "site"), { recursive: true });
-  await writeFile(path.join(root, "elsewhere", "site", ".mercbot-z"), "");
-  await rm(above, { recursive: true });
-  await symlink(path.join(root, "elsewhere"), above);
-  assert.equal(await marked([path.join(above, "site")], ".mercbot-z"), false);
-});
 
 test("a coding run's sandbox sees only its project and the tool's sign-in, and nothing of the computer or this server", { skip }, async (context) => {
   const dirs = await folders(context);

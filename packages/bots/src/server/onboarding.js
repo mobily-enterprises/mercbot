@@ -300,7 +300,7 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
     }));
     const people = made || everyone ? await store.everyoneIn(options) : [];
     if (made) await tell(people, { type: "bot", botId: String(made.id), change: "created" });
-    if (everyone) await tell(people, { type: "chat", chatId: String(everyone.id), change: "created" });
+    if (everyone) await tell(people, { type: "chat", chatId: String(everyone.id), change: "created", homeId: String(homeOf(options)) });
     return chats.get(chat.id, options);
   }
 

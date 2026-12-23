@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import { botsApi } from "./botsApi.js";
 import { peopleApi, roleLabel } from "./homesApi.js";
+import { movesLanded } from "./morph.js";
 
 /** A person of the home as People, Invite and Chat details show them. */
 const toPerson = (member) => ({
@@ -46,7 +47,9 @@ export function useTeam({ homeSlug, reportFailure }) {
   const failed = ref(false);
 
   // The bots' list is read one at a time, news of many bots at once sharing one more read (sharedRead). People's reads
-  // can answer out of order: only the one begun last is applied, so an older answer never drops a newer person.
+  // can answer out of order: only the one begun last is applied, so an older answer never drops a newer person. A list
+  // that answers while a move plays (Mercbot's flight into a room) goes in once it has landed (morph.js movesLanded):
+  // every face and name drawn from it is drawn again, a long frame mid-flight on a slow phone (plan item 14).
   let peopleRead = 0;
   // A failure is told once for each ask: both lists failing together (opening offline, say) is one notice, not two.
   let asked = 0;
@@ -60,7 +63,9 @@ export function useTeam({ homeSlug, reportFailure }) {
 
   const readBots = sharedRead(async () => {
     try {
-      bots.value = (await botsApi.list()).bots;
+      const read = (await botsApi.list()).bots;
+      await movesLanded();
+      bots.value = read;
     } catch (error) {
       tell(error);
     }
@@ -70,6 +75,7 @@ export function useTeam({ homeSlug, reportFailure }) {
     const read = ++peopleRead;
     try {
       const answer = (await peopleApi.members(homeSlug())).map(toPerson);
+      await movesLanded();
       if (read === peopleRead) people.value = answer;
     } catch (error) {
       tell(error);

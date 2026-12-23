@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
 import { effectScope, nextTick, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeEvents, streamsOpened } from "./fakeEvents.js";
+import { media, rule, stylesOf } from "./componentStyles.js";
 import { buttonNamed, rendered } from "./ssrRendered.js";
 
 // What a chat's computer's live view says while the computer starts (D-280; the owner, 7 Dec: "This screen is VERY
@@ -181,7 +181,11 @@ describe("a start that failed", () => {
 });
 
 describe("the start's one moving part", () => {
-  const css = readFileSync(new URL("../../src/components/mercbot/MercbotVncScreen.vue", import.meta.url), "utf8");
+  const css = stylesOf("MercbotVncScreen.vue");
+  /** The rules outside every @media block. */
+  const always = css.replace(/@media[^{]+\{(?:[^{}]*\{[^{}]*\})*\s*\}/gu, "");
+  /** The bar's keyframes, as one stylesheet of their own: a rule each for `from` and `to`. */
+  const frames = /@keyframes mb-vnc-progress\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/u.exec(css)?.[1] ?? "";
 
   it("is there only while the screen isn't showing, and moves by transform alone", async () => {
     resetShownScreen({ start: startAt(5), heard: true });
@@ -189,14 +193,13 @@ describe("the start's one moving part", () => {
     resetShownScreen({ state: "awake", heard: true, connected: true });
     const showing = await rendered(MercbotVncScreen, { chatId: "9" });
     expect([starting.html.match(/role="progressbar"/gu)?.length ?? 0, showing.html.includes("progressbar")]).toEqual([1, false]);
-    const frames = css.slice(css.indexOf("@keyframes mb-vnc-progress"), css.indexOf("}\n}", css.indexOf("@keyframes mb-vnc-progress")));
-    expect(frames.match(/[a-z-]+(?=:)/gu)).toEqual(["transform", "transform"]);
+    expect(rule(always, ".mb-vnc__progress-bar").animation).toBe("mb-vnc-progress 1.8s cubic-bezier(0.2, 0, 0, 1) infinite");
+    expect([rule(frames, "from"), rule(frames, "to")]).toEqual([{ transform: "translateX(-100%)" }, { transform: "translateX(250%)" }]);
   });
 
   it("is still with reduced motion, and paused while the tab is hidden", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\.mb-vnc__progress-bar \{\s+animation: none;/u);
-    expect(css).toMatch(/\.mb-vnc__progress--paused \.mb-vnc__progress-bar \{\s+animation-play-state: paused;/u);
+    expect(rule(media(css, "(prefers-reduced-motion: reduce)"), ".mb-vnc__progress-bar")).toEqual({ animation: "none", transform: "translateX(75%)" });
+    expect(rule(css, ".mb-vnc__progress--paused .mb-vnc__progress-bar")).toEqual({ "animation-play-state": "paused" });
   });
 });
 

@@ -21,7 +21,7 @@ test("an app on the old Family calendar takes the new one and keeps every plan w
   const result = await takeUpdate();
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.deepEqual((await gate.read(ctx, "events")).records, before, "every plan exactly as it was");
-  assert.deepEqual((await shown("month", "events_shown", "title")).sort(), ["Football", "Grandma's lunch", "Swimming"]);
+  assert.deepEqual(await shown("month", "events_shown", "title"), ["Football", "Swimming", "Grandma's lunch"], "by when they start");
   assert.deepEqual(await shown("upcoming", "events_shown", "title"), ["Swimming", "Cinema", "Grandma's lunch"]);
   const page = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "event", query: "events_record", params: { id: String(lunch.id) } })).record;
   assert.deepEqual([page.title, page.status, page.notes], ["Grandma's lunch", "Confirmed", "Bring flowers"]);

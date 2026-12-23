@@ -76,10 +76,11 @@ describe("opening a room", () => {
   });
 
   it("says so when joining fails, and leaves the room open to read", async () => {
-    chatsApi.join.mockRejectedValue(new Error("Bad gateway"));
+    const refusal = new Error("Bad gateway");
+    chatsApi.join.mockRejectedValue(refusal);
     const { reportFailure, store } = opening(room("4"));
     await settled();
-    expect(reportFailure).toHaveBeenCalledWith("That room couldn't be joined. Try again.", expect.any(Error));
+    expect(reportFailure).toHaveBeenCalledWith("That room couldn't be joined. Try again.", refusal);
     expect(store.updateChat).not.toHaveBeenCalled();
   });
 });

@@ -18,6 +18,9 @@ async function answer(xml) {
   return davRequest({ url: "https://dav.example.test/home/", init: { method: "PROPFIND", namespace: "d", body: {} }, fetch });
 }
 
+// sax refuses an entity XML doesn't define itself as an invalid character entity, at the `;` that ends it.
+const ENTITY_REFUSED = /^Invalid character entity\nLine: 0\nColumn: \d+\nChar: ;$/u;
+
 const multistatus = (doctype, name) =>
   `<?xml version="1.0" encoding="utf-8"?>${doctype}<d:multistatus xmlns:d="DAV:"><d:response><d:href>/home/</d:href>` +
   `<d:propstat><d:prop><d:displayname>${name}</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>` +
@@ -48,7 +51,7 @@ test("an answer's external entities fetch nothing and read no file", async (t) =
   assert.equal(JSON.stringify(results).includes(MARKER), false);
   assert.equal(results.length, 1);
   assert.equal(results[0].ok, false);
-  assert.ok(results[0].parseError);
+  assert.match(results[0].parseError, ENTITY_REFUSED);
 });
 
 test("an entity bomb in an answer is not expanded", async () => {
@@ -59,7 +62,7 @@ test("an entity bomb in an answer is not expanded", async () => {
 
   assert.equal(results.length, 1);
   assert.equal(results[0].ok, false);
-  assert.ok(results[0].parseError);
+  assert.match(results[0].parseError, ENTITY_REFUSED);
   assert.equal(JSON.stringify(results).includes("lollol"), false);
 });
 

@@ -67,23 +67,13 @@ test("every apps route needs sign-in, and the live stream of table changes too, 
 // A linked calendar's notices (D-254): an address the server sealed brings its turn forward (202), any other is 404;
 // Microsoft's check of the address has its code back as plain text, nothing changed.
 test("a calendar's notice at the layers' address brings its turn forward, and Microsoft's check has its code back", async () => {
-  const handlers = new Map();
   const nudged = [];
   const layerSchedule = {
     listening: async (token) => (token === "4.9.seal" ? { workspaceId: "4", calendarId: "9" } : null),
     notice: async (token) => (token === "4.9.seal" ? (nudged.push(token), true) : false)
   };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { layerSchedule }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
-  const call = async (token, query = {}) => {
-    const answered = {};
-    const reply = {
-      code(status) { answered.status = status; return reply; },
-      header(name, value) { (answered.headers ||= {})[name] = value; return reply; },
-      send(sent) { answered.body = sent; return reply; }
-    };
-    await handlers.get("POST /api/hooks/layers/:token")({ params: { token }, query, headers: {}, body: "" }, reply);
-    return answered;
-  };
+  const hook = appsRoutes({ layerSchedule }).get("POST /api/hooks/layers/:token").handler;
+  const call = (token, query = {}) => callRoute(hook, { params: { token }, query, headers: {}, body: "" });
   assert.deepEqual(await call("4.9.seal"), { status: 202, body: {} });
   assert.deepEqual(nudged, ["4.9.seal"]);
   const missing = { status: 404, body: { error: "There is no calendar at this address.", code: "apps_layer_hook_missing" } };
@@ -112,7 +102,6 @@ test("a calendar's notice the server fails to take is answered without its cause
 });
 
 test("Microsoft's check of a webhook address is answered with its code as plain text, and nothing else of its kind gets through", async () => {
-  const handlers = new Map();
   const checked = [];
   const webhooks = {
     receive: async () => assert.fail("a check is no call"),
@@ -122,19 +111,11 @@ test("Microsoft's check of a webhook address is answered with its code as plain 
       return code;
     }
   };
-  registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { webhooks }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
-  const answered = {};
-  const reply = {
-    code(status) { answered.status = status; return reply; },
-    header(name, value) { (answered.headers ||= {})[name] = value; return reply; },
-    send(sent) { answered.body = sent; return reply; }
-  };
-  await handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, query: { validationToken: "Validation: Token 1" }, headers: { "content-type": "text/plain; charset=utf-8" }, body: "" }, reply);
+  const hook = appsRoutes({ webhooks }).get("POST /api/hooks/:token").handler;
+  const answered = await callRoute(hook, { params: { token: "4.seal" }, query: { validationToken: "Validation: Token 1" }, headers: { "content-type": "text/plain; charset=utf-8" }, body: "" });
   assert.deepEqual(answered, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" }, body: "Validation: Token 1" });
   assert.deepEqual(checked, [["4.seal", "Validation: Token 1"]]);
-  const refusal = {};
-  const refusing = { code(status) { refusal.status = status; return refusing; }, header() { return refusing; }, send(sent) { refusal.body = sent; return refusing; } };
-  await handlers.get("POST /api/hooks/:token")({ params: { token: "4.seal" }, query: { validationToken: "refused" }, headers: {}, body: "" }, refusing);
+  const refusal = await callRoute(hook, { params: { token: "4.seal" }, query: { validationToken: "refused" }, headers: {}, body: "" });
   assert.deepEqual(refusal, { status: 404, body: { error: "There is no webhook at this address.", code: "apps_webhook_missing" } });
 
   // The body-type guard lets the check's text/plain through, and still refuses any other text/plain call.

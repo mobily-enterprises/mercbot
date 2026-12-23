@@ -15,7 +15,6 @@ const headers = [];
 afterEach(() => {
   for (const one of headers.splice(0)) one.unmount();
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 /** A phone, its header in the room, and the chat's scroller `away` px from its end once scrolled. */
 function room() {

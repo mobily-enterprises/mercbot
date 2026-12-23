@@ -33,12 +33,37 @@ test("an rclone run that can't start answers and logs the error, and not started
   assert.deepEqual(said(), ["rclone couldn't start for a home's files. 7 spawn rclone ENOENT"]);
 });
 
+// An rclone that runs but can't obscure the password (its `obscure` fails, saying the password on its error output): the
+// run goes no further, and neither its answer nor the log holds the password. Any other run of it is written down.
 test("an rclone run whose storage's password can't be prepared answers not started, and shows no setting", async (context) => {
-  const { mounts, said } = await withoutRclone(context);
+  const { empty, said } = await withoutRclone(context);
+  const runs = path.join(empty, "runs");
+  await fs.writeFile(path.join(empty, "rclone"), [
+    "#!/bin/sh",
+    "if [ \"$1\" = obscure ]; then read -r password; printf '%s\\n' \"$password\" >&2; exit 3; fi",
+    `printf '%s\\n' "$*" >> '${runs}'`,
+    ""
+  ].join("\n"), { mode: 0o755 });
+  const mounts = createRemoteMounts({ env: { PATH: empty, MERCBOT_TOOLS_DIR: empty, MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, dataDir: empty });
+  context.after(() => mounts.closeAll());
   const webdav = { kind: "webdav", url: "https://dav.example.com", user: "pat", password: PASSWORD };
   const ran = await mounts.transfer("7", ["size", "--json", "dst:Mercbot"], { dst: webdav });
-  assert.deepEqual(ran, { code: null, stdout: "", errors: ["spawn rclone ENOENT"], started: false });
-  assert.deepEqual(said(), ["rclone couldn't start for a home's files. 7 spawn rclone ENOENT"]);
+  assert.deepEqual(ran, { code: null, stdout: "", errors: ["rclone couldn't read the password."], started: false });
+  assert.deepEqual(said(), ["rclone couldn't start for a home's files. 7 rclone couldn't read the password."]);
+  assert.equal(await fs.readFile(runs, "utf8").catch(() => "none"), "none", "rclone ran nothing more");
+});
+
+// An rclone whose `obscure` exits at once, reading none of the password: the password, longer than a pipe holds, can't be
+// written to it, and that refused write is the failed run's, answered as above, never an error the server doesn't catch.
+test("an rclone run whose obscure exits before reading the password answers not started", async (context) => {
+  const { empty, said } = await withoutRclone(context);
+  await fs.writeFile(path.join(empty, "rclone"), ["#!/bin/sh", "exit 3", ""].join("\n"), { mode: 0o755 });
+  const mounts = createRemoteMounts({ env: { PATH: empty, MERCBOT_TOOLS_DIR: empty, MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, dataDir: empty });
+  context.after(() => mounts.closeAll());
+  const webdav = { kind: "webdav", url: "https://dav.example.com", user: "pat", password: "p".repeat(1024 * 1024) };
+  const ran = await mounts.transfer("7", ["size", "--json", "dst:Mercbot"], { dst: webdav });
+  assert.deepEqual(ran, { code: null, stdout: "", errors: ["rclone couldn't read the password."], started: false });
+  assert.deepEqual(said(), ["rclone couldn't start for a home's files. 7 rclone couldn't read the password."]);
 });
 
 /** file_storage's resource as fileMoves.js uses it, for one home's row. */
@@ -187,5 +212,5 @@ test("on a server listening on a Unix socket, a Drive move runs again at most 3 
   const ran = await mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: { kind: "drive", accountId: "41", folderId: "folder-1" } });
   assert.deepEqual(ran, { code: 1, stdout: "", errors: [], started: true });
   assert.deepEqual((await runs()).map(({ token }) => token.access_token), ["drive-key-1", "drive-key-2", "drive-key-3", "drive-key-4"]);
-  assert.deepEqual(renewals, ["drive-key-1", "drive-key-2", "drive-key-3", "drive-key-4"], "the last run's key is renewed, and not run again");
+  assert.deepEqual(renewals, ["drive-key-1", "drive-key-2", "drive-key-3"], "the last run's turned-down key isn't renewed: no run is left to use it");
 });

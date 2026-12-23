@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { after, before } from "node:test";
 import { APICallError } from "ai";
@@ -1150,7 +1149,7 @@ test("a reply that claims a picture without making one is sent back to make it",
   const { knex, as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
   routeFetch(context, { "https://generativelanguage.googleapis.com/": [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }] });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-claims-"));
+  const dir = await tempFolder(context, "mb-claims-");
   try {
     const files = filesIn(dir);
     const prompts = [];
@@ -1172,7 +1171,6 @@ test("a reply that claims a picture without making one is sent back to make it",
     assert.deepEqual(kinds, ["text:Drawing it now.", "text:Here's the cartoony cake.", "pictures:"]);
   } finally {
     restoreImages();
-    await rm(dir, { recursive: true, force: true });
   }
 });
 
@@ -1232,7 +1230,7 @@ test("a picture made in the reply isn't questioned, and a refusal draws its alte
   const { knex, as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
   routeFetch(context, { "https://generativelanguage.googleapis.com/": [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }] });
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-refusal-"));
+  const dir = await tempFolder(context, "mb-refusal-");
   try {
     const files = filesIn(dir);
     const prompts = [];
@@ -1260,7 +1258,6 @@ test("a picture made in the reply isn't questioned, and a refusal draws its alte
     assert.equal((await knex("messages").where({ conversation_id: bot.conversation_id, kind: "pictures" })).length, 2);
   } finally {
     restoreImages();
-    await rm(dir, { recursive: true, force: true });
   }
 });
 

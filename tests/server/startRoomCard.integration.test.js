@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { newPeople } from "../support/homes.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 
@@ -10,7 +11,8 @@ import { seedChat } from "../support/chatFixtures.mjs";
 // person outside the home is refused, and the brief (this private chat's words) is nowhere but on the card until the
 // yes. The state note names the home's Builder. A stand-in for the model; no provider. One home, made once: Anna and
 // Ben in their private chat Plans with Anna's bot Whiskers, Cleo in the home, Zed in another; each test asks its own card
-// there, and its own brief.
+// there, and its own brief. A test that archives a bot or takes a person out of the home adds its own to the home, so
+// the home's others stay as every test finds them.
 
 // What each turn's stand-in model calls, what the tools answered, each turn's state note, and which bot each turn was,
 // with its prompt.
@@ -164,24 +166,25 @@ test("\"Don't do it\" makes nothing", async () => {
   assert.equal((await rooms()).length, made);
 });
 
-test("a bot archived since the card is said on the yes, and nothing is made", async (context) => {
-  const { kit, plans, anna, mercbot } = world;
+test("a bot archived since the card is said on the yes, and nothing is made", async () => {
+  const { kit, plans, anna, homeId } = world;
+  const [pip] = await botsOf(kit, homeId, anna, ["Pip"]);
   const made = (await rooms()).length;
-  const later = await ask([["startRoom", { title: "Later", bots: ["Mercbot"], people: ["Ben"], brief: "Later, please." }]]);
-  await kit.knex("bots").where({ id: mercbot }).update({ archived_at: new Date() });
-  context.after(() => kit.knex("bots").where({ id: mercbot }).update({ archived_at: null }));
+  const later = await ask([["startRoom", { title: "Later", bots: ["Pip"], people: ["Ben"], brief: "Later, please." }]]);
+  await kit.knex("bots").where({ id: pip }).update({ archived_at: new Date() });
   await kit.turns.chat.answerChoice(plans.id, String(later.id), ["Go ahead"], as(anna));
   const refused = await heard();
-  assert.deepEqual([refused.body.text, refused.body.detail], ["The room wasn't started", "Mercbot is archived. Resume it to continue. The room wasn't started."]);
+  assert.deepEqual([refused.body.text, refused.body.detail], ["The room wasn't started", "Pip is archived. Resume it to continue. The room wasn't started."]);
   assert.equal((await rooms()).length, made);
 });
 
 test("a person who left the home since the card is said on the yes, and nothing is made", async (context) => {
-  const { kit, plans, anna, cleo, homeId } = world;
+  const { kit, plans, anna, homeId } = world;
+  const [dora] = await newPeople({ knex: kit.knex, cleanup: context }, ["Dora"]);
+  await kit.knex("workspace_memberships").insert({ workspace_id: homeId, user_id: dora, role_sid: "member", status: "active" });
   const made = (await rooms()).length;
-  const gone = await ask([["startRoom", { title: "Gone", people: ["Cleo"], brief: "Gone, please." }]]);
-  const [membership] = await kit.knex("workspace_memberships").where({ workspace_id: homeId, user_id: cleo }).del().returning("*");
-  context.after(() => kit.knex("workspace_memberships").insert(membership));
+  const gone = await ask([["startRoom", { title: "Gone", people: ["Dora"], brief: "Gone, please." }]]);
+  await kit.knex("workspace_memberships").where({ workspace_id: homeId, user_id: dora }).del();
   await kit.turns.chat.answerChoice(plans.id, String(gone.id), ["Go ahead"], as(anna));
   const refused = await heard();
   assert.deepEqual([refused.body.text, refused.body.detail], ["The room wasn't started", "Someone on the card isn't in this home any more. The room wasn't started."]);

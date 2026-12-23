@@ -8,8 +8,8 @@ import { promiseSteps } from "./settle.js";
 // keeping what each read asked.
 const api = vi.hoisted(() => ({ pages: [], asked: [] }));
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { name: "SelectField", render: () => null } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     activity: async (params) => {
       api.asked.push(params.before);

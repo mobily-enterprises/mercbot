@@ -83,6 +83,26 @@ test("connected accounts for apps' scripts", async (context) => {
   const member = home.browser({ member: { userId, workspace, role: "member", permissions: [] } });
   const route = `/api/w/${workspace.slug}/apps/canary/connected-access`;
 
+  // The scripts several subtests press, each saved by the subtest that first needs it (`ready`), so each subtest runs
+  // on its own; the app allowed Gmail from the start, as the first subtest's owner chooses.
+  const DRAFT_REPLY = {
+    key: "draft_reply",
+    kind: "action",
+    summary: "Drafts a reply in Gmail",
+    code: `async function main() { return await connected.run("gmail", "mail_drafts.create", { to: ["sam@example.com"], subject: "Hi" }) }`,
+    tests: [{ name: "drafts", input: {}, connected: { "gmail.mail_drafts.create": { status: "done" } }, expect: { status: "done" } }]
+  };
+  const SEND_DRAFT = {
+    key: "send_draft", kind: "action", summary: "Sends the draft",
+    code: `async function main(input) { return await connected.run("gmail", "mail_drafts.send", { id: input.id }) }`,
+    tests: [{ name: "asks", input: { id: "d1" }, connected: { "gmail.mail_drafts.send": { status: "waiting_for_approval" } }, expect: { status: "waiting_for_approval" } }]
+  };
+  const ready = async (script) => {
+    if (await knex("app_scripts").where({ workspace_id: workspaceId, key: script.key }).first()) return;
+    assert.deepEqual((await save(script)).errors, [], `${script.key} saved`);
+  };
+  await knex("apps").where({ id: appId }).update({ connected_access: JSON.stringify(["gmail"]) });
+
   await context.test("only owners and admins choose an app's connected accounts, refused for who they are before what they sent", async () => {
     const refusedMember = await member("PUT", route, { apps: ["nope"] });
     assert.equal(refusedMember.status, 403);
@@ -96,19 +116,14 @@ test("connected accounts for apps' scripts", async (context) => {
   });
 
   await context.test("a script's test answers its connected calls, and one it doesn't answer fails", async () => {
-    const draft = {
-      key: "draft_reply",
-      kind: "action",
-      summary: "Drafts a reply in Gmail",
-      code: `async function main() { return await connected.run("gmail", "mail_drafts.create", { to: ["sam@example.com"], subject: "Hi" }) }`,
-      tests: [{ name: "drafts", input: {}, connected: { "gmail.mail_drafts.create": { status: "done" } }, expect: { status: "done" } }]
-    };
+    const draft = DRAFT_REPLY;
     const unanswered = await save({ ...draft, tests: [{ name: "no answer", input: {}, expect: { status: "done" } }] });
     assert.deepEqual(unanswered.results.map((result) => [result.passed, result.error]), [[false, "Error: no connected answer for gmail.mail_drafts.create in this test"]]);
     assert.deepEqual((await save(draft)).errors, []);
   });
 
   await context.test("a button changes, as the member who pressed it, in the app's activity naming them", async () => {
+    await ready(DRAFT_REPLY);
     assert.deepEqual(await press("draft_reply"), { status: "done" });
     assert.deepEqual(connected.calls.at(-1), { person: userId, app: "gmail", action: "mail_drafts.create", mode: "button" });
     const change = await knex("audit_events").where({ workspace_id: workspaceId, action: "connected" }).first();
@@ -117,11 +132,7 @@ test("connected accounts for apps' scripts", async (context) => {
   });
 
   await context.test("a change the person's approval rules ask about waits for their yes, and is made once", async () => {
-    assert.deepEqual((await save({
-      key: "send_draft", kind: "action", summary: "Sends the draft",
-      code: `async function main(input) { return await connected.run("gmail", "mail_drafts.send", { id: input.id }) }`,
-      tests: [{ name: "asks", input: { id: "d1" }, connected: { "gmail.mail_drafts.send": { status: "waiting_for_approval" } }, expect: { status: "waiting_for_approval" } }]
-    })).errors, []);
+    assert.deepEqual((await save(SEND_DRAFT)).errors, []);
     const out = { confirms: [] };
     assert.deepEqual(await scripts.runNamed("action", appId, "send_draft", { id: "d1" }, { kind: "button" }, null, options, out), { status: "waiting_for_approval" });
     assert.deepEqual(out.confirms.map((confirm) => confirm.question), ["Shall I send the draft d1?"]);
@@ -160,6 +171,7 @@ test("connected accounts for apps' scripts", async (context) => {
   });
 
   await context.test("a change not confirmed within its time can't be, and is cleared", async () => {
+    await ready(SEND_DRAFT);
     const stale = { confirms: [] };
     await scripts.runNamed("action", appId, "send_draft", { id: "d2" }, { kind: "button" }, null, options, stale);
     await knex("app_connected_confirms").where({ id: stale.confirms[0].id }).update({ created_at: new Date(Date.now() - 20 * 60 * 1000) });
@@ -219,6 +231,7 @@ test("connected accounts for apps' scripts", async (context) => {
   });
 
   await context.test("a public app's visitors never reach connected accounts, and an app that uses them is never public", async () => {
+    await ready(DRAFT_REPLY);
     await assert.rejects(press("draft_reply", {}, { visitor: { signedIn: false, email: "" }, access: {} }), { message: "Something went wrong in “Drafts a reply in Gmail”: connected accounts are for the home's people: a public app's visitors can't use them", code: "apps_script_failed" });
     await assert.rejects(apps.setPublic(actor, "canary", true, options), { code: "apps_connected_public" });
     await assert.rejects(
@@ -232,6 +245,7 @@ test("connected accounts for apps' scripts", async (context) => {
   });
 
   await context.test("a draft's preview pretends a button's change, naming what it would do", async () => {
+    await ready(DRAFT_REPLY);
     const practice = { simulated: [] };
     assert.deepEqual(await press("draft_reply", {}, { practice }), { simulated: true });
     assert.deepEqual(practice.simulated, [{ connected: { app: "gmail", action: "mail_drafts.create" }, script: "draft_reply" }]);

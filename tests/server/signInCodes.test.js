@@ -160,7 +160,11 @@ function signInTool({
   return { tool: tools.tools.fillSignInCode, start: tools.tools.startSignIn, finished: tools.finished, approve, computer, typed, before, after, read, started, ended, signIns, waiting };
 }
 
-test("a code the site emailed is typed into its page from the person's own inbox, never shown, and only the site's own mail counts", async (context) => {
+/**
+ * Gmail holding, in the last ten minutes, a code from the site itself and a lookalike's from another domain, and an
+ * older one; the clock at `now`. The person's tool for example.com, and Gmail's calls.
+ */
+function siteMail(context) {
   context.mock.timers.enable({ apis: ["Date"], now });
   const calls = fakeMail(context, {
     "/messages?q=after": { messages: [{ id: "m-phish" }, { id: "m-code" }, { id: "m-old" }] },
@@ -184,17 +188,49 @@ test("a code the site emailed is typed into its page from the person's own inbox
       }
     }
   });
-  const { tool, typed, before, read, signIns } = signInTool();
+  return { calls, ...signInTool() };
+}
+
+test("a code the site emailed is typed into its page: the newest from the site itself, only into the sign-in's chain", async (context) => {
+  const { tool, typed } = siteMail(context);
   const result = await tool.execute({ site: "example.com" });
-  assert.equal(result.status, "filled");
-  assert.deepEqual(typed, [{ site: "example.com", code: "604217", inChain: true }], "the newest code from the site itself, only into the sign-in's chain");
-  assert.ok(!JSON.stringify(result).includes("604217"), "the bot never sees the code");
+  assert.deepEqual([result.status, typed], ["filled", [{ site: "example.com", code: "604217", inChain: true }]]);
+});
+
+test("a code typed in is never shown to the bot", async (context) => {
+  const { tool } = siteMail(context);
+  assert.ok(!JSON.stringify(await tool.execute({ site: "example.com" })).includes("604217"));
+});
+
+test("a code typed in is never shown in the chat, which says it was typed in", async (context) => {
+  const { tool, before } = siteMail(context);
+  await tool.execute({ site: "example.com" });
   assert.deepEqual(before.map((message) => message.body.text), ["Typed in the sign-in code from your email"]);
-  assert.ok(!JSON.stringify(before).includes("604217"), "nor does the chat");
-  assert.deepEqual(read, ["1"], "only the mailbox the person connected is opened, never one someone else connected");
-  assert.deepEqual(signIns, [], "typed in only: the site hasn't accepted it yet (bug 60)");
-  assert.ok(!calls.some((call) => call.url.includes("m-phish?format=full")), "mail from another domain isn't read");
-  assert.equal(Number(/after%3A(\d+)/u.exec(calls[0].url)?.[1]), Math.floor((now - 10 * 60_000) / 1000), "only the last ten minutes' mail");
+  assert.ok(!JSON.stringify(before).includes("604217"));
+});
+
+test("only the mailbox the person connected is opened for a code, never one someone else connected", async (context) => {
+  const { tool, read } = siteMail(context);
+  await tool.execute({ site: "example.com" });
+  assert.deepEqual(read, ["1"]);
+});
+
+test("a code typed in isn't a sign-in: the site hasn't accepted it yet (bug 60)", async (context) => {
+  const { tool, signIns } = siteMail(context);
+  await tool.execute({ site: "example.com" });
+  assert.deepEqual(signIns, []);
+});
+
+test("mail from another domain isn't read for a site's code", async (context) => {
+  const { tool, calls } = siteMail(context);
+  await tool.execute({ site: "example.com" });
+  assert.ok(!calls.some((call) => call.url.includes("m-phish?format=full")));
+});
+
+test("only the last ten minutes' mail is searched for a code", async (context) => {
+  const { tool, calls } = siteMail(context);
+  await tool.execute({ site: "example.com" });
+  assert.equal(Number(/after%3A(\d+)/u.exec(calls[0].url)?.[1]), Math.floor((now - 10 * 60_000) / 1000));
 });
 
 test("a page on another site gets no code, and with nothing found the bot uses the secure form", async (context) => {
@@ -303,84 +339,141 @@ function codeMail(context, from = "Forms <no-reply@example.com>") {
   });
 }
 
-test("a page the sign-in didn't lead to gets a card with its full address and the sender, and nothing is typed until they say yes", async (context) => {
+// A page the sign-in didn't lead to: a form someone published on the same site, which the bot opened itself, registered
+// as example.com like the codes.
+const FORM = "https://docs.example.com/forms/d/e/1FAIpQLSf-form/viewform?usp=sf_link";
+
+test("a page the sign-in didn't lead to gets a card asking first, and nothing is typed", async (context) => {
   context.mock.timers.enable({ apis: ["Date"], now });
   codeMail(context);
-  // A form someone published on the same site, which the bot opened itself: registered as example.com like the codes.
-  const url = "https://docs.example.com/forms/d/e/1FAIpQLSf-form/viewform?usp=sf_link";
-  const outside = signInTool({ url, inChain: false });
+  const outside = signInTool({ url: FORM, inChain: false });
   const asked = await outside.tool.execute({ site: "example.com" });
-  assert.equal(asked.status, "waiting_for_approval");
-  assert.deepEqual(outside.typed, [], "nothing is typed");
-  const [card] = outside.after;
-  assert.equal(card.body.question, "Shall I type the sign-in code from someone@example.com into this page?", "the newest code's sender");
-  assert.equal(card.body.subline, url, "the page's full address");
-  assert.deepEqual(card.body.action, { id: "fill_sign_in_code", args: { url, site: "example.com", from: "someone@example.com" } });
-  assert.ok(!JSON.stringify([asked, outside.after]).includes("111222"), "the code is in neither the card nor the bot's answer");
-  assert.equal((await outside.tool.execute({ site: "example.com" })).note, "The card asking them is already there; stop here.", "one card");
-
-  // Yes: the newest code from that sender, read again, goes into that page only.
-  const said = await outside.approve(card.body.action.args);
-  assert.equal(said.body.text, "Typed in the sign-in code from your email");
-  assert.equal(said.body.detail, `Typed in the sign-in code someone@example.com emailed to Gmail: Pat · pat@example.org, without showing it, into ${url}, ` +
-    "as they said yes.", "typed in only: the bot's next turn says it signed in once the site accepts it (bug 60)");
-  assert.deepEqual(outside.typed, [{ site: "example.com", code: "111222", onlyAt: url }]);
-  assert.ok(!JSON.stringify(said).includes("111222"));
-  // A yes for one sender never types another sender's code from the same site.
-  const other = signInTool({ url, inChain: false });
-  await other.approve({ url, site: "example.com", from: "no-reply@example.com" });
-  assert.deepEqual(other.typed, [{ site: "example.com", code: "604217", onlyAt: url }]);
-  // A page in the chain of a sign-in to another site (where "Sign in with Google" led): its own site's code needs a yes too.
-  const elsewhere = signInTool({ url, startedFrom: "https://www.example.org/" });
-  assert.equal((await elsewhere.tool.execute({ site: "example.com" })).status, "waiting_for_approval");
-  assert.deepEqual(elsewhere.typed, []);
-  // With nothing from that sender any more, nothing is typed and the chat says so.
-  const none = signInTool({ url, inChain: false });
-  const missed = await none.approve({ url, site: "example.com", from: "nobody@example.com" });
-  assert.equal(missed.body.text, "Couldn't type in the sign-in code");
-  assert.deepEqual(none.typed, []);
+  assert.deepEqual([asked.status, outside.typed], ["waiting_for_approval", []]);
 });
 
-test("a sign-in starts its chain only for a site the person named, from its front page, and ends with the turn unless they're needed", async () => {
-  const named = signInTool({ said: ["Can you sign in to my Origin Energy account and get the last bill?"] });
-  const opened = await named.start.execute({ address: "https://www.originenergy.com.au/" });
-  assert.equal(opened.url, "https://www.originenergy.com.au/");
-  const frontPage = (address) => `Start the sign-in from the site's front page, ${address}, and follow its own sign-in link from there with use_web_page; ` +
-    "only an address the person wrote can start it anywhere else.";
-  const notAsked = (site) => `The person hasn't asked for a sign-in to ${site} in this chat. If it's still what they want, open it with open_web_page: ` +
-    "a code it emails then needs their OK on a card first.";
-  assert.equal((await named.start.execute({ address: "https://www.originenergy.com.au/login" })).error, frontPage("https://originenergy.com.au/"),
-    "deeper in the site, where someone else could have published the page, it doesn't start");
-  assert.deepEqual(named.started, ["https://www.originenergy.com.au/"]);
-  await named.finished();
-  assert.deepEqual(named.ended, ["11"], "nothing waits on the person, so the sign-in is over");
+test("a code's card names the newest code's sender and the page's full address, and holds neither code", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
+  codeMail(context);
+  const outside = signInTool({ url: FORM, inChain: false });
+  const asked = await outside.tool.execute({ site: "example.com" });
+  const [card] = outside.after;
+  assert.deepEqual([card.body.question, card.body.subline, card.body.action], [
+    "Shall I type the sign-in code from someone@example.com into this page?",
+    FORM,
+    { id: "fill_sign_in_code", args: { url: FORM, site: "example.com", from: "someone@example.com" } }
+  ]);
+  assert.ok(!JSON.stringify([asked, outside.after]).includes("111222"), "the code is in neither the card nor the bot's answer");
+});
 
-  // An address the person wrote themselves starts one wherever it is.
+test("a code's card is asked once", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
+  codeMail(context);
+  const outside = signInTool({ url: FORM, inChain: false });
+  await outside.tool.execute({ site: "example.com" });
+  assert.equal((await outside.tool.execute({ site: "example.com" })).note, "The card asking them is already there; stop here.");
+});
+
+test("a yes on a code's card types the newest code from that sender, read again, into that page only, without showing it", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
+  codeMail(context);
+  const outside = signInTool({ url: FORM, inChain: false });
+  const said = await outside.approve({ url: FORM, site: "example.com", from: "someone@example.com" });
+  assert.equal(said.body.text, "Typed in the sign-in code from your email");
+  assert.equal(said.body.detail, `Typed in the sign-in code someone@example.com emailed to Gmail: Pat · pat@example.org, without showing it, into ${FORM}, ` +
+    "as they said yes.", "typed in only: the bot's next turn says it signed in once the site accepts it (bug 60)");
+  assert.deepEqual(outside.typed, [{ site: "example.com", code: "111222", onlyAt: FORM }]);
+  assert.ok(!JSON.stringify(said).includes("111222"));
+});
+
+test("a yes for one sender never types another sender's code from the same site", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
+  codeMail(context);
+  const other = signInTool({ url: FORM, inChain: false });
+  await other.approve({ url: FORM, site: "example.com", from: "no-reply@example.com" });
+  assert.deepEqual(other.typed, [{ site: "example.com", code: "604217", onlyAt: FORM }]);
+});
+
+test("a page in the chain of a sign-in to another site needs a yes for its own site's code", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
+  codeMail(context);
+  // Where "Sign in with Google" led.
+  const elsewhere = signInTool({ url: FORM, startedFrom: "https://www.example.org/" });
+  const asked = await elsewhere.tool.execute({ site: "example.com" });
+  assert.deepEqual([asked.status, elsewhere.typed], ["waiting_for_approval", []]);
+});
+
+test("a yes with nothing from that sender any more types nothing, and the chat says so", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
+  codeMail(context);
+  const none = signInTool({ url: FORM, inChain: false });
+  const missed = await none.approve({ url: FORM, site: "example.com", from: "nobody@example.com" });
+  assert.deepEqual([missed.body.text, none.typed], ["Couldn't type in the sign-in code", []]);
+});
+
+// A sign-in's chain (D6): started only for a site the person named, from its front page or an address they wrote, and
+// ended with the turn unless the person is needed.
+const frontPage = (address) => `Start the sign-in from the site's front page, ${address}, and follow its own sign-in link from there with use_web_page; ` +
+  "only an address the person wrote can start it anywhere else.";
+const notAsked = (site) => `The person hasn't asked for a sign-in to ${site} in this chat. If it's still what they want, open it with open_web_page: ` +
+  "a code it emails then needs their OK on a card first.";
+const ORIGIN_ASKED = ["Can you sign in to my Origin Energy account and get the last bill?"];
+
+test("a sign-in starts its chain for a site the person named, from its front page", async () => {
+  const named = signInTool({ said: ORIGIN_ASKED });
+  const opened = await named.start.execute({ address: "https://www.originenergy.com.au/" });
+  assert.deepEqual([opened.url, named.started], ["https://www.originenergy.com.au/", ["https://www.originenergy.com.au/"]]);
+});
+
+test("a sign-in doesn't start deeper in a named site, where someone else could have published the page", async () => {
+  const named = signInTool({ said: ORIGIN_ASKED });
+  const refused = await named.start.execute({ address: "https://www.originenergy.com.au/login" });
+  assert.deepEqual([refused.error, named.started], [frontPage("https://originenergy.com.au/"), []]);
+});
+
+test("a sign-in starts wherever an address the person wrote themselves is", async () => {
   const written = signInTool({ said: ["Log in at originenergy.com.au/my-account/login please"] });
   await written.start.execute({ address: "originenergy.com.au/my-account/login" });
   assert.deepEqual(written.started, ["https://originenergy.com.au/my-account/login"]);
+});
 
-  // A site the person never named doesn't start one: an email or a page can't have the bot open a chain for it. Nor
-  // does a page someone published on a site they did name.
+test("a sign-in doesn't start for a site the person never named: an email or a page can't have the bot open a chain", async () => {
   const unnamed = signInTool({ said: ["Check my mail for anything urgent"] });
-  assert.equal((await unnamed.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" })).error, notAsked("google.com"));
-  const google = signInTool({ said: ["Sign in to Google and check my storage"] });
-  assert.equal((await google.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" })).error, frontPage("https://google.com/"));
-  assert.deepEqual([...unnamed.started, ...google.started], []);
-  // Someone else in the chat naming a site doesn't ask for the asker's sign-in (D6): only the asker's own words count.
-  const theirs = signInTool({ said: ["What's new?"], othersSaid: ["Sign in to example.com for me"] });
-  assert.equal((await theirs.start.execute({ address: "example.com" })).error, notAsked("example.com"));
-  assert.deepEqual(theirs.started, []);
-  await unnamed.finished();
-  assert.deepEqual(unnamed.ended, [], "a turn that never worked on a sign-in leaves the computer alone");
+  const refused = await unnamed.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" });
+  assert.deepEqual([refused.error, unnamed.started], [notAsked("google.com"), []]);
+});
 
-  // Waiting on the person (the secure form here) keeps the chain for the next turn.
+test("a sign-in doesn't start on a page someone published on a site the person did name", async () => {
+  const google = signInTool({ said: ["Sign in to Google and check my storage"] });
+  const refused = await google.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" });
+  assert.deepEqual([refused.error, google.started], [frontPage("https://google.com/"), []]);
+});
+
+test("someone else in the chat naming a site doesn't ask for the asker's sign-in (D6)", async () => {
+  const theirs = signInTool({ said: ["What's new?"], othersSaid: ["Sign in to example.com for me"] });
+  const refused = await theirs.start.execute({ address: "example.com" });
+  assert.deepEqual([refused.error, theirs.started], [notAsked("example.com"), []]);
+});
+
+test("a sign-in's chain ends with the turn when nothing waits on the person", async () => {
+  const named = signInTool({ said: ORIGIN_ASKED });
+  await named.start.execute({ address: "https://www.originenergy.com.au/" });
+  await named.finished();
+  assert.deepEqual(named.ended, ["11"]);
+});
+
+test("a turn whose sign-in was refused never worked on one, and leaves the computer alone", async () => {
+  const unnamed = signInTool({ said: ["Check my mail for anything urgent"] });
+  await unnamed.start.execute({ address: "https://docs.google.com/forms/d/e/1FAIpQL/viewform" });
+  await unnamed.finished();
+  assert.deepEqual(unnamed.ended, []);
+});
+
+test("a sign-in's chain is kept for the next turn while it waits on the person (the secure form)", async () => {
   const waiting = signInTool();
   await waiting.start.execute({ address: "example.com" });
-  assert.deepEqual(waiting.started, ["https://example.com"]);
   waiting.after.push({ kind: "secure_form", role: "bot", body: { site: "example.com", form: "login", status: "pending" } });
   await waiting.finished();
-  assert.deepEqual(waiting.ended, []);
+  assert.deepEqual([waiting.started, waiting.ended], [["https://example.com"], []]);
 });
 
 test("the person's words name a site by its address or its name", () => {

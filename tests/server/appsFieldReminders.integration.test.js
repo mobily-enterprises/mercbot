@@ -17,10 +17,16 @@ import { fieldByNames } from "../../packages/apps/src/shared/calculated.js";
 const notices = [];
 // Who the stand-in says is in the home now: its first person, unless a test says more.
 const everyone = { members: [] };
+// The sends the stand-in was asked for, and the refusal it answers the next one with, when a test sets one.
+const asked = { sends: 0, refusal: null };
 const connected = Object.freeze({
   ...NO_CONNECTED_APPS,
   members: async () => everyone.members,
   notifyMembers: async (_call, notice) => {
+    asked.sends += 1;
+    const refusal = asked.refusal;
+    asked.refusal = null;
+    if (refusal) throw refusal;
     notices.push(notice);
     return notice.userIds.length;
   }
@@ -54,6 +60,7 @@ async function homeWith(context, table) {
   await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" });
   everyone.members = [home.userId];
   notices.length = 0;
+  Object.assign(asked, { sends: 0, refusal: null });
   const made = await home.apps.registry.createTable(person(home), table, home.options);
   const field = (key) => made.fields.find((entry) => entry.key === key);
   const rows = async () => (await home.knex("app_reminders").where({ workspace_id: home.workspaceId }).orderBy("id"))
@@ -99,6 +106,42 @@ test("a due reminder is sent once, to the record's person, and marked sent", asy
   const time = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(starts));
   assert.deepEqual(notices, [{ userIds: [home.userId], text: `From Appointments: Dentist, Starts ${time}` }]);
   assert.deepEqual(await rows(), [{ recordId: made.id, fieldId: field("starts").id, dueAt: earlier(starts, 60), sent: true }]);
+});
+
+test("a reminder whose send fails is said in the log and never tried again", async (context) => {
+  const { home, field, rows, ctx } = await homeWith(context, appointments({ who: "host", before: "1h" }));
+  const warn = context.mock.method(console, "warn", () => {});
+  const starts = fromNow(30);
+  const made = await home.apps.gate.create(ctx, "appointments", { title: "Dentist", host: home.userId, starts });
+  asked.refusal = new Error("The bots' part is down");
+  await home.apps.reminders.runDue();
+  await home.apps.reminders.runDue();
+  assert.equal(asked.sends, 1);
+  assert.deepEqual(notices, []);
+  assert.deepEqual(warn.mock.calls.map((call) => [call.arguments[0], call.arguments[1].message]), [
+    ["A date field's reminder couldn't be sent; it isn't tried again.", "The bots' part is down"]
+  ]);
+  assert.deepEqual(await rows(), [{ recordId: made.id, fieldId: field("starts").id, dueAt: earlier(starts, 60), sent: true }]);
+});
+
+// Past reminders are kept a week after their moment, sent or not, then deleted a batch of 1,000 at a time.
+test("pruning deletes every reminder more than a week past its moment, in batches, and keeps the rest", async (context) => {
+  const { home, table, field } = await homeWith(context, appointments({ who: "host", before: "1h" }));
+  const now = Date.now();
+  context.mock.method(Date, "now", () => now);
+  const WEEK = 7 * 24 * 60 * MINUTE;
+  const row = (recordId, at, sent) => ({
+    workspace_id: home.workspaceId, table_id: table.id, record_id: recordId, field_id: field("starts").id,
+    at: new Date(at).toISOString(), due_at: new Date(at - 60 * MINUTE).toISOString(), sent_at: sent ? new Date(at - 60 * MINUTE).toISOString() : null
+  });
+  await home.knex("app_reminders").insert([
+    ...Array.from({ length: 1001 }, (_, index) => row(`old-${index}`, now - WEEK - MINUTE, index % 2 === 0)),
+    row("kept", now - WEEK + MINUTE, true),
+    row("coming", now + 60 * MINUTE, false)
+  ]);
+  await home.apps.reminders.prune();
+  const left = await home.knex("app_reminders").where({ workspace_id: home.workspaceId }).orderBy("record_id").pluck("record_id");
+  assert.deepEqual(left, ["coming", "kept"]);
 });
 
 test("a reminder to a person field holding several people reminds each of them", async (context) => {

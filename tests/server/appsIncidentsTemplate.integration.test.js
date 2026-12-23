@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { asOwner, at, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
+import { at, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Health and safety incidents, remade on the ready-made pieces: an app made from the old template takes the new
 // version with Has updates and keeps every record exactly as it was, each in its place on the new screens.
@@ -21,19 +21,9 @@ test("an app on the old Health and safety incidents takes the new template and k
   assert.deepEqual(await shown("incidents", "incidents_shown_2", "title"), ["Old"]);
 });
 
-/** A new home whose person (a member, as a home's owner always is) installed Health and safety incidents and published it. */
-async function incidentsApp(context, slug) {
-  const home = await appsHome(context, { slug });
-  const ctx = await asOwner(home);
-  const { app, errors } = await home.apps.installTemplate(ctx, "incidents");
-  assert.deepEqual(errors, []);
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  return { home, ctx, app };
-}
-
 // A new incident's preset: it starts as Reported, by the person who reports it, never with no status or no reporter.
 test("an incident added on Incidents is reported by the person who added it", async (context) => {
-  const { home, ctx, app } = await incidentsApp(context, "incidents-add");
+  const { home, ctx, app } = await freshTemplateApp(context, "incidents", "incidents-add");
   const { runtime } = home.apps;
   const values = { title: "Loose cable", happened: "2026-06-08T09:00:00.000Z", description: "Across the corridor." };
   await runtime.action(ctx, { slug: app.slug, version: "live", screen: "incidents", path: "content/4/content/0/buttons/0/do", values });
@@ -42,7 +32,7 @@ test("an incident added on Incidents is reported by the person who added it", as
 });
 
 test("Summary counts the incidents by kind and by status", async (context) => {
-  const { home, ctx, app } = await incidentsApp(context, "incidents-summary");
+  const { home, ctx, app } = await freshTemplateApp(context, "incidents", "incidents-summary");
   const { gate, runtime } = home.apps;
   const incident = (title, kind, status) => gate.create(ctx, "incidents", { title, happened: "2026-06-01T10:00:00.000Z", description: "Seen.", kind, status });
   await incident("Cut finger", "Injury", "Closed");

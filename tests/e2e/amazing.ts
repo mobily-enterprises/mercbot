@@ -1,4 +1,6 @@
 import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import type { Excuse } from "./axe";
+import type { DrawnOn } from "./readable";
 
 // What amazing mode's journey walks share (amazing-journeys-m2, -m4, -m5 and -m6.spec.ts; plan items 21, 32, 41, 45): the device
 // put in amazing mode, taps counted as amazing-journeys.md counts them, the plan's four sizes, and where a thing stands on
@@ -13,6 +15,15 @@ export const SIZES = [
 ] as const;
 /** A computer's size, where each journey walks once. */
 export const COMPUTER = { width: 1280, height: 800 };
+
+/**
+ * The small screen's "Off" (MercbotScreenSlot.vue, plan item 12): white at 70% straight on the drawn computer's dark glass
+ * (the scene's `tvScreen`, 8.2:1 on the lightest glass of any scene, #1C2533), its glint in the glass's top corner, clear
+ * of the word. Neither audit sees the drawing through the word's own transparent box: axe can't decide it (OFF_ON_GLASS
+ * excuses it there), and readable.ts measures it on the glass drawn under it (OFF_DRAWN_ON).
+ */
+export const OFF_ON_GLASS: Excuse = { text: "Off", reason: "imgNode", why: "the small screen's word on the drawn computer's dark glass; axe can't see the drawing under it, readable.ts measures it there" };
+export const OFF_DRAWN_ON: DrawnOn = { text: "Off", why: "the small screen's word straight on the drawn computer's glass" };
 
 /** The classes noted as they come, by what names their element (amazingDevice). */
 const NOTED: Record<string, string> = { "mb-landed": "data-message-id", "mb-landed--still": "data-message-id", "mb-room-call--ringing": "data-call" };

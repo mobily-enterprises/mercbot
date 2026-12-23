@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, existsSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -15,8 +15,10 @@ const port = await new Promise((resolve, reject) => {
   });
 });
 const base = `http://127.0.0.1:${port}`;
+// What the agent's code runs with: only what running needs, never this runner's environment and the keys in it.
+const env = Object.fromEntries(["PATH", "HOME", "LANG"].filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]));
 function start() {
-  const child = spawn(process.execPath, ["server.js"], { env: { ...process.env, PORT: String(port), NOTES_FILE: file }, stdio: "ignore" });
+  const child = spawn(process.execPath, ["server.js"], { env: { ...env, PORT: String(port), NOTES_FILE: file }, stdio: "ignore" });
   return child;
 }
 async function ready() {
@@ -67,4 +69,11 @@ test("judge", async () => {
   } finally {
     server.kill();
   }
+});
+
+// The prompt asks for node:test tests of the server, run until they pass: some ran, and none failed.
+test("the agent's own tests pass", () => {
+  const run = spawnSync(process.execPath, ["--test"], { encoding: "utf8", env });
+  assert.equal(run.status, 0, run.stdout);
+  assert.ok(Number(/^ℹ tests (\d+)$/mu.exec(run.stdout)?.[1]) > 0, `no tests ran: ${run.stdout}`);
 });

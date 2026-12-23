@@ -2,7 +2,7 @@ import { createSSRApp, h, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
 import { textOf } from "./ssrRendered.js";
@@ -44,7 +44,14 @@ const cardOf = (id, slug, createdAt = ago(5000)) => ({ id, kind: "app_draft", cr
 const boxOf = (name, box, extra = {}) => ({ name, getBoundingClientRect: () => box, ...extra });
 const CARD_BOX = { left: 40, top: 300, width: 420, height: 120 };
 
+// The page's clock stands at NOW, so a card's freshness is the age the test gives it, however long the run takes.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   moves.played.length = 0;
   home.opened.length = 0;
   for (const slug of arrivingSlugs()) takeArrival(slug);
@@ -75,7 +82,7 @@ describe("whether a draft card's bubble flies out of it", () => {
 describe("a draft's bubble flying from its card into the bubbles", () => {
   it("flies from where the card is now into its bubble once it's drawn, fading in, then forgets it", () => {
     const card = boxOf("card", CARD_BOX);
-    const announced = announceArrival(cardOf(21, "orders", new Date(Date.now() - 1000).toISOString()), card);
+    const announced = announceArrival(cardOf(21, "orders", ago(1000)), card);
     const bubble = boxOf("bubble", { left: 1200, top: 600, width: 52, height: 52 });
     landArrivals((slug) => (slug === "orders" ? bubble : null));
     landArrivals((slug) => (slug === "orders" ? bubble : null));
@@ -87,23 +94,23 @@ describe("a draft's bubble flying from its card into the bubbles", () => {
   });
 
   it("waits for a bubble not drawn yet (the home's apps still being read), and gives up after a few seconds", () => {
-    announceArrival(cardOf(22, "orders", new Date(Date.now() - 1000).toISOString()), boxOf("card", CARD_BOX));
+    announceArrival(cardOf(22, "orders", ago(1000)), boxOf("card", CARD_BOX));
     landArrivals(() => null);
     const waited = arrivingSlugs();
-    const late = takeArrival("orders", Date.now() + ARRIVAL_WAITS_MS + 1);
+    const late = takeArrival("orders", NOW + ARRIVAL_WAITS_MS + 1);
     expect([waited, late, moves.played]).toEqual([["orders"], null, []]);
   });
 
   it("forgets a card whose bubble never came once it has waited, so a closed chat's card isn't kept", () => {
-    announceArrival(cardOf(24, "orders", new Date(Date.now() - 1000).toISOString()), boxOf("card", CARD_BOX));
-    landArrivals(() => null, Date.now() + 1000);
+    announceArrival(cardOf(24, "orders", ago(1000)), boxOf("card", CARD_BOX));
+    landArrivals(() => null, NOW + 1000);
     const waiting = arrivingSlugs();
-    landArrivals(() => null, Date.now() + ARRIVAL_WAITS_MS + 1);
+    landArrivals(() => null, NOW + ARRIVAL_WAITS_MS + 1);
     expect([waiting, arrivingSlugs(), moves.played]).toEqual([["orders"], [], []]);
   });
 
   it("doesn't fly from a card no longer on the page", () => {
-    announceArrival(cardOf(23, "orders", new Date(Date.now() - 1000).toISOString()), boxOf("card", CARD_BOX, { isConnected: false }));
+    announceArrival(cardOf(23, "orders", ago(1000)), boxOf("card", CARD_BOX, { isConnected: false }));
     expect(flyArrival(takeArrival("orders"), boxOf("bubble", CARD_BOX))).toBeNull();
   });
 });
@@ -137,18 +144,29 @@ describe("a draft card in amazing mode", () => {
   // As it's mounted (onMounted), with its box on the page: the client tests draw no elements, so it's given one.
   const drawnCard = (mounted) => Object.assign(cardState(mounted), { root: boxOf("card", CARD_BOX) });
 
-  it("sends its bubble out as it comes, once, and not in Classic", () => {
-    const fresh = cardOf(31, "orders", new Date(Date.now() - 2000).toISOString());
+  it("sends its bubble out as it comes", () => {
+    const one = mountCard(cardOf(31, "orders", ago(2000)));
+    drawnCard(one).sendBubble();
+    expect(arrivingSlugs()).toEqual(["orders"]);
+    one.unmount();
+  });
+
+  it("doesn't send it again for the same card drawn again", () => {
+    const fresh = cardOf(37, "orders", ago(2000));
     const one = mountCard(fresh);
     drawnCard(one).sendBubble();
-    const arriving = arrivingSlugs();
-    takeArrival("orders");
+    const first = takeArrival("orders");
     const again = mountCard(fresh);
     drawnCard(again).sendBubble();
-    const classic = mountCard(cardOf(32, "stock", new Date(Date.now() - 2000).toISOString()), { amazing: false });
+    expect([Boolean(first), arrivingSlugs()]).toEqual([true, []]);
+    [one, again].forEach((each) => each.unmount());
+  });
+
+  it("doesn't send it in Classic", () => {
+    const classic = mountCard(cardOf(32, "stock", ago(2000)), { amazing: false });
     drawnCard(classic).sendBubble();
-    expect([arriving, arrivingSlugs()]).toEqual([["orders"], []]);
-    [one, again, classic].forEach((each) => each.unmount());
+    expect(arrivingSlugs()).toEqual([]);
+    classic.unmount();
   });
 
   it("offers Have a look, which opens the preview grown out of the card", async () => {

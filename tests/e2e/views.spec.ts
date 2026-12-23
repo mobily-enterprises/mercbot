@@ -9,7 +9,7 @@ import { makeOwnViews } from "../support/ownViews.mjs";
 // of it; a Second report shares it too. Each is named with the run's tag. Vera's card keeps the view in her Library,
 // and search finds it. Each test reads what it counts when it runs (the people its views count, read from the table), and
 // the one that retires a view brings it back, so none needs another to have run before it. Run with:
-// vibe64-helper playwright --target test-app test tests/e2e/views.spec.ts
+// vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/views.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
@@ -110,36 +110,70 @@ test("the Library keeps the view and search finds it", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: own.mine.title }).getByText("Total").first()).toBeVisible();
 });
 
-test("an app shows a shared view and its own copy, and asks before the copy takes a change", async ({ page }, testInfo) => {
+/**
+ * Views of the test's own (`made`: makeOwnViews' choices, no card), removed when the test ends, so the versions and the
+ * Reports app's draft it changes are no other test's: its own tag.
+ */
+async function ownViewsOfTest(made: { changed?: boolean, drafted?: boolean }) {
+  const knex = connectTestDb();
+  try {
+    const views = await makeOwnViews(knex, `${Date.now().toString(36)}${test.info().workerIndex}`, "you", { card: false, ...made });
+    afterTest.push(async () => {
+      const db = connectTestDb();
+      try {
+        await views.remove(db);
+      } finally {
+        await db.destroy();
+      }
+    });
+    return views;
+  } finally {
+    await knex.destroy();
+  }
+}
+const afterTest: Array<() => Promise<void>> = [];
+test.afterEach(async ({ page }) => {
+  // Off the apps first, so the page reads nothing of them while they go.
+  if (afterTest.length && page.url() !== "about:blank") await page.goto("about:blank");
+  for (const step of afterTest.splice(0)) await step();
+});
+
+/** A Reports app's question, over the app, about its copy of `title`. */
+const copyQuestion = (page: Page, title: string) => page.getByText(`"${title}" has changed since this app copied it.`);
+
+test("an app shows a shared view and its own copy, each counting every person", async ({ page }, testInfo) => {
   await page.goto(`${HOME}/apps/${own.reports.slug}`);
-  // Both views count every person in the file's table: the shared one and the app's copy of it.
   const people = (await contacts(page)).length;
   await endsWithTotal(sharedView(page, own.everyones.title), people);
   await endsWithTotal(copiedView(page), people);
   await keepShot(page, testInfo.outputPath("reports.png"));
+});
 
-  // A parameter comes from the screen around the view.
+test("a view's parameter comes from the app's screen around it", async ({ page }) => {
+  await page.goto(`${HOME}/apps/${own.reports.slug}`);
   await page.getByRole("listitem").filter({ hasText: "Ben Okafor" }).first().click();
   await expect(page.getByText("Their stage")).toBeVisible();
   const ben = (await contacts(page)).find((person: { name: string }) => person.name === "Ben Okafor");
   // On an expanded window the Reports screen it was opened from stays beside it, its two views too (list-detail, D-170);
   // the person's screen shows its one view, One contact (named with the run's tag), with Ben's stage.
   await expect(page.getByRole("group", { name: /^One contact /u })).toContainText(ben.stage);
+});
 
-  // An app's shared view stays live on its screen too, while it's open. Moving in an app replaces its history entry
-  // (D-123), so Back would leave the app: the screen is opened again.
+test("an app's shared view and its copy stay live while it's open: a person added elsewhere counts in both", async ({ page }) => {
   await page.goto(`${HOME}/apps/${own.reports.slug}`);
   const shared = sharedView(page, own.everyones.title);
-  await endsWithTotal(shared, people);
+  await endsWithTotal(shared, (await contacts(page)).length);
   const count = await grandTotal(shared);
   await addContact(page, "Yara Embedded");
   await endsWithTotal(shared, count + 1);
   await endsWithTotal(copiedView(page), count + 1);
+});
 
-  // Restoring an older version of the view is a change: a newer version number.
-  await page.goto(`${HOME}/apps/${own.everyones.slug}`);
+test("restoring an older version of a view asks first, then makes it a newer live version", async ({ page }) => {
+  const views = await ownViewsOfTest({});
+  await page.goto(`${HOME}/apps/${views.everyones.slug}`);
   await page.getByRole("button", { name: "Versions" }).click();
-  const versions = page.getByRole("dialog", { name: `Versions of ${own.everyones.title}` });
+  const versions = page.getByRole("dialog", { name: `Versions of ${views.everyones.title}` });
   await expect(versions.getByText("Version 2 (showing)", { exact: true })).toBeVisible();
   await expect(versions.getByText("Version 1", { exact: true })).toBeVisible();
   // Only the version not showing can be restored, and restoring it asks first (74bd44a2).
@@ -149,41 +183,62 @@ test("an app shows a shared view and its own copy, and asks before the copy take
   await asked.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(asked).toBeHidden();
   await expect(versions).toBeHidden();
+  await page.getByRole("button", { name: "Versions" }).click();
+  await expect(versions.getByText("Version 3 (showing)", { exact: true })).toBeVisible();
+});
 
-  await page.goto(`${HOME}/apps/${own.reports.slug}`);
-  const asking = page.getByText(`"${own.everyones.title}" has changed since this app copied it.`);
+test("an app whose copied view has changed asks to update it, in one line above the app, which still shows", async ({ page }, testInfo) => {
+  const views = await ownViewsOfTest({ changed: true });
+  await page.goto(`${HOME}/apps/${views.reports.slug}`);
+  const asking = copyQuestion(page, views.everyones.title);
   await expect(asking).toBeVisible();
   // Not now, which skips only this version in this browser, is proved where it is decided (appCopyUpdateSkip.vitest.js).
-  // The question is one line above the app, which still shows.
   expect((await asking.boundingBox())?.y).toBeLessThan(200);
-  await expect(sharedView(page, own.everyones.title)).toHaveCount(1);
+  await expect(sharedView(page, views.everyones.title)).toHaveCount(1);
   await expect(copiedView(page)).toHaveCount(1);
   await keepShot(page, testInfo.outputPath("asking.png"));
+});
+
+test("Update puts the view's new version in the app's draft and opens it, both views shown", async ({ page }) => {
+  const views = await ownViewsOfTest({ changed: true });
+  await page.goto(`${HOME}/apps/${views.reports.slug}`);
   await page.getByRole("button", { name: "Update" }).click();
   await expect(page).toHaveURL(/version=draft/u);
   await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
-  await expect(sharedView(page, own.everyones.title)).toHaveCount(1);
+  await expect(sharedView(page, views.everyones.title)).toHaveCount(1);
   await expect(copiedView(page)).toHaveCount(1);
-  // In the draft, the copy (a screen of this app) reads the practice data (D-71), which Reset and Publish clear: the page
-  // drops the copy's reads still on their way, and after Reset the copy reads the fresh practice data.
-  const copyReads = (read: Record<string, unknown>) => read.screen !== "home";
-  const readsAtReset = await holdDraftReads(page, `**/api${HOME}/apps/${own.reports.slug}/query`, copyReads);
-  await page.reload();
+});
+
+// In the draft, the copy (a screen of this app) reads the practice data (D-71), which Reset and Publish clear: the page
+// drops the copy's reads still on their way.
+const copyReads = (read: Record<string, unknown>) => read.screen !== "home";
+
+test("Reset in the draft drops the copy's reads still on their way, and the copy reads the fresh practice data", async ({ page }) => {
+  const views = await ownViewsOfTest({ drafted: true });
+  const readsAtReset = await holdDraftReads(page, `**/api${HOME}/apps/${views.reports.slug}/query`, copyReads);
+  await page.goto(`${HOME}/apps/${views.reports.slug}?version=draft`);
   await expect.poll(() => readsAtReset.held(), "the copy's reads are on their way").toBeGreaterThan(0);
   readsAtReset.stopHolding();
   await practiceBanner(page).getByRole("button", { name: "Reset" }).click();
   await expect(page.getByText("Practice data reset: it's a fresh copy of the live records.", { exact: true })).toBeVisible();
   expect(await readsAtReset.release(), "the copy's reads of the practice data Reset cleared, still waited for").toBe(0);
-  await endsWithTotal(copiedView(page), count + 1);
-  const readsAtPublish = await holdDraftReads(page, `**/api${HOME}/apps/${own.reports.slug}/query`, copyReads);
-  await page.reload();
+  await endsWithTotal(copiedView(page), 3);
+});
+
+test("Publish drops the draft copy's reads still on their way, and the app asks no more", async ({ page }) => {
+  const views = await ownViewsOfTest({ drafted: true });
+  const readsAtPublish = await holdDraftReads(page, `**/api${HOME}/apps/${views.reports.slug}/query`, copyReads);
+  await page.goto(`${HOME}/apps/${views.reports.slug}?version=draft`);
   await expect.poll(() => readsAtPublish.held(), "the copy's reads are on their way").toBeGreaterThan(0);
   readsAtPublish.stopHolding();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page).not.toHaveURL(/version=draft/u);
   expect(await readsAtPublish.release(), "the copy's reads of the draft, still waited for").toBe(0);
-  await expect(asking).toHaveCount(0);
+  await expect(sharedView(page, views.everyones.title)).toHaveCount(1);
+  await expect(copyQuestion(page, views.everyones.title)).toHaveCount(0);
+});
 
+test("a second app shows the same shared view", async ({ page }) => {
   await page.goto(`${HOME}/apps/${own.second.slug}`);
   await expect(totals(sharedView(page, own.everyones.title))).toBeVisible();
 });

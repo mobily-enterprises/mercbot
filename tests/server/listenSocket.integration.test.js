@@ -12,7 +12,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // server, which reads its database as it starts, so the file runs on its own copy of TEST_DB_NAME (npm test, `jskit
 // test --databases`). A computers server (D-131), which answers its health and leaves no web server's loops behind as
 // it closes.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 const settings = {
   AUTH_LOCAL_SESSION_SECRET: "listen-socket-test-only-session-secret",
   DB_CLIENT: "pg",

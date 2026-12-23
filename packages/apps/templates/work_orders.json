@@ -988,7 +988,7 @@
     {
       "key": "work_parts_line_cost",
       "kind": "rule",
-      "summary": "Keeps each line's line_cost as its quantity times its price; a part with no quantity is one",
+      "summary": "Keeps each line's line_cost as its quantity times its cost each; a part with no quantity is one",
       "settings": {
         "table": "work_parts",
         "on": [

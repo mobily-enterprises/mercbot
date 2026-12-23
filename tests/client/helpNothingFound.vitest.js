@@ -11,17 +11,34 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () 
 const { default: HelpCentre } = await import("../../src/components/help/HelpCentre.vue");
 
 describe("a help search that finds nothing", () => {
-  it("says nothing matches what was typed and offers the questions and answers and common problems", async () => {
+  // The help centre searched for words no page has, once every page has been read for the search (they're imported).
+  async function searched() {
     vi.stubGlobal("window", { scrollTo: () => {}, location: { origin: "http://mercbot.test" } });
     vi.stubGlobal("document", { title: "", getElementById: () => null });
+    pushed.length = 0;
     const page = bareMount(HelpCentre);
     page.setup.query = "zqxjv";
     await vi.waitFor(() => expect(page.setup.everything).not.toBeNull());
+    return page;
+  }
+
+  it("says nothing matches what was typed", async () => {
+    const page = await searched();
     expect(page.setup.nothingFound).toBe("Nothing matches “zqxjv”. These pages may help:");
+    page.unmount();
+  });
+
+  it("offers the questions and answers and the page for common problems", async () => {
+    const page = await searched();
     expect(page.setup.offered.map((entry) => [entry.slug, entry.title])).toEqual([
       ["faq", "General questions and answers"],
       ["troubleshooting", "Fixing common problems"]
     ]);
+    page.unmount();
+  });
+
+  it("opens an offered page as a result is opened, with Down and Enter", async () => {
+    const page = await searched();
     page.setup.searchKey({ key: "ArrowDown", preventDefault: () => {} });
     page.setup.searchKey({ key: "Enter", preventDefault: () => {} });
     expect(pushed).toEqual(["/help/troubleshooting"]);

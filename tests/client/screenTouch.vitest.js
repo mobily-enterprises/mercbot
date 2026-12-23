@@ -84,6 +84,15 @@ describe("one finger", () => {
     expect(sent).toEqual([["mousemove", 50, 50, 0], ["mousedown", 50, 50, 2], ["mouseup", 50, 50, 2]]);
   });
 
+  it("clicks, not right-clicks, when let go a moment before a long press", () => {
+    vi.useFakeTimers();
+    const { touch, sent } = setup();
+    touch("touchstart", [[50, 50]]);
+    vi.advanceTimersByTime(599);
+    touch("touchend", []);
+    expect(sent).toEqual([["mousemove", 50, 50, 0], ["mousedown", 50, 50, 0], ["mouseup", 50, 50, 0]]);
+  });
+
   it("while only watching, sends nothing and moves the zoomed view instead", () => {
     const { touch, sent, shown } = setup({ control: false, zoom: 2 });
     touch("touchstart", [[300, 200]]);
@@ -106,5 +115,13 @@ describe("two fingers", () => {
     touch("touchend", [[100, 100]]);
     touch("touchend", []);
     expect(sent).toEqual([]);
+  });
+});
+
+describe("the screen once let go of", () => {
+  it("stops hearing touches once detached", () => {
+    const { detach, listeners } = setup();
+    detach();
+    expect(listeners).toEqual({});
   });
 });

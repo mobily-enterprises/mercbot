@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import { createServer } from "../../server.js";
 import { browser } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
@@ -47,22 +47,28 @@ const NOT_THEIRS_TO_RESUME = Object.freeze({
 });
 const NO_ROUTINE = Object.freeze({ status: 404, body: { error: "Routine not found.", code: "bots_routine_not_found", params: {} } });
 
-test("the recurring tasks route refuses outsiders and keeps a member to their chats and their own costs", async (context) => {
-  const app = await createServer({ runtimeEnv });
-  const knex = await connectTestDatabase();
-  const made = [];
-  context.after(async () => {
-    await knex("usage_tasks_daily").whereIn("workspace_id", made).del();
-    await knex("workspaces").whereIn("id", made).del();
-    await knex.destroy();
-    await app.close();
-  });
-  const ann = await person(app, knex, "ann");
-  const ben = await person(app, knex, "ben");
-  const cy = await person(app, knex, "cy");
+// One server, home and set of routines for the file, made before its tests; no test changes them (each change it asks
+// for is refused). Usage is keyed to today: the route adds up the last 30 days from its own today, with no upper
+// bound, so a run across midnight still counts it.
+let app;
+let knex;
+const made = [];
+let ann;
+let ben;
+let cy;
+let slug;
+let weather;
+let diary;
+
+before(async () => {
+  app = await createServer({ runtimeEnv });
+  knex = await connectTestDatabase();
+  ann = await person(app, knex, "ann");
+  ben = await person(app, knex, "ben");
+  cy = await person(app, knex, "cy");
   const created = await ann.request("POST", "/api/workspaces", { json: { data: { type: "workspaces", attributes: { name: "Routines home" } } }, headers: { "content-type": JSON_API } });
   assert.equal(created.status, 200, JSON.stringify(created.body));
-  const slug = encodeURIComponent(created.body.data.attributes.slug);
+  slug = encodeURIComponent(created.body.data.attributes.slug);
   const homeId = String(created.body.data.id);
   made.push(homeId);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: ben.id, role_sid: "member", status: "active" });
@@ -74,38 +80,67 @@ test("the recurring tasks route refuses outsiders and keeps a member to their ch
     workspace_id: homeId, chat_bot_id: chat.chatBotIds.get(botId), made_by: ann.id, name, schedule: "Every day at 7:00 (UTC)",
     instructions: name, cron: "0 7 * * *", timezone: "UTC", ...fields
   }).returning("id"))[0].id);
-  const weather = await routine(shared, "Weather", { enabled: false });
-  const diary = await routine(annsOwn, "Diary");
+  weather = await routine(shared, "Weather", { enabled: false });
+  diary = await routine(annsOwn, "Diary");
   const today = new Date().toISOString().slice(0, 10);
   await knex("usage_tasks_daily").insert([weather, diary].map((id) => ({
     workspace_id: homeId, day: today, task_kind: "routine", task_id: id, user_id: ann.id, runs: 1, calls: 1, cost_nano: 4e6
   })));
-  const list = (who, query = "") => who.request("GET", `/api/w/${slug}/recurring-tasks${query}`);
+});
 
-  // Signed out, or outside the home: nothing.
+after(async () => {
+  if (knex) {
+    await knex("usage_tasks_daily").whereIn("workspace_id", made).del();
+    await knex("workspaces").whereIn("id", made).del();
+    await knex.destroy();
+  }
+  await app?.close();
+});
+
+const list = (who, query = "") => who.request("GET", `/api/w/${slug}/recurring-tasks${query}`);
+const answered = (answer) => ({ status: answer.status, body: answer.body });
+
+test("someone signed out is refused the recurring tasks", async () => {
   const anonymous = browser(app);
   await anonymous("GET", "/api/session");
-  const answered = (answer) => ({ status: answer.status, body: answer.body });
   assert.deepEqual(answered(await list({ request: anonymous })), SIGNED_OUT);
-  assert.deepEqual(answered(await list(cy)), NO_HOME, "someone outside the home is refused, as if it weren't there");
+});
 
-  // A member: only the chats they can open, and no cost of a task that runs as someone else, whatever they ask for.
-  for (const query of ["", "?manages=true", "?scope=home&userId=" + ann.id]) {
-    const answer = await list(ben, query);
+test("someone outside the home is refused its recurring tasks, as if it weren't there", async () => {
+  assert.deepEqual(answered(await list(cy)), NO_HOME);
+});
+
+// A member: only the chats they can open, and no cost of a task that runs as someone else, whatever they ask for.
+for (const query of ["", "?manages=true", "?scope=home&userId="]) {
+  test(`a member reads only the tasks of the chats they can open and none of another's costs (${query || "plain"})`, async () => {
+    const answer = await list(ben, query.endsWith("=") ? `${query}${ann.id}` : query);
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    assert.deepEqual(answer.body.tasks.map((task) => [task.name, task.cost]), [["Weather", null]], query || "plain");
-    assert.deepEqual([answer.body.costScope, answer.body.others], ["own", null]);
-    assert.equal(answer.body.notListedNano, 0, "Ann's diary's cost doesn't reach Ben");
-  }
-  assert.deepEqual((await list(ben)).body.tasks[0].can, { pause: false, resume: false, edit: false, delete: true });
+    assert.deepEqual(answer.body.tasks.map((task) => [task.name, task.cost]), [["Weather", null]]);
+    assert.deepEqual([answer.body.costScope, answer.body.others, answer.body.notListedNano], ["own", null, 0], "Ann's diary's cost doesn't reach Ben");
+  });
+}
 
-  // The routes behind the list's controls keep their own rules: Ben can't resume Ann's routine, nor reach her diary's.
+test("a member may only delete a routine that runs as someone else", async () => {
+  assert.deepEqual((await list(ben)).body.tasks[0].can, { pause: false, resume: false, edit: false, delete: true });
+});
+
+// The routes behind the list's controls keep their own rules.
+test("a member can't resume a routine that runs as someone else", async () => {
   assert.deepEqual(answered(await ben.request("PATCH", `/api/w/${slug}/routines/${weather}`, { json: { enabled: true } })), NOT_THEIRS_TO_RESUME);
+  assert.equal((await knex("bot_routines").where({ id: weather }).first()).enabled, false, "it stays paused");
+});
+
+test("a member can't change a routine in a chat they can't open: it isn't there for them", async () => {
   assert.deepEqual(answered(await ben.request("PATCH", `/api/w/${slug}/routines/${diary}`, { json: { enabled: false } })), NO_ROUTINE);
+  assert.equal((await knex("bot_routines").where({ id: diary }).first()).enabled, true, "it stays on");
+});
+
+test("a member can't delete a routine in a chat they can't open: it isn't there for them", async () => {
   assert.deepEqual(answered(await ben.request("DELETE", `/api/w/${slug}/routines/${diary}`)), NO_ROUTINE);
   assert.equal(await knex("bot_routines").where({ id: diary }).first().then(Boolean), true, "her diary stays");
+});
 
-  // The owner sees both, with their costs.
+test("the home's owner reads every recurring task, with its cost", async () => {
   const owner = await list(ann);
   assert.equal(owner.status, 200);
   assert.deepEqual(owner.body.tasks.map((task) => [task.name, task.cost?.nano]).sort(), [["Diary", 4e6], ["Weather", 4e6]]);

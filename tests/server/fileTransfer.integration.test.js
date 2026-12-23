@@ -467,7 +467,9 @@ test("the places a person can open list their newest 30 chats, in the same few s
   const made = await f.knex("conversations").insert(rooms).returning("id");
   await f.knex("chat_people").insert(made.slice(0, 150).map((row) => ({ conversation_id: row.id, workspace_id: f.homeId, user_id: f.anna })));
   // And, newest, Anna's chat with Carla, so the newest chats name a person as the first list did.
-  const carla = String((await f.knex("users").orderBy("id").limit(3).pluck("id"))[2]);
+  const [, , third] = await f.knex("users").orderBy("id").limit(3).pluck("id");
+  assert.ok(third, "the test database needs three users");
+  const carla = String(third);
   const [low3, high3] = [f.anna, carla].sort((a, b) => Number(a) - Number(b));
   const [withCarla] = await f.knex("conversations").insert({ workspace_id: f.homeId, kind: "private", direct_user_id: low3, direct_person_id: high3, made_by: f.anna }).returning("id");
   await f.knex("chat_people").insert([f.anna, carla].map((userId) => ({ conversation_id: withCarla.id, workspace_id: f.homeId, user_id: userId })));

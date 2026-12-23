@@ -89,11 +89,12 @@ export async function startDevOpenBao(context, { program, transitMount, keyName 
     rmSync(home, { recursive: true, force: true });
   });
 
-  const deadline = Date.now() + 15000;
+  // On the machine's own clock (performance.now), so a test that holds Date still keeps the bound.
+  const deadline = performance.now() + 15000;
   for (;;) {
     const healthy = await fetch(`${url}/v1/sys/health`).then((response) => response.ok, () => false);
     if (healthy) break;
-    if (Date.now() > deadline || child.exitCode !== null) throw new Error(`OpenBao in dev mode didn't start in 15 s: ${stderr.trim().split("\n").slice(-5).join(" | ")}`);
+    if (performance.now() > deadline || child.exitCode !== null) throw new Error(`OpenBao in dev mode didn't start in 15 s: ${stderr.trim().split("\n").slice(-5).join(" | ")}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 

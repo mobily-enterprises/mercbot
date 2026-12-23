@@ -44,7 +44,7 @@ async function signInControls(modal: Locator) {
  * (the person, or Kim, a member the test makes), needing sign-in, as the test's starting state.
  */
 async function asideDrive(knex: Db) {
-  const { id: homeId, owner_user_id: person, name: homeName } = await knex("workspaces").where({ slug: "you" }).first("id", "owner_user_id", "name");
+  const { id: homeId, owner_user_id: person, name: homeName } = await knex("workspaces").where({ slug: HOME.slice("/w/".length) }).first("id", "owner_user_id", "name");
   const mine = { workspace_id: homeId, plugin_id: APP };
   const accounts = await knex("plugin_accounts").where(mine);
   const marks = await knex("home_plugins").where(mine);

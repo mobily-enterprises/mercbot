@@ -173,5 +173,9 @@ test("a saved test presses a button whose label is a formula by any of the words
   const screen = { state: { done: { type: "bool", default: false } }, content: [toggle] };
   const steps = (press) => checkApp({ home: "lesson", screens: { lesson: screen }, tests: [{ name: "Done", steps: [{ press, expect: { notify: "Changed" } }] }] }, tables).map((error) => [error.path, error.message]);
   assert.deepEqual([steps("Mark as done"), steps("mark as NOT done")], [[], []]);
-  assert.equal(steps("Done")[0]?.[0], "tests[0].steps[0].press", "words it never shows are no name of it");
+  assert.deepEqual(
+    steps("Done"),
+    [["tests[0].steps[0].press", 'no button "Done" on the screen lesson. Buttons: "Mark as not done", "Mark as done". If a button was renamed, change the test\'s press to match.']],
+    "words it never shows are no name of it, and the refusal lists the words it shows, never its formula"
+  );
 });

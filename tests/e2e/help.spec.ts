@@ -32,11 +32,47 @@ test("a help page reads on a phone: the page first, nothing wider than the scree
   // Each table fits the phone's width, none of its cells cut off at a scroller's edge.
   expect(Math.max(...tableOverflows)).toBe(0);
   expect(codeOverflows).toEqual([0]);
+  // Help opens in a tab of its own, where a phone has no Back to Mercbot: its bar keeps Open Mercbot, and the brand
+  // shows its picture alone (its name drawn in a 1 px box, kept for a screen reader), so the search still fits.
+  const brandName = (await page.getByText("Mercbot help", { exact: true }).boundingBox())!;
+  expect([brandName.width, brandName.height]).toEqual([1, 1]);
+  await expect(page.getByRole("link", { name: "Mercbot help" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Mercbot" })).toBeVisible();
+  // Code in the text breaks after its own punctuation (the <wbr> after an underscore, a dot or a slash), never inside
+  // a word: each run of a code's text between two such breaks is on one line.
+  const brokenRuns = await article.locator("code").evaluateAll((codes) => codes.flatMap((code) => [...code.childNodes]
+    // A run with a space or a hyphen in it may break there, as any text does.
+    .filter((node) => node.nodeType === Node.TEXT_NODE && !/[\s-]/u.test(node.textContent || ""))
+    .map((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return { text: node.textContent, lines: [...range.getClientRects()].filter((rect) => rect.width > 0).length };
+    })
+    .filter(({ lines }) => lines > 1)));
+  expect(brokenRuns).toEqual([]);
+  // The search's results open 4 px under the field, never over its foot.
+  const search = page.getByRole("combobox", { name: "Search the help centre" });
+  await search.fill("files");
+  const results = page.getByRole("listbox", { name: "Help pages found" });
+  await expect(results).toBeVisible();
+  const fieldBottom = await search.evaluate((input) => input.closest(".v-input__control")!.getBoundingClientRect().bottom);
+  expect((await results.boundingBox())!.y - fieldBottom).toBe(4);
+  await search.press("Escape");
 
   await pagesNav(page).getByRole("link", { name: "Security overview", exact: true }).click();
   await expect(page).toHaveURL(/\/help\/security$/u);
   await expect(title).toHaveText("Security overview");
   await expect(title).toBeInViewport();
+  // A quote has the rich text's rule at its left: 2 px of the theme's outline variant, as a bot's reply draws one.
+  await pagesNav(page).getByRole("link", { name: "Quick start: your first finished job", exact: true }).click();
+  const quote = article.locator("blockquote").first();
+  await expect(quote).toBeVisible();
+  const rule = await quote.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const role = getComputedStyle(document.documentElement).getPropertyValue("--v-theme-outline-variant").trim();
+    return { width: style.borderLeftWidth, style: style.borderLeftStyle, color: style.borderLeftColor, role: `rgb(${role.split(",").map((part) => part.trim()).join(", ")})` };
+  });
+  expect([rule.width, rule.style, rule.color]).toEqual(["2px", "solid", rule.role]);
 });
 
 // Each page's text is its own chunk, loaded after its title. One left before its text came keeps no hold on the

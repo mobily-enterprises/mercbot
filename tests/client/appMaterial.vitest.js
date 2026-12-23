@@ -1,5 +1,6 @@
-import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import { screenRuntimeDouble } from "./screenRuntimeDouble.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppList from "../../src/components/apps/AppList.vue";
 import AppChips from "../../src/components/apps/AppChips.vue";
@@ -27,31 +28,8 @@ const ROWS = [
   { id: "2", name: "Bread", aisle: "Bakery", qty: "1", done: true },
   { id: "3", name: "Cheese", aisle: "Dairy", qty: "1", done: false }
 ];
-/** A screen runtime as the parts read it: its rows, and formulas of the row read straight from the record. */
-function screenRuntime(rows = ROWS) {
-  return reactive({
-    data: { all: rows },
-    loading: new Set(),
-    attention: {},
-    lists: { all: { page: 1, sort: "", search: "", total: rows.length, capped: false } },
-    dialogs: {},
-    state: {},
-    screen: { data: { all: { from: "items" } } },
-    busy: { value: false },
-    showsPictures: true,
-    run: vi.fn(async () => ({ effects: [] })),
-    // No screen value narrows its query: an empty list says its own words.
-    filtering: () => [],
-    referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
-    queryTable: () => null,
-    rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: [] } }),
-    evaluate: (setting, scope = {}) => {
-      if (typeof setting !== "string" || !setting.startsWith("=")) return setting;
-      const key = /^=row\.(\w+)$/u.exec(setting)?.[1];
-      return key ? scope.values?.row?.[key] : setting.slice(1);
-    }
-  });
-}
+/** A screen runtime of ROWS (or `rows`); no screen value narrows its query: an empty list says its own words. */
+const screenRuntime = (rows = ROWS) => screenRuntimeDouble({ rows, filtering: () => [] });
 async function render(component, props, { runtime = screenRuntime(), width = 1280 } = {}) {
   return (await rendered(component, props, undefined, { clientWidth: width, clientHeight: 800, provide: { [APP_SCREEN_KEY]: runtime } })).html;
 }
@@ -172,9 +150,7 @@ describe("a list's items", () => {
   // At 1400 a list's rows were 944px wide, their words ending near x 470 and their actions at 995: a row stops at 840px,
   // so its actions stay near its words.
   it("stop at 840px wide, so a row's actions stay near its words", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8");
-    expect(/\.app-list__items \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("position: relative; max-width: 840px;");
+    expect(rule(stylesOf("components/apps/AppList.vue"), ".app-list__items")).toEqual({ position: "relative", "max-width": "840px" });
   });
 
   // A row's trailing end holds one kind of thing (Material 3): its actions, or the chevron saying a tap opens it. Beside
@@ -318,11 +294,7 @@ describe("a dialog holding a form", () => {
   });
 
   it("has Mercbot's dialog frame on a wider screen: 16px corners and 24px in", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const source = await readFile(new URL("../../src/components/apps/AppDialog.vue", import.meta.url), "utf8");
-    const card = /\.app-dialog__card \{([^}]*)\}/u.exec(source)?.[1] ?? "";
-    expect(card).toContain("border-radius: 16px;");
-    expect(card).toContain("padding: 24px;");
+    expect(rule(stylesOf("components/apps/AppDialog.vue"), ".app-dialog__card")).toMatchObject({ "border-radius": "16px", padding: "24px" });
     const html = await render(AppNode, { node: dialog, path: "content/2" }, { runtime: runtime(), width: 1280 });
     expect(html).toMatch(/<div class="v-card[^"]*app-dialog__card/u);
   });

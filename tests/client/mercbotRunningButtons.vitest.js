@@ -1,26 +1,44 @@
 import { readFileSync } from "node:fs";
+import { parse } from "@vue/compiler-sfc";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
 
 // A button whose request runs is pending while it runs (v-pending: aria-disabled, its clicks ignored), never `disabled`,
 // which drops the keyboard's focus to the page: so a person on the keyboard stays where they were, and it is still sent
-// once. Its other conditions (nothing to send yet) may still disable it. Read from each component's template; then the
-// handlers a form's Enter reaches without the button, which turn a second press away themselves.
+// once. Its other conditions (nothing to send yet) may still disable it. A rule of the components' templates, checked on
+// Vue's own parse of each (as a lint rule would): the button is found by its attribute and words, whatever the layout,
+// its v-pending is exactly its running flag (or Boolean() of it), and its :disabled never reads that flag. Then the handlers a form's Enter
+// reaches without the button, which turn a second press away themselves.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
-const template = (file) => readFileSync(new URL(`../../src/components/mercbot/${file}`, import.meta.url), "utf8").split("<template>").slice(1).join("<template>");
-/** Every button's opening tag in `file` that contains `marker` (the tag may end inside it). */
-function tags(file, marker) {
-  const source = template(file);
+const BUTTONS = new Set(["button", "v-btn", "MercbotPill"]);
+/** Every button element in `file`'s template, as Vue parses it. */
+function buttonsOf(file) {
+  const source = readFileSync(new URL(`../../src/components/mercbot/${file}`, import.meta.url), "utf8");
   const found = [];
-  for (let at = source.indexOf(marker); at !== -1; at = source.indexOf(marker, at + 1)) {
-    const start = Math.max(source.lastIndexOf("<button", at), source.lastIndexOf("<v-btn", at), source.lastIndexOf("<MercbotPill", at));
-    const end = /"\s*>|\n\s*>/u.exec(source.slice(start));
-    found.push(source.slice(start, start + end.index + end[0].length));
-  }
+  const walk = (node) => {
+    if (node.type === 1 && BUTTONS.has(node.tag)) found.push(node);
+    for (const child of node.children || []) walk(child);
+    for (const branch of node.branches || []) walk(branch);
+  };
+  walk(parse(source).descriptor.template.ast);
   return found;
 }
-const attribute = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`, "u").exec(tag)?.[1] ?? null;
+/** A node's words, its spaces as one. */
+const wordsOf = (node) => (node.type === 2 ? node.content : (node.children || []).map(wordsOf).join(" ")).replace(/\s+/gu, " ").trim();
+/**
+ * The buttons `marker` names: one of its attributes as written (`@click="act"`, `type="submit"`; one ending in `(` names
+ * a call's start), then, after `>`, the start of its words.
+ */
+function tags(file, marker) {
+  const [attribute, words = ""] = marker.split(">");
+  const written = (prop) => (attribute.endsWith("(") ? prop.loc.source.startsWith(attribute) : prop.loc.source === attribute);
+  return buttonsOf(file).filter((node) => node.props.some(written) && wordsOf(node).startsWith(words));
+}
+/** The expression a directive (`pending`, or `bind` with `arg`) is given, or null. */
+const directive = (node, name, arg) => node.props.find((prop) => prop.type === 7 && prop.name === name && (!arg || prop.arg?.content === arg))?.exp?.content ?? null;
+/** The flag a v-pending reads: `adding` in `Boolean(adding)`, else its whole expression. */
+const flagOf = (pending) => /^Boolean\((.+)\)$/u.exec(pending)?.[1] ?? pending;
 const mentions = (expression, flag) => expression !== null && new RegExp(`(^|[^\\w.])${flag.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}($|[^\\w])`, "u").test(expression);
 
 const RUNNING = [
@@ -59,8 +77,8 @@ describe("a running button in Mercbot's own screens", () => {
     it(`is pending while it runs, never disabled for it: ${file} ${marker}`, () => {
       const found = tags(file, marker);
       expect(found.length).toBe(count);
-      for (const tag of found) {
-        expect([mentions(attribute(tag, "v-pending"), flag), mentions(attribute(tag, ":disabled"), flag)], tag).toEqual([true, false]);
+      for (const node of found) {
+        expect([flagOf(directive(node, "pending") ?? ""), mentions(directive(node, "bind", "disabled"), flag)], node.loc.source).toEqual([flag, false]);
       }
     });
   }

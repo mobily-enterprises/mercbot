@@ -9,6 +9,7 @@ import test from "node:test";
 import { toolsDir } from "../../../packages/files/src/server/gvisor.js";
 import { createRemoteMounts } from "../../../packages/files/src/server/remoteMounts.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
+import { childProcesses, moving } from "../../support/mountClock.mjs";
 import { rclonePath, toolboxSkip } from "../../support/toolbox.mjs";
 
 // A home's own storage (remoteMounts.js) runs an rclone and pushes its working copy every 2 s while it's used; ten
@@ -59,9 +60,6 @@ async function standInDav(context) {
   };
 }
 
-/** This process's child processes still running: the stand-in's and the mount's rclone. */
-const children = () => process.getActiveResourcesInfo().filter((kind) => kind === "ProcessWrap").length;
-
 /** Waits, a turn of the event loop at a time, until `check` holds (real processes and files, for at most 15 s). */
 async function until(check, why) {
   const deadline = Date.now() + 15_000;
@@ -71,22 +69,6 @@ async function until(check, why) {
   }
 }
 
-/**
- * Runs the mount's `work`, moving its clock past each short pause it takes on the way: while it waits for its rclone, a
- * real process, to start answering, that process gets real time to start in.
- */
-async function moving(clock, work) {
-  let done = false;
-  const going = work.finally(() => (done = true));
-  while (!done) {
-    if (clock.timeouts()) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await clock.advance(150);
-    }
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  return going;
-}
 
 /**
  * Moves the clock a push at a time until `check` holds: a push still under way when a tick comes makes that tick start
@@ -112,7 +94,7 @@ async function asleep(clock, rclones, why) {
 }
 
 async function mounted(context) {
-  const base = children();
+  const base = childProcesses();
   const dav = await standInDav(context);
   const clock = moduleClock(context, "remoteMounts.js", { dates: true });
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-own-idle-"));
@@ -124,7 +106,7 @@ async function mounted(context) {
   const settings = { kind: "webdav", url: dav.url, user: "", password: "", vendor: "other" };
   const open = () => moving(clock, mounts.folder("3", settings));
   const settle = () => moving(clock, mounts.settle("3"));
-  return { dav, clock, mounts, open, settle, rclones: () => children() - base - (dav.running() ? 1 : 0) };
+  return { dav, clock, mounts, open, settle, rclones: () => childProcesses() - base - (dav.running() ? 1 : 0) };
 }
 
 test("a home's own storage stops its rclone and push loop after 10 minutes unused, and its next use starts them on the same working copy", { skip: toolboxSkip(["rclone"]) }, async (context) => {
@@ -138,7 +120,8 @@ test("a home's own storage stops its rclone and push loop after 10 minutes unuse
   assert.equal(clock.pending.size, 1, "its push loop runs");
 
   await clock.advance(TEN_MINUTES - PUSH_EVERY_MS);
-  assert.equal(rclones(), 1, "short of 10 minutes it's still running");
+  // Its push loop is cleared the moment the mount stops, while a killed rclone may still be exiting: both are asserted.
+  assert.deepEqual([rclones(), clock.pending.size], [1, 1], "short of 10 minutes it's still running");
   await asleep(clock, rclones, "after 10 unused minutes its rclone stops");
   assert.equal(clock.pending.size, 0, "and its push loop with it");
 
@@ -177,14 +160,14 @@ test("a change sent is use, and a mount with a change it can't send stays runnin
   await pushed(clock, () => existsSync(path.join(dav.served, "late.txt")), "the late save is pushed");
   await clock.advance(60_000 + PUSH_EVERY_MS);
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(rclones(), 1, "10 minutes after it was opened, but not after its last change, it runs");
+  assert.deepEqual([rclones(), clock.pending.size], [1, 1], "10 minutes after it was opened, but not after its last change, it runs");
 
   // The storage goes away with a change unsent: 10 minutes on, the mount still runs, the change still here.
   await dav.stop();
   await fs.writeFile(path.join(dir, "unsent.txt"), "waiting");
   await clock.advance(TEN_MINUTES + PUSH_EVERY_MS);
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(rclones(), 1, "a mount with a change it couldn't send doesn't stop");
+  assert.deepEqual([rclones(), clock.pending.size], [1, 1], "a mount with a change it couldn't send doesn't stop");
   await dav.start();
   await settle();
   assert.equal(await fs.readFile(path.join(dav.served, "unsent.txt"), "utf8"), "waiting");

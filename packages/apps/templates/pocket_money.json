@@ -379,6 +379,13 @@
           {
             "table": "kids",
             "values": {
+              "name": "Ada",
+              "weekly": 200
+            }
+          },
+          {
+            "table": "kids",
+            "values": {
               "name": "Theo",
               "weekly": 300
             }
@@ -406,6 +413,7 @@
                   "table": "money_moves",
                   "action": "create",
                   "values": {
+                    "kid": "Theo",
                     "kind": "Allowance",
                     "amount": 300,
                     "on": "2026-06-08"

@@ -20,13 +20,34 @@ async function rendered(component, props) {
   return (await renderToString(app)).replace(/ data-v-[0-9a-f]+/gu, "");
 }
 
+// Every tile's kind the menu tests draw.
+const MENU_KINDS = ["rooms", "room", "connect", "settings", "classic", "own", "invite", "leave", "mute", "unmute", "invitations", "find", "search", "setup"];
+
+/** A tile's drawing as its shapes, one line each: the same lines are the same picture. */
+async function shapesOf(kind) {
+  const html = await rendered(MercbotMenuArt, { kind });
+  return { html, shapes: (html.match(/<(?:rect|circle|path|ellipse)\b[^>]*>/gu) || []).join("\n") };
+}
+
+/**
+ * How each of `kinds` is drawn: "face" (Mercbot's own), "drawing" (shapes of its own, drawn for no other tile) or what
+ * is wrong with it ("empty", or "same as <kind>" for another tile's picture).
+ */
+async function drawings(kinds) {
+  const all = new Map();
+  for (const kind of MENU_KINDS) all.set(kind, await shapesOf(kind));
+  return kinds.map((kind) => {
+    const { html, shapes } = all.get(kind);
+    if (html.includes("mb-face")) return `${kind}: face`;
+    if (shapes.split("\n").filter(Boolean).length < 2) return `${kind}: empty`;
+    const twin = MENU_KINDS.find((other) => other !== kind && all.get(other).shapes === shapes);
+    return `${kind}: ${twin ? `same as ${twin}` : "drawing"}`;
+  });
+}
+
 describe("amazing mode's menu", () => {
   it("draws a picture for every tile, Mercbot's own face for going back to it", async () => {
-    const drawn = [];
-    for (const kind of ["rooms", "room", "connect", "settings", "classic", "own", "invite", "leave"]) {
-      const html = await rendered(MercbotMenuArt, { kind });
-      drawn.push(html.includes("mb-face") ? `${kind}: face` : `${kind}: ${(html.match(/<(rect|circle|path|ellipse)\b/gu) || []).length > 1 ? "drawing" : "empty"}`);
-    }
+    const drawn = await drawings(["rooms", "room", "connect", "settings", "classic", "own", "invite", "leave"]);
     expect(drawn).toEqual(["rooms: drawing", "room: drawing", "connect: drawing", "settings: drawing", "classic: drawing", "own: face", "invite: drawing", "leave: drawing"]);
   });
 
@@ -96,11 +117,7 @@ describe("amazing mode's menu, as tapping Mercbot opens it", () => {
   });
 
   it("draws a picture for each new tile", async () => {
-    const drawn = [];
-    for (const kind of ["mute", "unmute", "invitations", "find", "search", "setup"]) {
-      const html = await rendered(MercbotMenuArt, { kind });
-      drawn.push(`${kind}: ${(html.match(/<(rect|circle|path|ellipse)\b/gu) || []).length > 1 ? "drawing" : "empty"}`);
-    }
+    const drawn = await drawings(["mute", "unmute", "invitations", "find", "search", "setup"]);
     expect(drawn).toEqual(["mute: drawing", "unmute: drawing", "invitations: drawing", "find: drawing", "search: drawing", "setup: drawing"]);
   });
 

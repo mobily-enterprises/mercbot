@@ -112,7 +112,7 @@ answer. Numbers never change; a later decision that changes an earlier one says 
   still single-server must be listed in D-15 or D-19 and fixed.
 - **Tests:** JSKIT's test rules apply ([Test files run in parallel](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-files-run-in-parallel),
   [Test databases are prepared once](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-databases-are-prepared-once), the
-  [speed pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass)); README's "Check changes" says how Mercbot's suites apply them. While
+  [test pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/test-pass)); README's "Check changes" says how Mercbot's suites apply them. While
   working, run only the files a change touches, each through its own section's command as README's "Check changes"
   lists them (`npm test -- <files>`, `npm run test:client -- <files>`, `npm run test:e2e -- <specs>`); on Vibe64
   through `vibe64-helper check -- <that command>`, and a browser spec through the managed browser runner,
@@ -135,7 +135,10 @@ answer. Numbers never change; a later decision that changes an earlier one says 
   heartbeat, a reconnect pause, a lease, today's date) passes at its real length on a clock the test moves: a `now` the
   code takes (`createFilesVolume({ now })`), `context.mock.timers`, or `tests/support/moduleClock.mjs` for the timers
   one module sets itself (as notices' tests do). It is never waited out in real time, and never an option the product
-  takes only so a test can shorten it.
+  takes only so a test can shorten it, with one exception: a wait kept by an outside program's own clock, which no test
+  can move, may be shortened by an option. The only such option is `keySeconds` of `createRemoteMounts`
+  (`packages/files/src/server/remoteMounts.js`: how long a key handed to rclone lasts), used by
+  `tests/server/toolbox/driveMount.toolbox.js`.
 - **Architecture:** the design is in [docs/architecture.md](docs/architecture.md)
   (D-6). Don't assume a design beyond it; ask when a change needs one.
 - **Migrations:** `migrations/` starts from one baseline that creates the whole

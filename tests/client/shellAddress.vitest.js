@@ -106,7 +106,8 @@ describe("a chat the address names that isn't on the list", () => {
     const room = followAt("12", ["4"]);
     const refusal = Object.assign(new Error("Not found"), { status: 404 });
     room.reads[0].reject(refusal);
-    await vi.waitFor(() => expect(room.unreadable.mock.calls).toEqual([[refusal]]));
+    await nextTurn();
+    expect(room.unreadable.mock.calls).toEqual([[refusal]]);
     room.stop();
   });
 

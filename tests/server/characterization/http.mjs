@@ -12,8 +12,6 @@ import { testServerEnv } from "../../support/testEnv.mjs";
 // their own cookies. Rows are seeded with Knex (seed.mjs); what no route reaches goes through harness.mjs, the one
 // file the port rewires. The server reads its database as it starts; each file runs on its own copy of TEST_DB_NAME
 // (npm test, `jskit test --databases`).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const runtimeEnv = Object.freeze({
   ...testServerEnv(),

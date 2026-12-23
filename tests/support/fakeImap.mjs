@@ -27,7 +27,8 @@ const addresses = (text) => String(text || "").split(",").map((part) => part.tri
   });
 
 /**
- * @param {{ folders?: Array<{ path: string, specialUse?: string }>, host?: string }} [options]
+ * @param {{ folders?: Array<{ path: string, specialUse?: string }>, uidValidity?: number, uidPlus?: boolean }} [options]
+ *   `uidValidity`, what each folder answers as its UIDVALIDITY (7); `uidPlus: false`, a server without UIDPLUS
  */
 export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = {}) {
   const boxes = new Map();
@@ -114,7 +115,9 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
     if (name === "subject") return message.envelope.subject.toLowerCase().includes(String(value).toLowerCase());
     if (name === "text") return `${message.envelope.subject} ${message.text}`.toLowerCase().includes(String(value).toLowerCase());
     if (name === "threadId") return message.threadId === value;
-    if (name === "header") return Object.entries(value).every(([header, wanted]) => header.toLowerCase() === "message-id" && message.envelope.messageId === wanted);
+    // SEARCH HEADER matches a substring of the field, case-insensitively (RFC 3501), as a real server does: a search for
+    // one Message-ID also finds a longer one holding it.
+    if (name === "header") return Object.entries(value).every(([header, wanted]) => header.toLowerCase() === "message-id" && message.envelope.messageId.toLowerCase().includes(String(wanted).toLowerCase()));
     if (name === "gmraw") return true;
     if (name === "or") return value.some((entry) => matches(message, entry, newest));
     if (name === "uid") return message.uid >= Number(String(value).split(":")[0]) || message.uid === newest;

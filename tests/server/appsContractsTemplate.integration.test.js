@@ -51,27 +51,30 @@ test("an app whose notice date was only worked out takes the update: each contra
   await gate.create(ctx, "contracts", { title: "Cleaning", kind: "Supplier", ends: day(90), renewal: "Ends", status: "Active" });
   await gate.create(ctx, "contracts", { title: "Software", kind: "Software", ends: day(300), renewal: "Renews by itself", notice_days: 30.7, status: "Active" });
   await gate.create(ctx, "contracts", { title: "Open-ended", kind: "Other", renewal: "Rolling", notice_days: 30, status: "Active" });
+  // Marked as ending: its notice is given, so all that's left is its end, though it would renew by itself.
+  await gate.create(ctx, "contracts", { title: "Shop lease", kind: "Lease", ends: day(110), renewal: "Renews by itself", notice_days: 30, status: "Ending" });
   assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Cleaning"], "before: by the end date alone");
 
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   const noticeOf = async () => Object.fromEntries(Object.entries(await contractsByKey(home, ctx)).map(([title, values]) => [title, values.notice_on ?? null]));
-  assert.deepEqual(await noticeOf(), { "Office lease": day(20), Cleaning: day(90), Software: day(270), "Open-ended": null });
-  // The day to act by, the date its Ending soon chip shows: the notice date for one that renews by itself, else the end.
+  assert.deepEqual(await noticeOf(), { "Office lease": day(20), Cleaning: day(90), Software: day(270), "Open-ended": null, "Shop lease": day(80) });
+  // The day to act by, the date its Ending soon chip shows: the notice date for one that renews by itself, else the end,
+  // and the end for one marked as ending, as the rule keeps it on the next save.
   const actOf = async () => Object.fromEntries(Object.entries(await contractsByKey(home, ctx)).map(([title, values]) => [title, values.act_on ?? null]));
-  assert.deepEqual(await actOf(), { "Office lease": day(20), Cleaning: day(90), Software: day(270), "Open-ended": null });
-  // Ending soon, by when something must be done: the lease's notice in 20 days, then the cleaning's end in 90.
-  assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Office lease", "Cleaning"]);
+  assert.deepEqual(await actOf(), { "Office lease": day(20), Cleaning: day(90), Software: day(270), "Open-ended": null, "Shop lease": day(110) });
+  // Ending soon, by when something must be done: the lease's notice in 20 days, the cleaning's end in 90, the shop's in 110.
+  assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Office lease", "Cleaning", "Shop lease"]);
 
   // A contract saved since keeps its own, and a new end or notice moves it; one whose end is taken away has none.
   const hosting = await gate.create(ctx, "contracts", { title: "Hosting", kind: "Software", ends: day(400), renewal: "Renews by itself", notice_days: 300, status: "Active" });
   assert.equal((await noticeOf()).Hosting, day(100));
   await gate.update(ctx, "contracts", hosting.id, { notice_days: 390 });
   assert.equal((await noticeOf()).Hosting, day(10));
-  assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Hosting", "Office lease", "Cleaning"]);
+  assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Hosting", "Office lease", "Cleaning", "Shop lease"]);
   // One that ends is listed by its end, the date its chip shows, not by a notice date that asks nothing of anyone.
   await gate.create(ctx, "contracts", { title: "Wind-down lease", kind: "Lease", ends: day(100), renewal: "Ends", notice_days: 95, status: "Active" });
   assert.deepEqual(await actOf().then((acts) => acts["Wind-down lease"]), day(100));
-  assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Hosting", "Office lease", "Cleaning", "Wind-down lease"]);
+  assert.deepEqual(await shown("contracts", "contracts_shown_2", "title"), ["Hosting", "Office lease", "Cleaning", "Wind-down lease", "Shop lease"]);
   await gate.update(ctx, "contracts", hosting.id, { ends: null });
   assert.equal((await noticeOf()).Hosting, null);
 });

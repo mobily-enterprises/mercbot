@@ -265,7 +265,7 @@
           }
         },
         {
-          "name": "part of a day's notice counts as none",
+          "name": "part of a day's notice is left out",
           "input": {
             "action": "create",
             "record": {
@@ -283,6 +283,29 @@
           "expect": {
             "set": {
               "notice_on": "2026-12-01",
+              "act_on": "2026-12-31"
+            }
+          }
+        },
+        {
+          "name": "notice past a hundred years counts as a hundred years",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Office cleaning",
+              "ends": "2026-12-31",
+              "notice_days": -99999
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": "2126-12-07",
               "act_on": "2026-12-31"
             }
           }
@@ -352,7 +375,7 @@
     },
     {
       "id": "act-dates",
-      "note": "Each contract keeps the day to act by, the date Ending soon's chip shows: the notice date for one that renews by itself, its end for the rest, and Ending soon lists by it.",
+      "note": "Each contract keeps the day to act by, the date Ending soon's chip shows: the notice date for one that renews by itself, its end for the rest and for one marked as ending, and Ending soon lists by it.",
       "steps": [
         {
           "fill": {
@@ -360,7 +383,7 @@
             "field": "act_on",
             "from": "ends",
             "daysBefore": "notice_days",
-            "where": "=renewal == \"Renews by itself\""
+            "where": "=renewal == \"Renews by itself\" && (status == \"\" || status != \"Ending\")"
           }
         },
         {

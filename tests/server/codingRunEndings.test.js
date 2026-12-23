@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createCodingRuns } from "../../packages/computer/src/server/codingRuns.js";
@@ -43,24 +44,12 @@ function standInSandbox(log = null, window = () => null) {
     }
   });
   const start = (computer) => runs.start(computer, { tool: "codex", folder: "/files/chat/app", brief: "Make the tests pass." });
-  /** The run ends with `result`; resolves once the bot has been told. */
+  /** The run ends with `result`; resolves once its log is written out and the bot has been told. */
   const end = async (computer, result) => {
     job.end(result);
     await computer.coding.finished;
   };
   return { runs, ended, start, print: (text) => job.print(text), end };
-}
-
-/**
- * `file` once it holds at least `size` bytes: the run's log is opened and written as its output comes, and finishes
- * being written a moment after the run has ended. Read as it is after ten seconds without.
- */
-async function written(file, size) {
-  for (const giveUpAt = Date.now() + 10_000; Date.now() < giveUpAt;) {
-    if (((await stat(file).catch(() => null))?.size ?? 0) >= size) break;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  return readFile(file, "utf8");
 }
 
 const NOTE = "\n(The rest isn't shown here; the bot reads how it ends.)\n";
@@ -77,7 +66,8 @@ test("a run's window shows its output up to 4 MB, then says the rest isn't shown
   for (const text of lines) sandbox.print(text);
   await sandbox.end(computer, { exitCode: 0, killed: null });
   const expected = `${lines.slice(0, -1).join("")}${NOTE}`;
-  const shown = await written(log, Buffer.byteLength(expected));
+  // The run has finished once its log is written out.
+  const shown = await readFile(log, "utf8");
   assert.equal(shown.length, expected.length);
   assert.equal(shown.slice(-2048), expected.slice(-2048), "the last line up to 4 MB, then the note, and not the line after");
   assert.equal(shown === expected, true, "every line up to 4 MB, as printed");
@@ -134,9 +124,10 @@ test("a run's window that ends with an error is logged, never left unhandled", a
   // The window ends as one put away when its computer sleeps does: not well, having written nothing.
   const sandbox = standInSandbox(path.join(computer.profile, "coding.log"), () => ["/bin/sh", "-c", "exit 3"]);
   await sandbox.start(computer);
+  // The window's ending is told as it closes; a rejection left unhandled is reported once its turn's promises are done.
   const [window] = computer.opened;
-  if (window.exitCode === null) await new Promise((resolve) => window.once("close", resolve));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await once(window, "close");
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(unhandled, []);
   assert.deepEqual(warned.mock.calls.map((call) => call.arguments[0]), ["An app didn't start on computer 21's desktop (code 3): "]);
   await sandbox.end(computer, { exitCode: 0, killed: null });

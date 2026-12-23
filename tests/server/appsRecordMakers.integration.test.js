@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { buildAppTools, manyRecords } from "../../packages/bots/src/server/appTools.js";
 import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
 import { appsHome } from "../support/appsHome.mjs";
@@ -8,6 +8,10 @@ import { memberOptions } from "../support/botRecords.mjs";
 import { testBot } from "../support/homes.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// One connection pool for the file, closed after every test's own cleanup has run.
+const knex = await connectTestDatabase();
+after(() => knex.destroy());
 
 // Who added a home's records, as a bot's card of many records names them (gate.makers, D-311): the person who made
 // each, or the person a bot or script made it for, read from its creation in the home's trail, in the same statements
@@ -131,13 +135,11 @@ test("the card of a bot's step of 6 changes makes all six on the database once t
  * chat's turns over a stand-in gate keeping each write in `wrote`, and `answer`, the person's answer on that card.
  */
 async function cardOfEight(context, name) {
-  const knex = await connectTestDatabase();
   const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name });
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();
-    await knex.destroy();
   });
   const wrote = [];
   const gate = {

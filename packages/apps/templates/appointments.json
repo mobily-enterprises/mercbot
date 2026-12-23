@@ -913,6 +913,123 @@
             }
           }
         ]
+      },
+      {
+        "name": "A free service says so",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "First chat",
+              "minutes": 15,
+              "price": 0,
+              "bookable": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "services",
+            "expect": {
+              "shows": [
+                "First chat",
+                "15 minutes · free"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A client's booking request is saved as Requested and they see their appointments",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "book",
+            "press": "Request appointment",
+            "values": {
+              "service": "Haircut",
+              "starts": "2026-06-10T10:00:00.000Z",
+              "name": "Lena Novak"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "appointments",
+                  "action": "create",
+                  "values": {
+                    "name": "Lena Novak",
+                    "service": "Haircut",
+                    "status": "Requested"
+                  }
+                }
+              ],
+              "notify": "Thanks: your request is in. It shows as confirmed here once we've confirmed the time.",
+              "screen": "mine"
+            }
+          }
+        ]
+      },
+      {
+        "name": "A confirmed client who didn't come is marked No show",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          },
+          {
+            "table": "appointments",
+            "values": {
+              "name": "Lena Novak",
+              "email": "lena@example.com",
+              "service": "Haircut",
+              "starts": "2026-06-08T15:00:00.000Z",
+              "status": "Confirmed"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lena Novak"
+            },
+            "expect": {
+              "screen": "appointment"
+            }
+          },
+          {
+            "press": "Move to No show",
+            "expect": {
+              "saved": [
+                {
+                  "table": "appointments",
+                  "action": "update",
+                  "values": {
+                    "status": "No show"
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     ]
   },

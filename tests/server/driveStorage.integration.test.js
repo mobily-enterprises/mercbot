@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { startFakeDrive } from "../support/fakeDrive.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
@@ -33,8 +34,18 @@ const tokensOf = (found) => sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(f
 const SETTINGS_UPDATE = "workspace.settings.update";
 const catalogue = [{ id: "google-drive", name: "Google Drive", oauth: { provider: "google", scopes: ["https://www.googleapis.com/auth/drive"] }, limits: { requests: 3000, seconds: 60 } }];
 
+// One connection and one set of the three features' handles for the file, stopped after every test's own cleanup has
+// run: each test has its own home, accounts, stand-in Drive and clock on them.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { profiles, features } = await ownedHandles(knex, fileCleanup, {
+  "mercbot.integrations": INTEGRATIONS_OWNS,
+  "mercbot.account": ACCOUNT_OWNS,
+  "mercbot.files": FILES_OWNS
+});
+
 async function setup(context) {
-  const knex = await connectTestDatabase();
   const drive = await startFakeDrive({ proxy: false });
   const [pat, kim] = (await knex("users").orderBy("id").limit(2)).map((user) => String(user.id));
   const [home] = await knex("workspaces").insert({ slug: `drive-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`, name: "Drive test", owner_user_id: pat, is_personal: false }).returning("id");
@@ -48,13 +59,7 @@ async function setup(context) {
     await knex("file_storage").where({ workspace_id: homeId }).del();
     await knex("plugin_accounts").whereIn("id", added).del();
     await knex("workspaces").where({ id: homeId }).del();
-    await knex.destroy();
     await drive.close();
-  });
-  const { profiles, features } = await ownedHandles(knex, context, {
-    "mercbot.integrations": INTEGRATIONS_OWNS,
-    "mercbot.account": ACCOUNT_OWNS,
-    "mercbot.files": FILES_OWNS
   });
   const env = { APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT, GOOGLE_CLIENT_ID: drive.client.id, GOOGLE_CLIENT_SECRET: drive.client.secret, MERCBOT_TEST_GOOGLE_DRIVE_URL: drive.url };
   const providers = { ...PROVIDERS, google: { ...PROVIDERS.google, server: { issuer: drive.url, authorization_endpoint: `${drive.url}/authorize`, token_endpoint: `${drive.url}/token` } } };
@@ -612,7 +617,6 @@ test("which homes' working copies stay is two reads, for 30 homes as for 3", asy
     assert.deepEqual(await counted(await homesOnDrive(3)), { kept: 3, queries: 2 });
     assert.deepEqual(await counted(await homesOnDrive(30)), { kept: 30, queries: 2 });
   } finally {
-    // Before the fixture's own clean-up closes the database.
     await knex("workspaces").whereIn("id", made).del();
   }
 });

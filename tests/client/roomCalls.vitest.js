@@ -79,10 +79,7 @@ function callsOver({ chats, open = "1", stageOpen = false } = {}) {
 
 describe("the shell's calls", () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
+  afterEach(() => vi.useRealTimers());
 
   it("shows what was there on load without ringing, then rings for news heard live, once a room, its line updated in place", async () => {
     const over = callsOver({ chats: [room("1", "Mine"), mentioned(room("2", "Rome trip"), mention("20"))] });
@@ -213,10 +210,7 @@ describe("a call and Mercbot", () => {
     vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: false }) });
     vi.stubGlobal("document", { hidden: true, querySelector: () => null });
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
+  afterEach(() => vi.useRealTimers());
 
   it("wakes him as it rings", async () => {
     const calls = { on: true, shown: { value: { calls: [], more: 0 } }, quiet: { value: false }, rang: reactive({ value: 0 }), goThere: () => {}, dismiss: () => {} };

@@ -67,18 +67,8 @@ function standIns() {
 
 describe("Mercbot's chat put under a page opened on another chat", () => {
   it("goes under once Back closing the last layer is over, not inside it", async () => {
-    const { router, page, calls } = standIns();
-    vi.stubGlobal("window", page);
-    let layers = null;
-    let stack = null;
-    bareMount({
-      setup() {
-        layers = provideLayerStack({ on: () => true });
-        stack = layers.stack;
-        return () => h("div");
-      }
-    }, {}, [{ install: (app) => app.provide(routerKey, router) }]);
-    stack.open({ kind: "card", close: () => {} });
+    const { page, calls, layers } = provided();
+    layers.stack.open({ kind: "card", close: () => {} });
     await nextTurn();
     page.history.state = { ...OPENED, back: OPENED.current, position: 1, replaced: false, mbLayer: 1 };
     layers.seedBehind({ query: { chat: "3" } });

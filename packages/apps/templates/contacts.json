@@ -1278,21 +1278,6 @@
               {
                 "name": "Cy Moss"
               }
-            ],
-            "contact_sources": [
-              {
-                "contact": "1",
-                "address_book": "1",
-                "external_id": "people/c2"
-              }
-            ],
-            "address_books": [
-              {
-                "name": "Work",
-                "provider": "Google",
-                "account": "pat@example.com",
-                "external_id": "contactGroups/work"
-              }
             ]
           },
           "expect": []

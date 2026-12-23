@@ -97,6 +97,10 @@
       "rule": "no-direct-knex"
     },
     {
+      "file": "scripts/agentEvalDatabase.mjs",
+      "rule": "no-hand-scope"
+    },
+    {
       "file": "packages/bots/src/server/notesMove.js",
       "rule": "no-direct-knex"
     },

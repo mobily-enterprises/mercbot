@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
-import { asOwner, day, holdToday, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Pocket money, remade on the ready-made pieces: an app made from the old template takes the new version and keeps
 // every child and money move exactly as they were, each child's balance worked out from them (its roll-ups, money in
@@ -34,12 +33,7 @@ test("an app on the old pocket money takes the new template and keeps every reco
 // rest missing from its list. Its list is the children's own records now, each balance a roll-up on the child: a page
 // of 100 with the rest counted (Show more), in the same reads for 101 children as for 199.
 test("Children lists its children a page at a time with their balances, in the same reads for 101 children as for 199", async (context) => {
-  holdToday(context);
-  const home = await appsHome(cleanupStack(context), { slug: "pocket-money-many" });
-  const ctx = await asOwner(home);
-  const { app, errors } = await home.apps.installTemplate(ctx, "pocket_money");
-  assert.deepEqual(errors, []);
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { home, ctx, app } = await freshTemplateApp(context, "pocket_money", "pocket-money-many");
   const { gate } = home.apps;
   const names = Array.from({ length: 199 }, (_, index) => `Child ${String(index).padStart(3, "0")}`);
   // A createMany makes at most 100 records.

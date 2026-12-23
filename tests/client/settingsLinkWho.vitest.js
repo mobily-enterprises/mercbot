@@ -16,12 +16,13 @@ async function linkSection(canLink) {
 }
 
 describe("linking this copy to a hub", () => {
-  it("is offered to whoever runs this copy, and anyone else is told who can", async () => {
+  it("is offered to whoever runs this copy", async () => {
     const runner = await linkSection(true);
-    expect(runner).toContain("Name for this copy");
-    expect(runner).not.toContain("Whoever runs this copy can link it.");
+    expect([runner.includes("Name for this copy"), runner.includes("Whoever runs this copy can link it.")]).toEqual([true, false]);
+  });
+
+  it("is not offered to anyone else, who is told who can", async () => {
     const other = await linkSection(false);
-    expect(other).not.toContain("Name for this copy");
-    expect(other).toContain("Whoever runs this copy can link it.");
+    expect([other.includes("Name for this copy"), other.includes("Whoever runs this copy can link it.")]).toEqual([false, true]);
   });
 });

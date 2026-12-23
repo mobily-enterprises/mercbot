@@ -241,7 +241,8 @@ export function createCodingRuns({ sandbox, window, shared, installed, ended }) 
         run.output = `${run.output}\n${note}`.slice(-OUTPUT_CHARS);
         show(`\n${note}\n`);
       }
-      shown?.end();
+      // Its log written out before the run says it finished, so the window has all of it by then.
+      if (shown) await new Promise((resolve) => shown.end(resolve));
       try {
         await ended(computer.computerId, { ...describe(run), userId: run.userId });
       } catch (error) {

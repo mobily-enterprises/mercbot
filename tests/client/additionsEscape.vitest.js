@@ -1,5 +1,6 @@
 import { effectScope, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 
 // A bot's additions being edited on its card (useBotInstructions): Escape in the box closes it at once when nothing was
 // changed, and asks first when something was typed, so a stray Escape never throws away what the person wrote; Keep
@@ -10,7 +11,8 @@ const { useBotInstructions } = await import("../../src/components/mercbot/useBot
 async function editing() {
   const scope = effectScope();
   const card = scope.run(() => useBotInstructions({ bot: () => ({ id: "7", name: "Chef" }), tab: ref("details"), activity: () => null, onSaved: () => {}, onFailure: () => {} }));
-  await vi.waitFor(() => expect(card.instructions.value).not.toBeNull());
+  await nextTurn();
+  expect(card.instructions.value).not.toBeNull();
   await card.editAdditions();
   return card;
 }

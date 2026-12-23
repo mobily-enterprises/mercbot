@@ -132,6 +132,15 @@ export function labelNames(label) {
   return [text, ...[...text.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/gu)].map(([, double, single]) => double ?? single).filter((word) => word.trim())];
 }
 
+/**
+ * The words a button's label shows a person: its words, or for a formula, each of the words it can show (the formula
+ * itself only when it shows none written out).
+ */
+export function shownLabels(label) {
+  const names = labelNames(label);
+  return names.length > 1 ? names.slice(1) : names;
+}
+
 /** Whether a button's label names it as `press` does, any case: its words, or one its formula can show. */
 export const labelled = (button, press) => labelNames(button.label).some((name) => pressWords(name) === pressWords(press));
 

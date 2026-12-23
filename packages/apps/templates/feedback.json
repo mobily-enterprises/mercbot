@@ -418,6 +418,9 @@
                 "Delivery · Ola",
                 "2 of 5",
                 "Wants a reply"
+              ],
+              "hides": [
+                "Nobody's waiting for a reply."
               ]
             }
           }
@@ -552,6 +555,41 @@
               "shows": [
                 "Nothing new to read: share the public page, and what customers send shows here.",
                 "It came late."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A customer's feedback is sent from the public page and thanked",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "give",
+            "press": "Send",
+            "values": {
+              "rating": 4,
+              "about": "Service",
+              "comments": "Lovely staff."
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "feedback",
+                  "action": "create",
+                  "values": {
+                    "rating": 4,
+                    "about": "Service",
+                    "comments": "Lovely staff.",
+                    "status": "New",
+                    "received": "2026-06-08"
+                  }
+                }
+              ],
+              "screen": "thanks",
+              "shows": [
+                "Thank you.",
+                "Every word is read by a person."
               ]
             }
           }

@@ -85,7 +85,14 @@ test("Ask Builder: the app's one chat with the Builder", async (context) => {
     const other = await apps.createApp(person, { name: "Orders" }, options);
     const beaSeat = String((await knex("chat_bots").where({ conversation_id: chat.id, bot_id: builderId }).first()).id);
     await knex("bot_routines").insert({ workspace_id: workspaceId, chat_bot_id: beaSeat, made_by: userId, name: "Stock check", schedule: "every day", instructions: "x" });
-    await apps.setBuilder(person, nextId, options);
+    const sent = await statementsDuring(knex, () => apps.setBuilder(person, nextId, options), /pg_notify/u);
+    // The chat's people hear its members and its messages changed; the members' news names its home, so a page open in
+    // another home leaves it alone.
+    const told = sent.filter(({ bindings }) => bindings[1] === "bots").map(({ bindings }) => [bindings[2], bindings[3].map((event) => JSON.parse(event))]);
+    assert.deepEqual(told, [[[userId, userId], [
+      { type: "chat", chatId: chat.id, change: "members", homeId: String(workspaceId) },
+      { type: "messages", chatId: chat.id }
+    ]]]);
     const seated = await knex("chat_bots").where({ conversation_id: chat.id }).orderBy("position").pluck("bot_id");
     assert.deepEqual(seated.map(String), [builderId, nextId], "Cleo joins after Bea, who stays");
     assert.deepEqual((await lines()).map((body) => body.text), ["Cleo is the Builder now, and leads this chat: it uses its computer and runs its routines."]);
@@ -136,6 +143,22 @@ test("a home with no bots gets its main bot as its Builder the first time one is
   assert.deepEqual(bots.map((bot) => [bot.name, bot.is_main]), [["Mercbot", true]], "one main bot, made once");
   assert.deepEqual([first.id, second.id], [String(bots[0].id), String(bots[0].id)]);
   assert.deepEqual((await knex("chat_bots").where({ conversation_id: chat.id }).pluck("bot_id")).map(String), [String(bots[0].id)], "the app's Builder chat has it");
+});
+
+// The main bot the Builder's read makes is news to the home's people, as the welcome chat's is: one "bots" notice for its
+// members, however many reads made it at once.
+test("the main bot the Builder's read makes is told to the home's members once", async (context) => {
+  const { knex, home } = await homeWithBots(context, "apps-no-bots-told");
+  const { workspaceId, userId, options, apps: { apps } } = home;
+  const other = String((await knex("users").orderBy("id").offset(1).first()).id);
+  await knex("workspace_memberships").insert([
+    { workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" },
+    { workspace_id: workspaceId, user_id: other, role_sid: "member", status: "active" }
+  ]);
+  const sent = await statementsDuring(knex, () => Promise.all([apps.builder(options), apps.builder(options), apps.builder(options)]), /pg_notify/u);
+  const told = sent.filter(({ bindings }) => bindings[1] === "bots").map(({ bindings }) => [JSON.parse(bindings[2]), [...bindings[3]].sort()]);
+  const main = String((await knex("bots").where({ workspace_id: workspaceId, is_main: true }).first("id")).id);
+  assert.deepEqual(told, [[{ type: "bot", botId: main, change: "created" }, [userId, other].sort()]]);
 });
 
 // The Team list is a home's first read as often as Ask Builder is: it lists the main bot the Builder's read made, as the

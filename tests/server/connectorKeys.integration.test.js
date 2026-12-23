@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { startFakeKeyMcp } from "../support/fakeKeyMcp.mjs";
 import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
@@ -26,13 +27,19 @@ const VAULT = randomBytes(32).toString("base64");
 const ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT });
 const KIND = Object.freeze({ id: "keyKind", label: "Whose key", choices: [{ value: "user", label: "My own key" }, { value: "home", label: "The home's key" }] });
 
+// One connection and the integrations' and account's handles for the file, stopped after every test's own cleanup has
+// run; each test has its own people, home, stand-in app and accounts.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { profiles, features } = await ownedHandles(knex, fileCleanup, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
+
 /**
  * A home of the test's own whose owner is Pat (pat@example.com) and whose members are Sam (sam@example.com) and Lee
  * (lee@example.com, whom the app doesn't have), an account of a stand-in app of the test's own for each of them, and the
  * integrations service a server builds on them.
  */
 async function setup(context, { mcp = { actAs: "email" } } = {}) {
-  const knex = await connectTestDatabase();
   const fake = await startFakeKeyMcp(context);
   const stamp = newStamp();
   // Made without their own cleanup: the test's rows go in the order below.
@@ -53,9 +60,7 @@ async function setup(context, { mcp = { actAs: "email" } } = {}) {
     await knex("workspaces").where({ id: homeId }).del();
     await knex("connector_apps").where({ plugin_id: pluginId }).del();
     await knex("users").whereIn("id", [patId, samId, leeId]).del();
-    await knex.destroy();
   });
-  const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
   const accountService = createAccountService({
     ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null,
     vaultKeys: createVaultKeys({ ...features["mercbot.account"], keeper: null, localKeeper: createLocalKeeper(ENV), env: ENV })

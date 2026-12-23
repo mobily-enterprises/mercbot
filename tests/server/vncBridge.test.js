@@ -184,7 +184,7 @@ test("a watcher's screen reaches the computer with what showing it needs, and en
   // A protocol version the screen may read otherwise is refused before anything reaches it.
   const { ws, screen, ended } = await liveScreen(context, true);
   for (const part of [Buffer.from("RFB 003.889\n"), Buffer.from([1]), DRIVING.pointer]) ws.send(part);
-  await within(ended, 5000, null);
+  assert.equal(await within(ended.then(() => "ended"), 5000, "still open"), "ended", "an unknown version ends the watcher's screen");
   assert.deepEqual(await within(screen.received, 5000, null), Buffer.alloc(0));
 });
 

@@ -137,7 +137,7 @@ anything runs, rather than running the whole suite in its place (JSKIT's `jskit 
 
 The suites follow JSKIT's test rules: [Test files run in parallel](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-files-run-in-parallel),
 [Test databases are prepared once](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-databases-are-prepared-once) and the
-[speed pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass). What Mercbot adds is below.
+[test pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/test-pass). What Mercbot adds is below.
 
 Every database test file (`<name>.integration.test.js`) gets a database of its own (JSKIT's database layer guide, [Integration test
 databases](https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases)); any other

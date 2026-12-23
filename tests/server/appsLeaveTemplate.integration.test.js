@@ -29,7 +29,9 @@ test("Leave's calendar shows pending and approved requests, never a declined one
   assert.deepEqual(errors, []);
   await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
   const { gate, runtime } = home.apps;
-  for (const [person, status] of [["Ana", "Pending"], ["Bo", "Approved"], ["Cy", "Declined"]]) await gate.create(ctx, "leave_requests", { person, from: "2026-06-10", to: "2026-06-12", kind: "Holiday", status });
+  for (const [person, status, from] of [["Ana", "Pending", "2026-06-10"], ["Bo", "Approved", "2026-06-08"], ["Cy", "Declined", "2026-06-09"]]) {
+    await gate.create(ctx, "leave_requests", { person, from, to: "2026-06-12", kind: "Holiday", status });
+  }
   const shown = (await runtime.query(ctx, { slug: app.slug, screen: "calendar", query: "leave_requests_shown" })).records.map((row) => row.person);
-  assert.deepEqual(shown.sort(), ["Ana", "Bo"]);
+  assert.deepEqual(shown, ["Bo", "Ana"], "by the day each starts");
 });

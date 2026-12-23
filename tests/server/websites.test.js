@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import http from "node:http";
+import net from "node:net";
 import path from "node:path";
 import test from "node:test";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
@@ -297,16 +298,17 @@ test("the answer check says plainly when a published page doesn't answer at its 
     code: "websites_check_other_page",
     message: `The page was uploaded, but ${at}/old/party/ answers with something else. Check that the website's address in Settings → Website is where its web server serves the place pages are uploaded to.`
   });
-  // A port nothing listens on: one the system gave and took back.
-  const closed = http.createServer();
-  await new Promise((resolve) => closed.listen(0, "127.0.0.1", resolve));
-  const closedPort = closed.address().port;
-  await new Promise((resolve) => closed.close(resolve));
-  const nobody = await checkAnswer(`http://127.0.0.1:${closedPort}/party/`, "stamp-2");
+  // An address where nothing answers: a server of the test's own, which no other process can take, dropping each
+  // connection as it comes.
+  const dropping = net.createServer((socket) => socket.destroy());
+  await new Promise((resolve) => dropping.listen(0, "127.0.0.1", resolve));
+  context.after(() => new Promise((resolve) => dropping.close(resolve)));
+  const droppingPort = dropping.address().port;
+  const nobody = await checkAnswer(`http://127.0.0.1:${droppingPort}/party/`, "stamp-2");
   assert.deepEqual(nobody, {
     ok: false,
     code: "websites_check_unreachable",
-    message: `The page was uploaded, but nothing answered at http://127.0.0.1:${closedPort}/party/. Check that the website's address in Settings → Website is where its web server serves the place pages are uploaded to.`
+    message: `The page was uploaded, but nothing answered at http://127.0.0.1:${droppingPort}/party/. Check that the website's address in Settings → Website is where its web server serves the place pages are uploaded to.`
   });
 });
 
@@ -439,7 +441,7 @@ const page = { path: "/files/bot/Pages/party.html" };
 // admins set the website up and publish to it; anyone in the home unpublishes. A member is refused before the bot or
 // the page is looked at. A folder on this computer is chosen only by the people who run this copy (D-59; a person's own
 // copy's one person, D-81), before anything else about the website is looked at.
-test("only the home's owners and admins set up the website and publish to it; anyone unpublishes; a folder is for whoever runs the copy", async () => {
+test("only the home's owners and admins set up the website and publish to it; anyone unpublishes; a folder is offered to whoever runs the copy", async () => {
   const { called, looked, call, runs } = websiteRoutes();
   assert.deepEqual(await call(`PUT ${SITE}`, { body: { kind: "folder", folder: "/srv/www", baseUrl: "https://example.com/" } }), {
     status: 403, error: "Only the home's owners and admins can set up the home's website.", code: "websites_manage_forbidden", params: {}
@@ -460,7 +462,9 @@ test("only the home's owners and admins set up the website and publish to it; an
   assert.equal((await call(`PUT ${SITE}`, { body: { kind: "folder" }, permissions: manager })).status, 200);
   runs(true);
   assert.deepEqual(await call(`GET ${SITE}`, { permissions: manager }), { status: 200, website: null, canManage: true, canUseFolder: true }, "whoever runs the copy is offered a folder");
+});
 
+test("only whoever runs the copy saves a folder website, refused before the website is read", async () => {
   const touched = [];
   const service = (runsThisCopy) => createWebsites({
     resources: { homeWebsites: untouchable(touched), pagePublications: untouchable(touched) }, systemContext: () => ({}), env: {}, pages: {}, runsThisCopy,

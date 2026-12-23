@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
+import { theme } from "../../src/theme/index.js";
 import { nextTurn } from "./settle.js";
 import { renderedWithPresses } from "./ssrPresses.js";
 import { PLACE_ALERT, buttonNamed, rendered, textOf } from "./ssrRendered.js";
@@ -187,7 +189,11 @@ describe("a bot's Library on its card", () => {
     });
     const row = (name) => new RegExp(`<button[^>]*aria-label="Open ${name}"[^>]*>([\\s\\S]*?)</button>`, "u").exec(html)?.[1] || "";
     expect(row("menu.png")).not.toContain("<img");
-    expect(row("menu.png")).toMatch(/^<span class="mb-library__icon"[^>]*><i[^>]*mdi-image|^<span class="mb-library__icon"[^>]*><i[^>]*><svg/u);
+    // The theme's $image alias, its glyph as the theme gives Vuetify (createMaterialVuetifyOptions).
+    const image = createMaterialVuetifyOptions(theme).icons.aliases.image.replace(/^svg:/u, "");
+    const icon = "<span class=\"mb-library__icon\"><i class=\"v-icon notranslate v-theme--light\" style=\"font-size:18px;height:18px;width:18px;\" aria-hidden=\"true\">" +
+      `<svg class="v-icon__svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-hidden="true"><path d="${image}"></path></svg></i></span>`;
+    expect(row("menu.png").slice(0, icon.length)).toBe(icon);
     expect(row("cake.png")).toMatch(/^<img class="mb-library__icon mb-library__thumb" src="[^"]*cake\.png[^"]*"/u);
   });
 

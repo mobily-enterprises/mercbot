@@ -3,7 +3,7 @@ import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { VLayout } from "vuetify/components/VLayout";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
 import { buttonNamed, wordsIn } from "./ssrRendered.js";
@@ -11,8 +11,13 @@ import { buttonNamed, wordsIn } from "./ssrRendered.js";
 // A table's Import (D-35): a .csv or .xlsx file whose first row names the fields, read in the browser (sheets.js, as it
 // is), says which columns fill which fields and which it leaves out, and goes in whole or not at all; the rows the server
 // refused are listed, and a file too big is refused before it's sent. The records routes are stand-ins: what the import
-// answers is set per test, and the records reads are counted.
+// answers is set per test, and the records reads are counted, each test's from nothing.
 const server = vi.hoisted(() => ({ imported: null, sent: [], reads: 0 }));
+beforeEach(() => {
+  server.imported = null;
+  server.sent = [];
+  server.reads = 0;
+});
 vi.mock("vue-router", () => ({ useRoute: () => reactive({ params: { table: "contacts" } }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
@@ -80,7 +85,8 @@ async function importing(file) {
 describe("a file read for Import", () => {
   it("says how many rows it has and which fields its columns fill", async () => {
     const { text, html } = await dialog(csv("people.csv", "Name,Stage\nDana,New\nEli,Won\n"));
-    expect([text.includes("2 rows. Filling: Name, Stage."), buttonNamed(html, "Import 2 records")]).toEqual([true, expect.not.objectContaining({ disabled: "" })]);
+    const button = buttonNamed(html, "Import 2 records");
+    expect([text.includes("2 rows. Filling: Name, Stage."), button === null ? "missing" : "disabled" in button ? "disabled" : "enabled"]).toEqual([true, "enabled"]);
   });
 
   it("names the columns no field has, which aren't used", async () => {
@@ -115,7 +121,6 @@ describe("a file read for Import", () => {
 describe("Import", () => {
   it("sends the file's rows by field, from the file's second row", async () => {
     server.imported = () => ({ imported: 2, errors: [] });
-    server.sent.length = 0;
     const page = await importing(csv("people.csv", "Name,Stage,Shoe size\nDana,New,42\nEli,Won,43\n"));
     await page.setup.runImport();
     expect(server.sent).toEqual([["contacts", { rows: [{ c1: "Dana", c3: "New" }, { c1: "Eli", c3: "Won" }], firstRow: 2, file: "people.csv" }]]);
@@ -146,7 +151,6 @@ describe("Import", () => {
   });
 
   it("says a file of too many rows is refused, before anything is sent", async () => {
-    server.sent.length = 0;
     const rows = Array.from({ length: 10001 }, (_row, index) => `Person ${index}`).join("\n");
     const { alerts } = await dialog(csv("people.csv", `Name\n${rows}\n`), (setup) => setup.runImport());
     expect([alerts, server.sent.length]).toEqual([["This file has 10,001 rows, and an import takes at most 10,000: split it into smaller files."], 0]);

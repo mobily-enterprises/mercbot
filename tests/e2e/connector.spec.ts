@@ -30,7 +30,6 @@ function testPreviewVaultKey() {
   return key;
 }
 
-test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

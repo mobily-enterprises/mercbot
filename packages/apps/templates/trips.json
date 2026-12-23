@@ -864,6 +864,103 @@
             }
           }
         ]
+      },
+      {
+        "name": "A trip under way says On now, and one over is under Past trips, back home",
+        "today": "2026-06-20",
+        "given": [
+          {
+            "table": "trips",
+            "values": {
+              "name": "Lisbon weekend",
+              "destination": "Lisbon",
+              "starts": "2026-06-18",
+              "ends": "2026-06-21",
+              "status": "Booked"
+            }
+          },
+          {
+            "table": "trips",
+            "values": {
+              "name": "Rome",
+              "destination": "Rome",
+              "starts": "2026-05-01",
+              "ends": "2026-05-05",
+              "status": "Done"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Lisbon weekend",
+                "On now",
+                "Past trips",
+                "Rome",
+                "1 May – 5 May 2026"
+              ]
+            }
+          },
+          {
+            "press": "(open an item)",
+            "list": "Past trips",
+            "row": {
+              "name": "Rome"
+            },
+            "expect": {
+              "screen": "trip",
+              "shows": [
+                "Back home",
+                "Done"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A trip within its budget shows what's planned of it, and no Over budget",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "trips",
+            "values": {
+              "name": "Lisbon weekend",
+              "destination": "Lisbon",
+              "starts": "2026-06-18",
+              "ends": "2026-06-21",
+              "status": "Booked",
+              "budget": 50000
+            }
+          },
+          {
+            "table": "trip_items",
+            "values": {
+              "trip": "Lisbon weekend",
+              "day": "2026-06-18",
+              "kind": "Flight",
+              "title": "Morning flight",
+              "cost": 30000
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lisbon weekend"
+            },
+            "expect": {
+              "screen": "trip",
+              "shows": [
+                "300.00 planned of 500.00"
+              ],
+              "hides": [
+                "Over budget"
+              ]
+            }
+          }
+        ]
       }
     ]
   },

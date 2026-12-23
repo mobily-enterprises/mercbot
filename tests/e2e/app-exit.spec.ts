@@ -12,7 +12,7 @@ import { bar } from "./appBar";
 // change no records; the last installs the Stock template and makes it a draft never published, as the Builder leaves one. Screenshots of BotApp Center's close, its
 // name showing, light, dark and at a phone's width, are the output. The last takes away what it made after it: the room,
 // and the app with the table and the bot its install brought (tests/support/homeAdditions.mjs).
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/app-exit.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/app-exit.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

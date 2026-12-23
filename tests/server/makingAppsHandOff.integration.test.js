@@ -11,10 +11,14 @@ import { memberOptions } from "../support/botRecords.mjs";
 
 const BRIEF = "A recipes app: each recipe's name, ingredients and steps, for the whole family.";
 
-/** Mercbot, the home's main bot and its Builder, in Pat's home; what each of its turns was given goes in `turns`. */
-async function mainBuilderHome(context, turns) {
+/**
+ * Mercbot, the home's main bot and its Builder, in Pat's home; what each of its turns was given goes in `turns`, and
+ * each notice its people's pages are told, `{ topic, keys, event }`, in `told`.
+ */
+async function mainBuilderHome(context, turns, told = []) {
   const home = { builder: null };
   const kit = await startChatTurns(context, {
+    notices: { publishEach: async (topic, keys, event) => { told.push({ topic, keys, event }); } },
     apps: { apps: { builder: async () => ({ id: home.builder, name: "Mercbot" }) } },
     reply: async (bot, _history, tools, _state, prompt) => {
       turns.push({
@@ -74,4 +78,21 @@ test("a person's Making apps chat with a bot is made once, then found again", as
   const [first, second] = [await kit.turns.makingApps(mercbot, as), await kit.turns.makingApps(mercbot, as)];
   assert.equal(second.id, first.id);
   assert.deepEqual((await kit.knex("chat_bots").where({ conversation_id: first.id }).pluck("bot_id")).map(String), [mercbot]);
+});
+
+test("a person's pages hear of their new Making apps chat once, its home named", async (context) => {
+  const told = [];
+  const { kit, homeId, pat, mercbot, as } = await mainBuilderHome(context, [], told);
+  const made = await kit.turns.makingApps(mercbot, as);
+  await kit.turns.makingApps(mercbot, as);
+  // A page of another home of Pat's leaves the news alone: its routes read only its own home's chats.
+  assert.deepEqual(told, [{ topic: "bots", keys: [pat], event: { type: "chat", chatId: String(made.id), change: "created", homeId } }]);
+});
+
+test("two first uses of a person's Making apps chat at once make one, the second finding the first's", async (context) => {
+  const { kit, mercbot, as } = await mainBuilderHome(context, []);
+  const both = await Promise.all([kit.records.chats.makingApps(mercbot, as), kit.records.chats.makingApps(mercbot, as)]);
+  assert.equal(both[1].chat.id, both[0].chat.id, "the same chat");
+  assert.deepEqual(both.map((one) => one.made).sort(), [false, true], "made by exactly one of them");
+  assert.equal((await kit.knex("conversations").where({ making_apps_bot_id: mercbot }).count({ n: "*" }).first()).n, "1");
 });

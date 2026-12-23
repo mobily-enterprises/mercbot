@@ -19,8 +19,10 @@ const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
 /**
- * workspaces.core's `repositories.workspaceInvites`, the two reads roomInvites.js makes, over the test database as JSKIT
- * reads them (its factory isn't exported): one invitation still pending in a home, and the home's open pending ones.
+ * workspaces.core's `repositories.workspaceInvites`, the two reads roomInvites.js makes, over the test database in the
+ * shape JSKIT answers them (its factory isn't exported): one invitation still pending in a home, and the home's pending
+ * ones, each with its `expiresAt`. Neither leaves out one past its time, so the rooms' own check that an invitation is
+ * open is what the tests prove, whatever a JSKIT release's list leaves out.
  */
 const inviteReads = { one: 0, all: 0 };
 const workspaceInvites = Object.freeze({
@@ -32,9 +34,8 @@ const workspaceInvites = Object.freeze({
   },
   async listPendingByWorkspaceIdWithWorkspace(workspaceId) {
     inviteReads.all += 1;
-    const rows = await knex("workspace_invites").where({ workspace_id: workspaceId, status: "pending" })
-      .where((open) => open.whereNull("expires_at").orWhere("expires_at", ">", new Date())).select("id");
-    return rows.map((row) => ({ id: String(row.id) }));
+    const rows = await knex("workspace_invites").where({ workspace_id: workspaceId, status: "pending" }).select("id", "expires_at");
+    return rows.map((row) => ({ id: String(row.id), expiresAt: row.expires_at?.toISOString() ?? null }));
   }
 });
 
@@ -102,7 +103,7 @@ test("an invitation sent from a room brings its person into the home and that ro
   assert.deepEqual([line.body.text, String(line.author_user_id)], ["Sara added Dana.", sara], "the room says who brought her in");
   const roomNews = heard.filter((news) => news.chatId === String(room.id));
   assert.deepEqual(roomNews, [
-    { keys: [sara, ben, dana].sort((a, b) => a - b), type: "chat", chatId: String(room.id), change: "members" },
+    { keys: [sara, ben, dana].sort((a, b) => a - b), type: "chat", chatId: String(room.id), change: "members", homeId },
     { keys: [sara, ben, dana].sort((a, b) => a - b), type: "messages", chatId: String(room.id) }
   ], "everyone in the room hears of her, Dana too: the room calls her in");
   assert.deepEqual(await invites.roomInvites(room.id, asSara), { inviteIds: [] }, "nobody is waiting to join any more");

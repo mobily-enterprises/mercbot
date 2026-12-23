@@ -4,6 +4,7 @@ import test from "node:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { seedChat } from "../../support/chatFixtures.mjs";
+import { cleanupStack } from "../../support/cleanupStack.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
 import { buildTools } from "../../../packages/bots/src/server/botTools.js";
@@ -21,8 +22,11 @@ const SKIP = toolboxSkip(["gvisor"]);
 // /runs/<run>.log, which the bot greps on its command line or reads in parts with
 // read_command_output, from its own seat in its chat only (chat_bots, D14); it's gone after a week.
 
-/** A home with bot Outie in two Public chats with the first user: `{ homeId, botId, userId, mine, other }`. */
-async function twoChats(knex, context) {
+/**
+ * A home with bot Outie in two Public chats with the first user: `{ homeId, botId, userId, mine, other }`. `cleanup` is
+ * the test's cleanupStack: the home and the connection go last, after the shell and folders added to it later.
+ */
+async function twoChats(knex, cleanup) {
   const userId = String((await knex("users").orderBy("id").first())?.id);
   const [home] = await knex("workspaces").insert({ slug: `output-${Date.now()}`, name: "Output test", owner_user_id: userId, is_personal: false }).returning("id");
   const homeId = String(home.id);
@@ -30,7 +34,7 @@ async function twoChats(knex, context) {
   const botId = String(bot.id);
   const mine = await seedChat(knex, { homeId, kind: "public", people: [userId], bots: [botId] });
   const other = await seedChat(knex, { homeId, kind: "public", title: "Other", people: [userId], bots: [botId] });
-  context.after(async () => {
+  cleanup.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();
     await knex.destroy();
   });
@@ -39,9 +43,10 @@ async function twoChats(knex, context) {
 
 test("a cut command output is kept whole at /runs and read only by its own bot in its chat", { skip: SKIP }, async (context) => {
   const knex = await connectTestDatabase();
-  const { homeId, botId, userId, mine, other } = await twoChats(knex, context);
-  const store = fileStoreIn(await tempFolder(context, "mercbot-output-test-"));
-  const { shell, commandOutput, inHome } = await startShell(knex, context, { store, limits: LIMITS });
+  const cleanup = cleanupStack(context);
+  const { homeId, botId, userId, mine, other } = await twoChats(knex, cleanup);
+  const store = fileStoreIn(await tempFolder(cleanup, "mercbot-output-test-"));
+  const { shell, commandOutput, inHome } = await startShell(knex, cleanup, { store, limits: LIMITS });
   const seatOf = (chat) => chat.chatBotIds.get(botId);
   const go = (chat, script) => shell.start({
     place: store.placeFor({ homeId, chatId: chat.id, chatKind: "public", botId }), workspaceId: homeId, botId, chatBotId: seatOf(chat), userId, why: "test", script
@@ -78,9 +83,10 @@ test("a cut command output is kept whole at /runs and read only by its own bot i
 // the whole output.
 test("read_command_output reads a cut output in parts, from its own chat only", { skip: SKIP }, async (context) => {
   const knex = await connectTestDatabase();
-  const { homeId, botId, userId, mine, other } = await twoChats(knex, context);
-  const store = fileStoreIn(await tempFolder(context, "mercbot-output-tools-"));
-  const { shell, commandOutput, inHome } = await startShell(knex, context, { store, limits: LIMITS });
+  const cleanup = cleanupStack(context);
+  const { homeId, botId, userId, mine, other } = await twoChats(knex, cleanup);
+  const store = fileStoreIn(await tempFolder(cleanup, "mercbot-output-tools-"));
+  const { shell, commandOutput, inHome } = await startShell(knex, cleanup, { store, limits: LIMITS });
   const files = { store, shell, commandOutput, apps: { session: () => ({ close() {} }) } };
   // A turn's tools are the bot's in one chat, its seat there (chat_bot_id), and read and write with their turn's call
   // options, in the bot's home.

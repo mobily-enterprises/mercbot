@@ -16,10 +16,10 @@ function storage(entries) {
 describe("reading a share", () => {
   it("reads its words once, each said once, with its files, and forgets it", async () => {
     const caches = storage({
-      "/shared/abc1/meta": JSON.stringify({ title: "Dinner", text: "Try https://e.test/r", url: "https://e.test/r", files: [{ name: "a.txt", type: "text/plain" }], at: Date.now() }),
+      "/shared/abc1/meta": JSON.stringify({ title: "Dinner", text: "Try https://e.test/r", url: "https://e.test/r", files: [{ name: "a.txt", type: "text/plain" }], at: 0 }),
       "/shared/abc1/0": "oak"
     });
-    const share = await readShare("abc1", caches);
+    const share = await readShare("abc1", caches, 60 * 1000);
     expect(share.text).toBe("Dinner\nTry https://e.test/r");
     expect(share.files.map((file) => file.name)).toEqual(["a.txt"]);
     expect(caches.kept.size).toBe(0);

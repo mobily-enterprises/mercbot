@@ -9,9 +9,9 @@ import { createComputerHolds, holdEndingListeners } from "../../packages/compute
 const T0 = Date.parse("2026-12-10T09:00:00.000Z");
 const MINUTE = 60_000;
 
-/** Lets what a round started finish: telling the bot, and what its answer changes. */
-const settled = async () => {
-  for (let round = 0; round < 5; round += 1) await new Promise(setImmediate);
+/** Waits until what a round started has finished: telling the bot, and what its answer changes (its `warning` ends). */
+const settled = async (computer) => {
+  while (computer.warning) await new Promise(setImmediate);
 };
 
 test("a held computer's bot that was busy when told its hold ends is told again at the next round, and no more once it heard", async (context) => {
@@ -22,15 +22,15 @@ test("a held computer's bot that was busy when told its hold ends is told again 
   holds.hold(computer, true);
   context.mock.timers.tick(55 * MINUTE + 30_000);
   holds.warnIfEnding(computer);
-  await settled();
+  await settled(computer);
   assert.deepEqual(told, ["1"], "told, but its bot was busy");
   context.mock.timers.tick(30_000);
   holds.warnIfEnding(computer);
-  await settled();
+  await settled(computer);
   assert.deepEqual(told, ["1", "1"], "told again at the next round");
   context.mock.timers.tick(30_000);
   holds.warnIfEnding(computer);
-  await settled();
+  await settled(computer);
   assert.deepEqual(told, ["1", "1"], "it heard, so it's told no more");
 });
 

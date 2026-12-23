@@ -1,5 +1,5 @@
 import { nextTick, reactive, ref, watch } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // Reading back through a chat, the reader's place holds as Mercbot's header above it changes size (amazing mode, plan item
@@ -10,7 +10,6 @@ const { keptInPlace } = await import("../../src/components/mercbot/useChatScroll
 const { useHeaderResize } = await import("../../src/components/mercbot/useHeaderResize.js");
 
 beforeEach(() => vi.stubGlobal("Element", class {}));
-afterEach(() => vi.unstubAllGlobals());
 
 /**
  * The header in `page.look` at `page.place`, over a chat scrolled `scrollTop` down whose top edge follows the header's

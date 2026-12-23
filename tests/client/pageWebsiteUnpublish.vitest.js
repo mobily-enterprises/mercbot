@@ -2,6 +2,7 @@ import { reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
+import { nextTurn } from "./settle.js";
 
 // A published page's place on the home's own website, in its Share (MercbotPageWebsite.vue, D-84): Unpublish takes it
 // off and says so, or says the server's refusal; Copy puts its address on the clipboard, or says how to copy it when the
@@ -35,7 +36,7 @@ beforeEach(() => {
 async function share() {
   const copied = [];
   const part = bareMount(MercbotPageWebsite, { botId: "7", path: PATH, onCopied: (text) => copied.push(text) });
-  await vi.waitFor(() => expect(part.setup.state).not.toBe(null));
+  await nextTurn();
   return { part, copied };
 }
 

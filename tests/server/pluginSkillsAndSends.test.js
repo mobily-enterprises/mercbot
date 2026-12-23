@@ -42,14 +42,11 @@ test("no app's Capabilities or skill says it asks before every change: each acti
 
 test("every app hosting its own connection point at a fixed address names who signed in and the actions that tell other people", async () => {
   const fixed = (await plugins()).map(({ plugin }) => plugin).filter((plugin) => plugin.mcp?.url);
-  assert.deepEqual(fixed.map((plugin) => plugin.id), ["calendly", "notion", "todoist"]);
-  for (const plugin of fixed) {
-    assert.equal(typeof plugin.mcp.whoami, "string", `${plugin.id} names its whoami action`);
-    assert.notEqual(plugin.mcp.whoami, "", `${plugin.id} names its whoami action`);
-    assert.ok(Array.isArray(plugin.mcp.sends), `${plugin.id} lists its sends`);
-    assert.notEqual(plugin.mcp.sends.length, 0, `${plugin.id} lists the actions that tell other people`);
-    for (const action of plugin.mcp.sends) assert.equal(typeof action, "string", `${plugin.id}: ${JSON.stringify(action)} is an action's name`);
-  }
+  assert.deepEqual(Object.fromEntries(fixed.map((plugin) => [plugin.id, { whoami: plugin.mcp.whoami, sends: plugin.mcp.sends }])), {
+    calendly: { whoami: "users-get_current_user", sends: ["meetings-cancel_event", "meetings-create_invitee", "organizations-create_organization_invitation"] },
+    notion: { whoami: "notion-get-self", sends: ["notion-create-comment"] },
+    todoist: { whoami: "user-info", sends: ["add-comments", "update-comments", "manage-assignments"] }
+  });
 });
 
 test("Calendly's cancel, which emails the invitee, is only simulated by a test copy, and the live copy sends it", async () => {

@@ -62,11 +62,14 @@ describe("the Knowledge editor", () => {
     unmount();
   });
 
-  it("closes at once with nothing typed, or a piece opened and left as it was", () => {
+  it("closes at once with nothing typed", () => {
     const empty = mounted(NEW);
     empty.setup.editorOpen = false;
     expect([state.editor.value, empty.setup.discarding]).toEqual([null, false]);
     empty.unmount();
+  });
+
+  it("closes at once for a piece opened and left as it was", () => {
     const opened = mounted(OPENED);
     opened.setup.editorOpen = false;
     expect([state.editor.value, opened.setup.discarding]).toEqual([null, false]);

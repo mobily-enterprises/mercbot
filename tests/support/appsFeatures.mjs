@@ -5,6 +5,8 @@ import { WorkspaceRecordsFeature } from "@jskit-ai/workspaces-core/test/Workspac
 import { AppsFeature } from "../../packages/apps/src/server/AppsFeature.js";
 import { requestContextOptions } from "./requestContextOptions.mjs";
 import { NoticesFeature } from "../../packages/notices/src/server/NoticesFeature.js";
+import { createNotices } from "../../packages/notices/src/server/notices.js";
+import { listenWatchingClient } from "./noticesListening.mjs";
 import { homeIdOf } from "../../packages/apps/src/server/callOptions.js";
 import { keepingHandles } from "./keepingHandles.mjs";
 
@@ -107,6 +109,22 @@ function withServersHorizon(env) {
 }
 
 /**
+ * NoticesFeature as the server starts it, except that its listening connection is watched: `listened` resolves once
+ * its LISTEN is answered, so a test waits for that instead of sending notices until one is heard.
+ */
+function listenedNoticesFeature() {
+  let answered;
+  const listened = new Promise((resolve) => (answered = resolve));
+  const feature = Object.freeze({
+    ...NoticesFeature,
+    async setup({ database }) {
+      return { notices: createNotices({ knex: database.knex, newClient: listenWatchingClient(() => answered()) }) };
+    }
+  });
+  return { feature, listened };
+}
+
+/**
  * Starts the apps features on `knex`.
  * @param {object} options
  * @param {import("knex").Knex} options.knex
@@ -120,6 +138,7 @@ function withServersHorizon(env) {
  *   apps: import("../../packages/apps/src/server/types.js").Apps,
  *   workspaces: { findBySlug: Function },
  *   notices: import("../../packages/notices/src/server/types.js").Notices,
+ *   listened: Promise<void>,
  *   capabilities: Record<string, any>,
  *   handles: Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>,
  *   systemContext: import("@jskit-ai/resource-runtime/server/types").SystemContext,
@@ -133,10 +152,11 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
   const routes = [];
   const closing = [];
   const kept = {};
+  const notices = listenedNoticesFeature();
   const started = await startTestFeatures({
     knex,
     // The users' providers own the profiles a workspace's owner links to (a home is read by its slug).
-    features: [NoticesFeature, WorkspaceRecordsFeature, UsersIdentityProvider, UsersExtensionsProvider, keepingHandles(AppsFeature, kept), ...(extras.features || [])],
+    features: [notices.feature, WorkspaceRecordsFeature, UsersIdentityProvider, UsersExtensionsProvider, keepingHandles(AppsFeature, kept), ...(extras.features || [])],
     requires: { apps: "mercbot.apps", workspaces: "workspaces", notices: "mercbot.notices", ...extras.requires },
     inputs: {
       "runtime.http": { router: { register: (method, path, options, handler) => routes.push({ method, match: routeMatcher(path), options, handler }) } },
@@ -226,6 +246,8 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
     workspaces: started.capabilities.workspaces,
     /** mercbot.notices, as the features got it: a test's own listeners. */
     notices: started.capabilities.notices,
+    /** Resolves once the notices' listening connection listens: every notice published from then on is heard. */
+    listened: notices.listened,
     /** Every capability the test asked for, `extras.requires`' too. */
     capabilities: started.capabilities,
     /** AppsFeature's handles of the tables it owns. */

@@ -54,7 +54,7 @@ test("Event sign-ups' visitors list only confirmed events open for sign-ups, wit
 });
 
 test("Event sign-ups' visitors sign up only to a confirmed event open for sign-ups", async (context) => {
-  const { gate, ctx, visitorCtx } = await installed(context, "event_signups");
+  const { gate, ctx, visitorCtx, fieldId } = await installed(context, "event_signups");
   const soon = new Date(Date.now() + 5 * 86400000).toISOString();
   const fair = await gate.create(ctx, "events", { title: "Fair", starts: soon, status: "Confirmed", signups_open: true });
   const planned = await gate.create(ctx, "events", { title: "Secret launch", starts: soon, status: "Planned" });
@@ -64,6 +64,9 @@ test("Event sign-ups' visitors sign up only to a confirmed event open for sign-u
   );
   const made = await gate.create(visitorCtx, "signups", { event: fair.id, name: "Ola", email: "ola@example.com" });
   assert.deepEqual(Object.keys(made), ["id", "obsolete"], "a visitor gets back none of what they sent");
+  // The home reads the one sign-up, Ola's, to Fair.
+  const { records } = await gate.read(ctx, "signups");
+  assert.deepEqual(records.map((record) => [String(record[fieldId("signups", "event")]?.id), record[fieldId("signups", "name")]]), [[String(fair.id), "Ola"]]);
 });
 
 // The home's events are shared (D-130): a linked calendar's sync brings each of its events in Confirmed (calendarSync.js),

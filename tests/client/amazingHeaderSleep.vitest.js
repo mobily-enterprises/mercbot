@@ -178,6 +178,6 @@ describe("the header unmounted", () => {
     unmount();
     const left = vi.getTimerCount();
     vi.advanceTimersByTime(120000);
-    expect([running > 0, left, setup.asleep, setup.lid, setup.inUse]).toEqual([true, 0, false, "open", true]);
+    expect([running, left, setup.asleep, setup.lid, setup.inUse]).toEqual([3, 0, false, "open", true]);
   });
 });

@@ -14,7 +14,7 @@ import { KEPT, bar, beside, drag, kept } from "./appBar";
 // chat when the home has none, and deletes it; the computer's makes two chats of its own and deletes them; the removal
 // removes the fixtures' Second report app and brings it back; the sidebar's make the person's chat with the Orders app's
 // bot, as its chat button does, when they have none, with a message of theirs, and delete what they made.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/apps-kept-open.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/apps-kept-open.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

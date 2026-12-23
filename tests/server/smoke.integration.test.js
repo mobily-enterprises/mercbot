@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { createServer } from "../../server.js";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { serverQueriesDuring } from "./characterization/http.mjs";
 
 // The server reads its database as it starts (JSKIT's local auth checks whether the app has an
 // account yet), so this file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 const runtimeEnv = Object.freeze(testServerEnv({
   AUTH_LOCAL_SESSION_SECRET: "server-test-only-session-secret",
   DB_CLIENT: "pg",
@@ -107,8 +107,12 @@ test("an app's webhook takes only POST: GET is no route, and another method's ch
 });
 
 test("an app's webhook refuses a body too large 413, before anything reads it", async () => {
-  const large = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", payload: { text: "x".repeat(258 * 1024) } });
-  assert.deepEqual([large.statusCode, large.json().code], [413, "FST_ERR_CTP_BODY_TOO_LARGE"]);
+  let large;
+  // No statement: the address (whose id, 4, is a number the route would look up) is never read.
+  const statements = await serverQueriesDuring(async () => {
+    large = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", payload: { text: "x".repeat(258 * 1024) } });
+  });
+  assert.deepEqual([large.statusCode, large.json().code, statements], [413, "FST_ERR_CTP_BODY_TOO_LARGE", 0]);
 });
 
 // Google's notices of a calendar's changes (D-215) say they are JSON and carry no body (Content-Type

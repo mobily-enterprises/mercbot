@@ -31,6 +31,7 @@ const raw = ref("");
 const plain = ref(false);
 // "done" for a moment after Copy for AI, or "failed" when the browser refused the copy.
 const copied = ref("");
+let copiedReset = null;
 
 // Headings get ids from their words, so the outline and links can point at them.
 const markdown = new MarkdownIt({ html: false, linkify: true, typographer: true });
@@ -54,9 +55,12 @@ const outline = computed(() => tokens.value.flatMap((token, at) => (token.type =
   ? [{ level: Number(token.tag[1]), text: tokens.value[at + 1].children.map((child) => child.content).join(""), id: idOf(tokens.value[at + 1].content) }]
   : [])));
 
-// The tab's title goes back to what it was when leaving the help centre without a reload.
+// The tab's title goes back to what it was when leaving the help centre without a reload, and Copy for AI's wait goes too.
 const titleBefore = document.title;
-onBeforeUnmount(() => { document.title = titleBefore; });
+onBeforeUnmount(() => {
+  document.title = titleBefore;
+  clearTimeout(copiedReset);
+});
 // A page's text that can't be read (the connection dropped, a new release replaced the files) says so, with Try again.
 // While it's read, the page shows its text's shape under its title, never the page before's text.
 const pageFailed = ref(false);
@@ -105,7 +109,9 @@ async function copyForAi() {
   } catch {
     copied.value = "failed";
   }
-  setTimeout(() => { copied.value = ""; }, 2000);
+  // Pressed again, it says so for 2 seconds from this press.
+  clearTimeout(copiedReset);
+  copiedReset = setTimeout(() => { copied.value = ""; }, 2000);
 }
 
 // Search over every page (helpSearch.js): titles count most, then headings, then the text, with a snippet. The pages are

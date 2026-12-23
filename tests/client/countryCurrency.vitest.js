@@ -50,7 +50,9 @@ describe("the currencies to choose from", () => {
   });
 
   it("names them in the person's language, with none first for no country or a code that isn't one", () => {
-    expect(currencyChoices("it", null).find(({ value }) => value === "USD")).toEqual({ value: "USD", title: "dollaro statunitense (USD)" });
+    // The name as this Node's own Intl data gives it in Italian, the code after it.
+    const italian = new Intl.DisplayNames("it", { type: "currency" }).of("USD");
+    expect(currencyChoices("it", null).find(({ value }) => value === "USD")).toEqual({ value: "USD", title: `${italian} (USD)` });
     expect(currencyChoices("it", "XX")).toHaveLength(Intl.supportedValuesOf("currency").length);
   });
 });

@@ -26,7 +26,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 /** The chat, at its end: a scroll's target, and what the header reads to know it's at rest. */

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { auditEventResource } from "../../packages/apps/src/server/tableResources.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { createDepartures } from "../../packages/integrations/src/server/departures.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
@@ -33,14 +34,22 @@ function inHome(userId, homeId) {
   });
 }
 
+// One connection and the features' handles for the file, stopped after every test's own cleanup has run: each test has
+// its own home, people and accounts, and its own services on them, noting its own withdrawals.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const pat = String((await knex("users").orderBy("id").first()).id);
+const { profiles, memberships, features } = await ownedHandles(knex, fileCleanup, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.apps": [auditEventResource] });
+const { resources, systemContext } = features["mercbot.integrations"];
+const { auditEvents } = features["mercbot.apps"].resources;
+
 /**
  * Pat's home of the test's own, the integrations service and departures on it as IntegrationsFeature builds them (with
  * the apps' Activity trail), each withdrawal noted in `withdrawn`; `people(n)` adds n members, `accounts(rows)` their
  * accounts.
  */
 async function setup(context) {
-  const knex = await connectTestDatabase();
-  const pat = String((await knex("users").orderBy("id").first()).id);
   const homeId = await separateHome(knex, pat);
   const made = [];
   context.after(async () => {
@@ -48,11 +57,7 @@ async function setup(context) {
     await knex("audit_events").where({ workspace_id: homeId }).del();
     await knex("workspaces").where({ id: homeId }).del();
     await knex("users").whereIn("id", made).del();
-    await knex.destroy();
   });
-  const { profiles, memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.apps": [auditEventResource] });
-  const { resources, systemContext } = features["mercbot.integrations"];
-  const { auditEvents } = features["mercbot.apps"].resources;
   const withdrawn = [];
   const connections = { lacksAccess: () => false, keyKindOf: () => null, github: { shown: () => null }, withdraw: async (account) => { withdrawn.push(account.id); } };
   // Accounts going together (a departure, Remove from this home) are withdrawn together, as each alone is.

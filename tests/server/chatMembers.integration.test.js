@@ -220,12 +220,12 @@ async function kitchenService(context) {
 }
 
 test("a chat started by anyone in the home is Public, with its maker, and everyone in the home hears of it", async (context) => {
-  const { anna, ben, carla, chef, kitchen, heard, both } = await kitchenService(context);
+  const { homeId, anna, ben, carla, chef, kitchen, heard, both } = await kitchenService(context);
   // Ben starts Kitchen with Anna: Public (D15), and everyone in the home hears of it, Carla too (a public room).
   assert.equal(kitchen.kind, "public");
   assert.deepEqual(kitchen.people.map((person) => person.userId).sort((a, b) => a - b), both);
   assert.deepEqual(kitchen.bots.map((bot) => bot.botId), [chef]);
-  assert.deepEqual(heard.pop(), { keys: [anna, ben, carla].sort((a, b) => a - b), type: "chat", chatId: kitchen.id, change: "created" });
+  assert.deepEqual(heard.pop(), { keys: [anna, ben, carla].sort((a, b) => a - b), type: "chat", chatId: kitchen.id, change: "created", homeId });
 });
 
 test("someone not in a public chat reads it but adds no one until they join it, and its people hear them join", async (context) => {
@@ -262,10 +262,10 @@ test("a chat named by something that isn't an id is a chat that isn't there, sai
 });
 
 test("who is taken out of a chat hears of it, as its people do", async (context) => {
-  const { carla, chats, kitchen, heard, asAnna, asCarla } = await kitchenService(context);
+  const { homeId, carla, chats, kitchen, heard, asAnna, asCarla } = await kitchenService(context);
   await chats.join(kitchen.id, asCarla);
   await chats.removePerson(kitchen.id, carla, asAnna);
-  assert.deepEqual(heard.at(-2), { keys: [carla], type: "chat", chatId: kitchen.id, change: "members" }, "who was taken out hears too");
+  assert.deepEqual(heard.at(-2), { keys: [carla], type: "chat", chatId: kitchen.id, change: "members", homeId }, "who was taken out hears too");
 });
 
 test("an archived public chat's bots' work there pauses once, it takes no members, and unarchived its work stays paused", async (context) => {
@@ -314,7 +314,7 @@ test("a deleted private chat's people hear, and its computers and files are aske
   const { chat: secret } = await chats.create({ kind: "private", title: "Surprise", people: [anna], bots: [chef] }, asBen);
   await assert.rejects(chats.remove(secret.id, asCarla), { statusCode: 404 });
   assert.deepEqual(await chats.remove(secret.id, asAnna), { deleted: true });
-  assert.deepEqual(heard.pop(), { keys: both, type: "chat", chatId: secret.id, change: "deleted" });
+  assert.deepEqual(heard.pop(), { keys: both, type: "chat", chatId: secret.id, change: "deleted", homeId });
   assert.deepEqual(removed.pop(), { homeId, chatId: secret.id, chatBotIds: [secret.bots[0].chatBotId] });
 });
 
@@ -349,19 +349,19 @@ test("the list gives each chat the person is in with its latest message and thei
 });
 
 test("reading a chat that waited for the person tells their own pages alone; reading it again tells no one", async (context) => {
-  const { anna, chats, kitchen, heard, asAnna } = await kitchenService(context);
+  const { homeId, anna, chats, kitchen, heard, asAnna } = await kitchenService(context);
   heard.length = 0;
   // Ben's start line is unread for Anna: her reading it is heard by her other pages, so their marks go too.
   await chats.markRead(kitchen.id, null, asAnna);
-  assert.deepEqual(heard, [{ keys: [anna], type: "chat", chatId: kitchen.id, change: "read" }]);
+  assert.deepEqual(heard, [{ keys: [anna], type: "chat", chatId: kitchen.id, change: "read", homeId }]);
   await chats.markRead(kitchen.id, null, asAnna);
   assert.equal(heard.length, 1, "a chat already read tells no one");
   // Marked unread from a menu, then read again: both are heard by her pages.
   await chats.changePlace(kitchen.id, { unread: true }, asAnna);
   await chats.markRead(kitchen.id, null, asAnna);
   assert.deepEqual(heard.slice(1), [
-    { keys: [anna], type: "chat", chatId: kitchen.id, change: "read" },
-    { keys: [anna], type: "chat", chatId: kitchen.id, change: "read" }
+    { keys: [anna], type: "chat", chatId: kitchen.id, change: "read", homeId },
+    { keys: [anna], type: "chat", chatId: kitchen.id, change: "read", homeId }
   ]);
 });
 
@@ -423,7 +423,7 @@ test("a change of the home's people: who joins is in the everyone chat, pinned f
   assert.deepEqual(await peopleIn(records, family.id, asAnna), [anna, ben, carla].sort((a, b) => a - b));
   const everyone = [anna, ben, carla].sort((a, b) => a - b);
   assert.deepEqual(heard.splice(0), [
-    { keys: everyone, type: "chat", chatId: family.id, change: "members" },
+    { keys: everyone, type: "chat", chatId: family.id, change: "members", homeId },
     { keys: everyone, type: "messages", chatId: family.id }
   ]);
 
@@ -446,8 +446,8 @@ test("a change of the home's people: who joins is in the everyone chat, pinned f
   assert.equal(await knex("conversations").where({ id: bensOwn.id }).first("id"), undefined);
   assert.deepEqual(await peopleIn(records, family.id, asAnna), [anna, carla].sort((a, b) => a - b));
   assert.deepEqual(heard, [
-    { keys: [ben], type: "chat", chatId: bensOwn.id, change: "deleted" },
-    { keys: [anna, ben, carla].sort((a, b) => a - b), type: "chat", chatId: family.id, change: "members" }
+    { keys: [ben], type: "chat", chatId: bensOwn.id, change: "deleted", homeId },
+    { keys: [anna, ben, carla].sort((a, b) => a - b), type: "chat", chatId: family.id, change: "members", homeId }
   ]);
   assert.deepEqual(await chats.homeChanged(homeId), { joined: [], departed: [] }, "and once is enough");
 });

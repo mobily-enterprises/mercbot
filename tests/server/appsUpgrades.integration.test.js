@@ -199,6 +199,23 @@ test("a copy makes each record once, its links carried to the copies, and marks 
   assert.deepEqual((await lab.appRow()).template_upgrades, ["move-old-lists"]);
 });
 
+// A record's id is a number kept as text (AnyAPI's logical id), so "100" sorts before "99" as text: the copies follow
+// their sources in number order whatever the ids, here a last one of 3 digits before a first one of 4.
+test("a copy makes its records in the order of their sources' ids, across a digit boundary", async (context) => {
+  const lab = await labHome(context, "upg-copy-order");
+  const [{ last }] = (await lab.knex.raw("select last_value as last from any_records_id_seq")).rows;
+  // The next ids are 10^n - 2, 10^n - 1, 10^n, 10^n + 1 for the smallest n past the ids made so far.
+  const boundary = 10 ** String(Number(last) + 3).length;
+  await lab.knex.raw("select setval('any_records_id_seq', ?)", [boundary - 3]);
+  const names = ["Veg", "Fruit", "Dairy", "Bread"];
+  const made = [];
+  for (const name of names) made.push(await lab.add("lab_old_groups", { name }));
+  assert.deepEqual(made.map((group) => Number(group.id)), [boundary - 2, boundary - 1, boundary, boundary + 1]);
+  lab.template.upgrades = [MOVE_OLD];
+  await lab.capability.updateFromTemplate(lab.ctx, lab.app.slug);
+  assert.deepEqual((await lab.rows("lab_groups")).map((group) => group.name), names);
+});
+
 test("an update runs each upgrade once: the next runs nothing again", async (context) => {
   const lab = await labHome(context, "upg-once");
   const veg = await lab.add("lab_old_groups", { name: "Veg" });
@@ -676,4 +693,26 @@ test("a member's template_install through the Builder of a new app goes through"
   assert.equal(answer.status, "draft saved", JSON.stringify(answer));
   // Each test's lab templates leave the catalogue with its cleanup: only this test's own are in it.
   assert.deepEqual(TEMPLATES.filter((entry) => entry.description === LAB_DESCRIPTION).map((entry) => entry.key), ["upg-member-install", "upg-member-install-new"]);
+});
+
+test("a fill so many days before another date counts a number past 36,500 as 36,500, either way, and an empty one as 0", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "upg-days", shared: withoutBots });
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const table = { key: "upg_contracts", fields: [{ key: "name", type: "text" }, { key: "ends", type: "date" }, { key: "notice", type: "number" }, { key: "notice_on", type: "date" }] };
+  const made = await home.apps.registry.createTable(ctx.actor, table, home.options);
+  const id = (key) => made.fields.find((field) => field.key === key).id;
+  for (const [name, notice] of [["Far back", 99999], ["Far ahead", -99999], ["None", null], ["Week", 7]]) {
+    await home.apps.gate.create(ctx, "upg_contracts", { name, ends: "2030-06-15", notice });
+  }
+  const { steps } = await home.apps.gate.upgrade(ctx, [{ fill: { table: "upg_contracts", field: "notice_on", from: "ends", daysBefore: "notice" } }]);
+  assert.deepEqual(steps, [{ fill: "Upg contracts: Notice on", filled: 4 }]);
+  const { records } = await home.apps.gate.read(ctx, "upg_contracts", { sort: [{ field: id("name") }] });
+  const shiftedBy = (days) => new Date(Date.parse("2030-06-15T00:00:00Z") - days * 86_400_000).toISOString().slice(0, 10);
+  assert.deepEqual(records.map((record) => [record[id("name")], record[id("notice_on")]]), [
+    ["Far ahead", shiftedBy(-36500)],
+    ["Far back", shiftedBy(36500)],
+    ["None", "2030-06-15"],
+    ["Week", "2030-06-08"]
+  ]);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
 import { z } from "zod";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { newHome, newPeople, newStamp } from "../support/homes.mjs";
@@ -26,14 +26,22 @@ import { createSednaCredentials } from "../../packages/integrations/src/server/s
 const VAULT = randomBytes(32).toString("base64");
 const MANAGE = ["workspace.settings.update"];
 
+// One connection and the integrations' handles for the file, stopped after every test's own cleanup has run: each test
+// has its own stand-in Sedna, home, people and account, and its own connections on them.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { profiles, memberships, features } = await ownedHandles(knex, fileCleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
+const { resources, systemContext } = features["mercbot.integrations"];
+const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
+const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");
+
 /**
  * A home whose owner, Pat, is Sedna's user 201 by email, with `members` more people Sedna doesn't know, and its Sedna
  * account, not connected yet, which never chose a pace.
  */
 async function setup(context, { members = 0, now } = {}) {
-  const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   const sedna = await startFakeSedna(now ? { now } : {});
   cleanup.after(() => sedna.close());
   const made = { homeId: "", ids: [] };
@@ -53,10 +61,6 @@ async function setup(context, { members = 0, now } = {}) {
   made.homeId = homeId;
   const [account] = await knex("plugin_accounts").insert({ user_id: pat, workspace_id: homeId, plugin_id: "sedna", name: "" }).returning("*");
 
-  const { profiles, memberships, features } = await ownedHandles(knex, cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
-  const { resources, systemContext } = features["mercbot.integrations"];
-  const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");
   // As the feature makes them: with each person's place in Sedna's feed (D-225).
   const connections = {
     ...connectionsWith({

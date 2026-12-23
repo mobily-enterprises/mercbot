@@ -4,7 +4,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { Readable } from "node:stream";
-import test from "node:test";
+import test, { after } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { claimJob } from "../../packages/account/src/server/jobs.js";
@@ -22,11 +22,17 @@ import { tempFolder } from "../support/tempFolder.mjs";
 
 const COLUMNS = "workspace_id,day,bot_id,user_id,kind,bot_name,calls,estimated_calls,cache_hit_tokens,cache_miss_tokens,output_tokens,images,seconds,cost_nano,unknown_cost_calls";
 
+// One connection and the account's handles for the file, stopped after every test's own cleanup has run: each test has
+// its own home, months and files folder.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { features } = await ownedHandles(knex, fileCleanup, { "mercbot.account": ACCOUNT_OWNS });
+const { resources, systemContext } = features["mercbot.account"];
+
 /** A home of its own, a files folder on a mounted volume, and the account's handles; `retention(...)` builds one server's upkeep. */
 async function setup(context) {
-  const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const [owner] = await knex("users")
     .insert({ auth_provider: "test", auth_provider_user_sid: `arc-${stamp}`, email: `arc-${stamp}@example.com`, username: `arc${stamp}`, display_name: "Ada" })
@@ -34,8 +40,6 @@ async function setup(context) {
   cleanup.after(() => knex("users").where({ id: owner.id }).del());
   const [home] = await knex("workspaces").insert({ slug: `arc-${stamp}`, name: `Archive ${stamp}`, owner_user_id: owner.id, is_personal: false }).returning("id");
   cleanup.after(() => knex("workspaces").where({ id: home.id }).del());
-  const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
-  const { resources, systemContext } = features["mercbot.account"];
   const folder = await tempFolder(cleanup, "mercbot-archive-checks-");
   await writeFile(path.join(folder, ".mercbot-files"), "");
   const env = { MERCBOT_FILES_DIR: folder };

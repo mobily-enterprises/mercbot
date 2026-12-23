@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { homeAtWork, homeChats, makeEvalHome, makeEvalPerson } from "../../scripts/agentEvalDatabase.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
@@ -9,16 +9,16 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // database, never as whichever user that database holds first: here they are made on this file's copy, which holds the
 // three test users, as the evaluations' copy does.
 
-/** A Knex on this file's database, and a cleanup stack for what a test makes there. */
-async function setup(context) {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  return { knex, cleanup };
+const knex = await connectTestDatabase();
+after(() => knex.destroy());
+
+/** This file's Knex, and a cleanup stack for what a test makes there. */
+function setup(context) {
+  return { knex, cleanup: cleanupStack(context) };
 }
 
 test("our agent evals make a person of their own, not one of the users the database already holds", async (context) => {
-  const { knex, cleanup } = await setup(context);
+  const { knex, cleanup } = setup(context);
   const before = (await knex("users").orderBy("id").select("id")).map((row) => String(row.id));
   const { userId, homeId } = await makeEvalPerson(knex);
   cleanup.after(() => knex("users").where({ id: userId }).del());
@@ -32,7 +32,7 @@ test("our agent evals make a person of their own, not one of the users the datab
 });
 
 test("our agent evals' person owns the home the folder cases' bots are made in, with its settings", async (context) => {
-  const { knex, cleanup } = await setup(context);
+  const { knex, cleanup } = setup(context);
   const { userId, homeId } = await makeEvalPerson(knex);
   cleanup.after(() => knex("users").where({ id: userId }).del());
   cleanup.after(() => knex("workspaces").where({ id: homeId }).del());
@@ -45,7 +45,7 @@ test("our agent evals' person owns the home the folder cases' bots are made in, 
 });
 
 test("an app case's throwaway home is the evals' person's own, owned, with its settings", async (context) => {
-  const { knex, cleanup } = await setup(context);
+  const { knex, cleanup } = setup(context);
   const { userId, homeId } = await makeEvalPerson(knex);
   cleanup.after(() => knex("users").where({ id: userId }).del());
   cleanup.after(() => knex("workspaces").where({ id: homeId }).del());
@@ -61,7 +61,7 @@ test("an app case's throwaway home is the evals' person's own, owned, with its s
 
 /** An app case's home, with the person's direct chat with its Builder and their Making apps chat with it. */
 async function builderHome(context) {
-  const { knex, cleanup } = await setup(context);
+  const { knex, cleanup } = setup(context);
   const { userId, homeId } = await makeEvalPerson(knex);
   cleanup.after(() => knex("users").where({ id: userId }).del());
   cleanup.after(() => knex("workspaces").where({ id: homeId }).del());

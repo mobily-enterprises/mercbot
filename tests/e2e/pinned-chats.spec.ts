@@ -12,7 +12,7 @@ import { answered, cleanupAfterEach, connectTestDb, expect, focusRing, homeApi, 
 // the menu, which stays open, and a section picked there closes both and files the room in it. Screenshots of 1, 2 and 4 pins, light and dark, desktop and
 // phone (390 by 844), are the output. Each test deletes the home and the person it makes; three that only read share
 // one, deleted after them.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/pinned-chats.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/pinned-chats.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

@@ -1,6 +1,6 @@
 import { VIcon } from "vuetify/components/VIcon";
 import { describe, expect, it, vi } from "vitest";
-import { stylesOf } from "./componentStyles.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { rendered } from "./ssrRendered.js";
 import { ICON_PATHS, appGlyph } from "../../src/components/apps/appRuntime.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
@@ -65,12 +65,6 @@ async function glyph(name) {
 }
 const drawings = (html) => [...html.matchAll(/<path d="([^"]+)"/gu)].map((match) => match[1]);
 const words = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
-/** The declarations of every rule whose selector list holds `selector`, together. */
-function rule(css, selector) {
-  const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter(([, selectors]) => selectors.split(",").some((one) => one.replace(/\s+/gu, " ").trim() === selector));
-  const declarations = found.flatMap(([, , body]) => body.split(";").map((line) => line.split(":").map((piece) => piece.trim())).filter(([name, value]) => name && value).map(([name, ...value]) => [name, value.join(":")]));
-  return found.length ? Object.fromEntries(declarations) : null;
-}
 const role = (name) => `rgb(var(--v-theme-${name}))`;
 
 describe("the parts' new icons", () => {

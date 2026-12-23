@@ -5,6 +5,7 @@ import { createScreenRuntime, emptyOf } from "../../src/components/apps/appRunti
 import AppNode from "../../src/components/apps/AppNode.vue";
 import AppList from "../../src/components/apps/AppList.vue";
 import { rendered } from "./ssrRendered.js";
+import { rule, stylesOf } from "./componentStyles.js";
 
 // A list or table with nothing to show (D-167), as a person meets it: one the screen's search box or filter narrowed
 // says nothing matches and offers to clear them, which a first use's "Nothing here yet." doesn't; a table's empty state
@@ -87,11 +88,9 @@ describe("a toolbar row of a search box, a filter and a button", () => {
     expect(parts).toEqual(["app-search-bar", "app-input"]);
     // What the client tests can't draw, read from AppNode.vue's styles: a search box at least 280px wide and a field 160px,
     // each growing into the line.
-    const { readFileSync } = await import("node:fs");
-    const { parse } = await import("@vue/compiler-sfc");
-    const css = parse(readFileSync(new URL("../../src/components/apps/AppNode.vue", import.meta.url), "utf8")).descriptor.styles.map((style) => style.content).join("\n");
-    const rule = (selector) => /\{([^}]*)\}/u.exec(css.slice(css.indexOf(`${selector} {`)))?.[1].replace(/\s+/gu, " ").trim();
-    expect([rule(".app-row > .app-node > .app-search-bar"), rule(".app-row > .app-node > :is(.app-input, .app-quick-add)")]).toEqual(["flex: 1 1 280px;", "flex: 1 1 160px; min-width: 160px;"]);
+    const css = stylesOf("components/apps/AppNode.vue");
+    expect([rule(css, ".app-row > .app-node > .app-search-bar"), rule(css, ".app-row > .app-node > :is(.app-input, .app-quick-add)")])
+      .toEqual([{ flex: "1 1 280px" }, { flex: "1 1 160px", "min-width": "160px" }]);
   });
 });
 

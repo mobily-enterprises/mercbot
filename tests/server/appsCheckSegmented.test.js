@@ -83,5 +83,7 @@ test("a screen value with no default is refused: one option is always chosen", (
 });
 
 test("a screen value whose default isn't one of the options is refused", () => {
-  assert.deepEqual(problems(segmented(), { view: { type: "string", default: "year" } }).map(([path]) => path), ["screens.a.content[0].bind"]);
+  assert.deepEqual(problems(segmented(), { view: { type: "string", default: "year" } }), [
+    ["screens.a.content[0].bind", 'state.view starts with no option chosen: give it a "default" that is one of the options\' values, such as "week".']
+  ]);
 });

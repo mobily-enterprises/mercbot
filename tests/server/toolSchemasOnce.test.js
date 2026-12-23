@@ -12,20 +12,24 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 
 const SEAT = { id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "15", chat: { id: "14", kind: "public" }, name: "Bot" };
 
-/** The input schemas of a turn's tools that the turn before didn't offer: made anew, so converted anew. */
+/**
+ * The names of a turn's tools whose input schemas the turn before didn't offer: made anew, so converted anew. How many
+ * tools a turn offers is turnToolCount.test.js's (D-42).
+ */
 function madeAnew(options) {
-  const schemasOf = (run) => Object.values(run.tools).map((tool) => tool.inputSchema).filter(Boolean);
-  const before = new Set(schemasOf(buildTools(turnDoubles(options))));
+  const first = buildTools(turnDoubles(options));
+  const before = new Set(Object.values(first.tools).map((tool) => tool.inputSchema).filter(Boolean));
   const run = buildTools(turnDoubles(options));
-  return { tools: Object.keys(run.tools).length, anew: schemasOf(run).filter((schema) => !before.has(schema)).length };
+  assert.notEqual(Object.keys(run.tools).length, 0, "the turn offers tools");
+  return Object.entries(run.tools).filter(([, tool]) => tool.inputSchema && !before.has(tool.inputSchema)).map(([name]) => name);
 }
 
-test("the Builder's second turn offers its 115 tools with the schemas of its first: none made anew", () => {
-  assert.deepEqual(madeAnew({ computer: null, seat: SEAT, leadsChat: false, isBuilder: true }), { tools: 115, anew: 0 });
+test("the Builder's second turn offers its tools with the schemas of its first: none made anew", () => {
+  assert.deepEqual(madeAnew({ computer: null, seat: SEAT, leadsChat: false, isBuilder: true }), []);
 });
 
-test("a chat leader's second turn offers its 104 tools, its computer's and the command line's among them, with the schemas of its first: none made anew", () => {
-  assert.deepEqual(madeAnew({ seat: SEAT }), { tools: 104, anew: 0 });
+test("a chat leader's second turn offers its tools, its computer's and the command line's among them, with the schemas of its first: none made anew", () => {
+  assert.deepEqual(madeAnew({ seat: SEAT }), []);
 });
 
 test("the agent converts a schema to the model's form once: the same form for the same schema, on every call", () => {

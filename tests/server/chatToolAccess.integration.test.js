@@ -29,6 +29,13 @@ test("a voice call is recorded only by one of the chat's people, for a bot in it
   await assert.rejects(voice(anna, other, 60), { statusCode: 404, code: "bots_bot_not_in_chat" }, "a bot of the home that isn't in the chat");
   assert.equal(Number((await lines()).n), before, "a refusal writes nothing");
 
+  const { messages: [ordinary] } = await voice(anna, chef, 75);
+  assert.deepEqual(ordinary.body, {
+    text: "Voice conversation",
+    icon: "voice",
+    name: "1:15",
+    detail: "A voice conversation of 1:15 just ended; what was said is in the messages above."
+  });
   const { messages: [line] } = await voice(anna, chef, 10 ** 9);
   assert.equal(line.body.name, "1440:00", "a day at most, however long the page says");
 });

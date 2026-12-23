@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { watch } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -15,6 +16,23 @@ const SWEEP_MS = 4 * 60 * 1000;
 
 /** The names in the server's folder of working copies. */
 const copies = (dir) => fs.readdir(path.join(dir, "mounts")).then((names) => names.sort(), () => []);
+
+/** Resolves once the server's working copies are `names`, checked as its folder of them changes; its watch ends with the test. */
+function copiesBecome(context, dir, names) {
+  return new Promise((resolve, reject) => {
+    const watcher = watch(path.join(dir, "mounts"));
+    context.after(() => watcher.close());
+    const check = () => copies(dir).then((now) => {
+      if (JSON.stringify(now) === JSON.stringify(names)) {
+        watcher.close();
+        resolve();
+      }
+    }, reject);
+    watcher.on("change", check);
+    watcher.on("error", reject);
+    check();
+  });
+}
 
 test("a home's working copy is removed from the server when its storage stops there", async (context) => {
   const { mounts, dir } = await standInRclone(context);
@@ -45,10 +63,9 @@ test("the sweep 4 minutes on stops a home's storage that's gone and removes its 
   await mounts.startSweeping();
   gone.add("7");
   await clock.advance(SWEEP_MS);
-  // The sweep's stop runs on after the clock's turn: the bound only catches one never done.
-  const giveUpAt = Date.now() + 5_000;
-  while ((await copies(dir)).includes("7") && Date.now() < giveUpAt) await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(await copies(dir), ["8"]);
+  // The sweep's stop runs on after the clock's turn, and its end is the copy gone (a sweep that never does is the test's
+  // own time limit).
+  await copiesBecome(context, dir, ["8"]);
   assert.deepEqual((await events()).map(({ event, pass }) => [event, pass]), [
     ["start", "obscured:home-seven"],
     ["start", "obscured:home-eight"],

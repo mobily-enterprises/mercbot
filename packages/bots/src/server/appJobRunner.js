@@ -88,5 +88,8 @@ export function startAppJobRunner({ jobs, systemContext, notices, run }) {
     await tellHandedOver(notices, "apps-jobs", await handOverRuns(running));
   }
 
-  return Object.freeze({ drain });
+  return Object.freeze({
+    drain,
+    looked: loop.looked
+  });
 }

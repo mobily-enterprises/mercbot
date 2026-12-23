@@ -1,6 +1,7 @@
 import { createSSRApp, h, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { promiseSteps } from "./settle.js";
 import { bareMount } from "./bareMount.js";
 
 // The shell (MercbotShell.vue) mounted whole, its children stood in. A request the server refused, reported by the
@@ -224,14 +225,16 @@ describe("the shell as it opens, while the home's people and bots load", () => {
     shell = bareMount(MercbotShell, { initialChats: [WITH_CHEF] });
     expect([shell.setup.sidebarModel.members, shell.setup.membersLoading, shell.setup.currentChat]).toEqual(["loading", true, null]);
     release({ bots: [CHEF] });
-    await vi.waitFor(() => expect(shell.setup.currentChat?.id).toBe("70"));
+    await promiseSteps();
+    expect(shell.setup.currentChat?.id).toBe("70");
     expect([shell.setup.sidebarModel.members, shell.setup.membersLoading]).toEqual(["ready", false]);
   });
 
   it("on a failed read says so in the sidebar, opens the person's first chat, and reads them again on Try again", async () => {
     answering({ bots: async () => { throw Object.assign(new Error("Internal server error."), { status: 500 }); } });
     shell = bareMount(MercbotShell, { initialChats: [WITH_CHEF] });
-    await vi.waitFor(() => expect(shell.setup.sidebarModel.members).toBe("failed"));
+    await promiseSteps();
+    expect(shell.setup.sidebarModel.members).toBe("failed");
     expect([shell.setup.membersLoading, shell.setup.currentChat?.id]).toEqual([false, "70"]);
     expect(world.reports.map((report) => report.message)).toEqual(["Your home's people and bots didn't load. Something went wrong on Mercbot's side. Try again."]);
     answering();

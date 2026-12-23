@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // The things in a room do what they look like (plan item 29), through the shell's one dispatcher (amazingActs.js), as
@@ -22,8 +23,9 @@ vi.mock("../../src/components/mercbot/MercbotKnowledgeOfferCard.vue", () => stub
 vi.mock("../../src/components/mercbot/MercbotPinnedCard.vue", () => stub("MercbotPinnedCard"));
 const library = vi.hoisted(() => ({ byBot: {} }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { library: async (botId) => { reads.said.push(`pinned ${botId}`); return { items: library.byBot[botId] || [] }; } } }));
-// What a room holds, as its things' peeks read it: the room's folder, its recurring tasks; each read noted.
-const reads = vi.hoisted(() => ({ files: [], routines: [], said: [] }));
+// What a room holds, as its things' peeks read it: the room's folder, its recurring tasks; each read noted. A test may
+// answer the recurring tasks' read itself (`routinesAnswer`, given the chat's id): a refusal, or one it holds.
+const reads = vi.hoisted(() => ({ files: [], routines: [], said: [], routinesAnswer: null }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (original) => {
   const real = await original();
   return { ...real, filesApi: { ...real.filesApi, list: async (_botId, folder, chat) => { reads.said.push(`files ${folder} ${chat}`); return { entries: reads.files }; } } };
@@ -35,7 +37,7 @@ vi.mock("../../src/components/mercbot/chatsApi.js", async (original) => {
     items: Object.entries(library.byBot).flatMap(([botId, items]) => items
       .filter((item) => item.pinned && String(item.chatId) === String(chatId)).map((item) => ({ ...item, botId })))
   });
-  return { ...real, chatsApi: { ...real.chatsApi, pinned, routinesIn: async (chatId) => { reads.said.push(`tasks ${chatId}`); return { routines: reads.routines }; } } };
+  return { ...real, chatsApi: { ...real.chatsApi, pinned, routinesIn: async (chatId) => { reads.said.push(`tasks ${chatId}`); return reads.routinesAnswer ? reads.routinesAnswer(chatId) : { routines: reads.routines }; } } };
 });
 vi.mock("../../src/components/mercbot/MercbotPeopleCard.vue", () => stub("MercbotPeopleCard"));
 vi.mock("../../src/components/mercbot/MercbotHomeFilesCard.vue", () => stub("MercbotHomeFilesCard"));
@@ -43,7 +45,7 @@ vi.mock("../../src/components/mercbot/MercbotNotificationsCard.vue", () => stub(
 
 const { amazingActs } = await import("../../src/components/mercbot/amazingActs.js");
 const { placeMenu } = await import("../../src/components/mercbot/amazingMenu.js");
-const { peekOf, TAPPABLES } = await import("../../src/components/mercbot/tappables.js");
+const { PEEK_RECENT_MS, peekOf } = await import("../../src/components/mercbot/tappables.js");
 const { useMemberCards } = await import("../../src/components/mercbot/memberCards.js");
 const { default: MercbotAmazingCards } = await import("../../src/components/mercbot/MercbotAmazingCards.vue");
 const { default: MercbotRoomScene } = await import("../../src/components/mercbot/MercbotRoomScene.vue");
@@ -163,13 +165,17 @@ describe("empty things", () => {
   it("say what they hold otherwise", () => {
     const full = { ...here, counts: { pinned: 2, tasks: 1, files: 5 } };
     expect(["board", "clock", "cabinet"].map((kind) => peekOf(kind, full, {}).line)).toEqual([
-      TAPPABLES.board.peek.line(here), TAPPABLES.clock.peek.line(here), TAPPABLES.cabinet.peek.line(here)
+      "Pages and files pinned in this room.", "What runs here on its own, and when.", "This room's files."
     ]);
   });
 });
 
 describe("what a room's things hold", () => {
-  const settled = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+  const settled = nextTurn;
+  afterEach(() => {
+    reads.routinesAnswer = null;
+    vi.useRealTimers();
+  });
   const lines = (place) => ["cabinet", "clock", "board"].map((kind) => peekOf(kind, place, {}).line);
 
   it("is read the first time each thing peeks, once, and an empty one says so", async () => {
@@ -208,6 +214,54 @@ describe("what a room's things hold", () => {
     state().host.tap("clock:");
     await settled();
     expect([kitchen, moved, state().place.counts, reads.said]).toEqual([{ tasks: 0 }, {}, { tasks: 0 }, ["tasks 9", "tasks 12"]]);
+    unmount();
+  });
+
+  it("is read again at the next peek when its read failed, the peek meanwhile saying what the thing is for", async () => {
+    reads.said.length = 0;
+    reads.routines = [];
+    let answers = 0;
+    reads.routinesAnswer = () => {
+      answers += 1;
+      return answers === 1 ? Promise.reject(Object.assign(new Error("Request failed with status 503."), { status: 503 })) : { routines: [] };
+    };
+    // A tap soon after a peek acts (tappables.js PEEK_RECENT_MS): the clock is moved past that, so the second tap peeks.
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 });
+    const { setup, unmount } = bareMount(MercbotRoomScene, { chat: KITCHEN, me: "1", title: "Kitchen" });
+    const peeks = [];
+    for (let tap = 0; tap < 2; tap += 1) {
+      vi.setSystemTime(1_000_000 + tap * PEEK_RECENT_MS);
+      setup.host.tap("clock:");
+      await settled();
+      peeks.push([{ ...setup.place.counts }, peekOf("clock", setup.place, {}).line]);
+      setup.host.close();
+      await settled();
+    }
+    expect([reads.said, peeks]).toEqual([
+      ["tasks 9", "tasks 9"],
+      [[{}, "What runs here on its own, and when."], [{ tasks: 0 }, "Nothing runs here on its own yet: ask a bot to do something every day or week."]]
+    ]);
+    unmount();
+  });
+
+  it("drops the last room's count when it answers after another room is drawn", async () => {
+    reads.said.length = 0;
+    let letKitchenAnswer = () => {};
+    reads.routinesAnswer = (chatId) => (chatId === "9"
+      ? new Promise((resolve) => { letKitchenAnswer = () => resolve({ routines: [{ id: "r1" }, { id: "r2" }, { id: "r3" }] }); })
+      : { routines: [] });
+    const shown = reactive({ chat: KITCHEN });
+    const { state, unmount } = bareMountChild(MercbotRoomScene, () => ({ chat: shown.chat, me: "1", title: shown.chat.title }));
+    state().host.tap("clock:");
+    await settled();
+    shown.chat = { ...KITCHEN, id: "12", title: "Garden" };
+    await settled();
+    letKitchenAnswer();
+    await settled();
+    const late = { ...state().place.counts };
+    state().host.tap("clock:");
+    await settled();
+    expect([late, state().place.counts, reads.said]).toEqual([{}, { tasks: 0 }, ["tasks 9", "tasks 12"]]);
     unmount();
   });
 });

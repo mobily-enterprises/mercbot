@@ -1,8 +1,9 @@
-import { nextTick, ref } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope, nextTick, ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { botsApi } from "../../src/components/mercbot/botsApi.js";
 import { libraryNews } from "../../src/components/mercbot/chatView.js";
 import { useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
+import { nextTurn } from "./settle.js";
 
 // A bot card's Library, open beside the bot's direct chat (MercbotMemberCard.vue): it is read as the tab opens, and again
 // only when a card of something that bot made (files, pictures, a chart, a page, a view) is added to the chat or
@@ -11,17 +12,29 @@ import { useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
 
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { library: vi.fn(async () => ({ items: [] })) } }));
 
+// Each Library opened runs in its own scope, stopped once the test is done, so none of its watchers reads for the next.
+const scopes = [];
+/** `open()` run in a scope of its own, as a card's setup runs it. */
+function inScope(open) {
+  const scope = effectScope();
+  scopes.push(scope);
+  return scope.run(open);
+}
+afterEach(() => {
+  for (const scope of scopes.splice(0)) scope.stop();
+});
+
 /** The card for bot 7 in its direct chat, on its Library tab, and the chat's news. */
 function cardOpen() {
   const chat = ref({ id: "4", directBotId: "7", lastActivityAt: "2026-12-01T10:00:00.000Z" });
   const messages = ref([]);
-  useBotLibrary({
+  inScope(() => useBotLibrary({
     bot: () => ({ id: "7" }),
     tab: ref("library"),
     activity: () => libraryNews({ chat: chat.value, messages: messages.value, botId: "7" }),
     onFailure: () => {},
     onMessages: () => {}
-  });
+  }));
   let at = 0;
   /** A message added, the chat's last activity with it. */
   async function said(message) {
@@ -77,7 +90,7 @@ describe("a bot card's Library beside its chat", () => {
 describe("a bot's Library whose read fails", () => {
   function opened() {
     const failures = [];
-    const library = useBotLibrary({ bot: () => ({ id: "7", name: "Chef" }), tab: ref("library"), activity: () => null, onFailure: (error) => failures.push(error), onMessages: () => {} });
+    const library = inScope(() => useBotLibrary({ bot: () => ({ id: "7", name: "Chef" }), tab: ref("library"), activity: () => null, onFailure: (error) => failures.push(error), onMessages: () => {} }));
     return { library, failures };
   }
   const ROW = { kind: "file", name: "menu.pdf", path: "/files/bot/menu.pdf", size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false };
@@ -85,7 +98,8 @@ describe("a bot's Library whose read fails", () => {
   it("says so in place on its first read, and Try again reads it again", async () => {
     botsApi.library.mockRejectedValueOnce(Object.assign(new TypeError("Failed to fetch"), { status: 0 }));
     const { library, failures } = opened();
-    await vi.waitFor(() => expect(library.libraryProblem.value).toBe("Chef's library didn't load. Couldn't reach Mercbot. Check your connection and try again."));
+    await nextTurn();
+    expect(library.libraryProblem.value).toBe("Chef's library didn't load. Couldn't reach Mercbot. Check your connection and try again.");
     expect([library.libraryItems.value, failures]).toEqual([[], []]);
     botsApi.library.mockResolvedValueOnce({ items: [ROW] });
     await library.loadLibrary();
@@ -95,13 +109,15 @@ describe("a bot's Library whose read fails", () => {
   it("says the server's own words when it refused it", async () => {
     botsApi.library.mockRejectedValueOnce(Object.assign(new Error("Only people in this home see its bots' library."), { status: 403, code: "bots_not_in_home" }));
     const { library } = opened();
-    await vi.waitFor(() => expect(library.libraryProblem.value).toBe("Only people in this home see its bots' library."));
+    await nextTurn();
+    expect(library.libraryProblem.value).toBe("Only people in this home see its bots' library.");
   });
 
   it("keeps the rows it showed when a later read fails, and tells the shell", async () => {
     botsApi.library.mockResolvedValueOnce({ items: [ROW] });
     const { library, failures } = opened();
-    await vi.waitFor(() => expect(library.libraryLoaded.value).toBe(true));
+    await nextTurn();
+    expect(library.libraryLoaded.value).toBe(true);
     const down = Object.assign(new Error("Internal server error."), { status: 500 });
     botsApi.library.mockRejectedValueOnce(down);
     await library.loadLibrary();

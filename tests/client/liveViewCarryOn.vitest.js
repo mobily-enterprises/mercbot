@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // After a hand-over card (D-14): "I'm done" hands the computer back and asks the chat's bot to carry on after the card;
 // "Can't do it" hands it back and asks nothing (the server's own line tells the bot). A lesson's Stop (D16) says the bot
 // is putting it together while the recording saves, and takes that away when the save is refused. The routes are
 // stand-ins; the chat's work (useChatWork) is a double recording each call.
-const routes = vi.hoisted(() => ({ teachStop: async () => ({ messages: [] }) }));
+const SAVED = async () => ({ messages: [] });
+const routes = vi.hoisted(() => ({ teachStop: null }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({ computerApi: { handBack: async () => ({ messages: [] }) } }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: {
@@ -13,6 +14,10 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   }
 }));
 const { useLiveView } = await import("../../src/components/mercbot/useLiveView.js");
+// Each test starts with the recording saved; one whose save is refused says so itself.
+beforeEach(() => {
+  routes.teachStop = SAVED;
+});
 
 /** The live view with the chat's work recorded in `work.calls`, what it reports said into `said`. */
 function liveView() {

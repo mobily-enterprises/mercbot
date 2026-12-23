@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
@@ -8,7 +7,9 @@ import { theme } from "../../src/theme/index.js";
 
 // A bot's own chat, its den, shows its computer as Mercbot's chat does (plan item 25; the owner, 22 Dec: every chat with
 // a bot keeps its computer, D-197): a small desk computer beside the bot, the same switch (its screen's peek), and a
-// chat between two people (a quiet corner) has none. The computer's picture is a stand-in, asleep.
+// chat between two people (a quiet corner) has none. The computer's picture is a stand-in, asleep. The shell gives the
+// header any open chat's id that isn't a room, a den's as Mercbot's own (MercbotShell.vue `own-chat`), which the
+// browser's computer-power.spec.ts drives in Mercbot's own chat.
 vi.mock("../../src/components/mercbot/sharedScreen.js", () => import("./sharedScreenDouble.js"));
 const { default: MercbotAmazingHeader } = await import("../../src/components/mercbot/MercbotAmazingHeader.vue");
 const { default: MercbotRoomScene } = await import("../../src/components/mercbot/MercbotRoomScene.vue");
@@ -38,10 +39,5 @@ describe("a den's computer", () => {
   it("is none in a quiet corner between two people", async () => {
     const QUIET = { id: "30", directPerson: { userId: "8", name: "Anna Rossi" }, people: [{ userId: 8, name: "Anna Rossi" }, { userId: 7, name: "Sam Bianchi" }], bots: [] };
     expect((await drawn(MercbotRoomScene, { chat: QUIET, me: "7", title: "Anna Rossi", guide: GUIDE })).includes("mb-screen-slot")).toBe(false);
-  });
-
-  it("is given the den's chat by the shell, as Mercbot's own chat is, and no room's", () => {
-    const shell = readFileSync(new URL("../../src/components/mercbot/MercbotShell.vue", import.meta.url), "utf8");
-    expect(/:own-chat="!amazingRoom && currentChat \? String\(currentChat\.id\) : ''"/u.test(shell)).toBe(true);
   });
 });

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, watchElementVisible } from "../../src/browser.js";
+import { copiedText, enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, watchElementVisible } from "../../src/browser.js";
 import { promiseSteps } from "./settle.js";
 
 // What Mercbot reads from the browser (src/browser.js), each probe on a stand-in window, screen and document: whether
-// this is a phone, whether an element is in view, and a live view's sideways full screen, each where the browser can
-// and doing nothing where it can't.
+// this is a phone, whether an element is in view, what the person copied, and a live view's sideways full screen, each
+// where the browser can and doing nothing where it can't.
 
 describe("isPhone", () => {
   /** isPhone on a screen `width` × `height` whose pointer is coarse or fine: its answer and the queries it asked. */
@@ -145,5 +145,27 @@ describe("the landscape full screen", () => {
     leaveLandscapeFullScreen();
     await promiseSteps();
     expect(calls).toEqual([["exitFullscreen"]]);
+  });
+});
+
+describe("copiedText", () => {
+  it("is the text the person copied", async () => {
+    vi.stubGlobal("navigator", { clipboard: { readText: async () => "copied words" } });
+    expect(await copiedText()).toBe("copied words");
+  });
+
+  it("is null where the browser has no clipboard to read, as on a page not served over HTTPS", async () => {
+    vi.stubGlobal("navigator", {});
+    expect(await copiedText()).toBeNull();
+  });
+
+  it("is null where the browser can't read text from its clipboard", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => {} } });
+    expect(await copiedText()).toBeNull();
+  });
+
+  it("is null when the browser refuses to read the clipboard, and says nothing", async () => {
+    vi.stubGlobal("navigator", { clipboard: { readText: async () => { throw new DOMException("Read permission denied.", "NotAllowedError"); } } });
+    expect(await copiedText()).toBeNull();
   });
 });

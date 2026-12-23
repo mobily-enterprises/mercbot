@@ -595,6 +595,44 @@ test("a watch paused because its bot or its chat was archived says why where wat
   assert.deepEqual(await listed(), [["chat_archived", "Mercbot paused it: its chat was archived."]]);
 });
 
+// Its limit's hour (D-134) is the database's: the clock that stamped the hour's start (ran), never the claiming server's,
+// which may run ahead of it or behind. The watch has 30 runs in its hour; the server's clock is two hours off.
+const HOUR_MS = 3600 * 1000;
+
+/** A watch of `h` with 30 runs in an hour that started `startedAgo` ago on the database's clock, and a deal that fires it. */
+async function watchWithRuns(h, startedAgo) {
+  await earlierTransactionsEnded(h.knex);
+  const made = await h.watches.create({ chatBotId: h.chatBotId, createdBy: h.userId }, { name: "New deals", ...NEW_DEALS }, h.options);
+  await h.knex("app_watches").where({ id: made.id }).update({ runs_in_hour: 30, runs_hour_start: h.knex.raw(`now() - interval '${startedAgo}'`) });
+  await h.apps.gate.create(h.ctx(h.person), "deals", { title: "Another" });
+  await earlierTransactionsEnded(h.knex);
+  return made.id;
+}
+
+/** Fires the home's watches on a server whose clock is `offset` ms off the database's: the watch's enabled and runs. */
+async function firedWithClockOff(context, h, id, offset) {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() + offset });
+  try {
+    while (await h.watches.evaluateOnce());
+  } finally {
+    context.mock.timers.reset();
+  }
+  const row = await h.knex("app_watches").where({ id }).first("enabled", "runs_in_hour");
+  return [row.enabled, row.runs_in_hour];
+}
+
+test("a watch's 30 runs in the last 59 minutes pause it on a server whose clock runs two hours ahead", async (context) => {
+  const h = await watchedHome(context, "apps-watch-hour-ahead");
+  const id = await watchWithRuns(h, "59 minutes");
+  assert.deepEqual(await firedWithClockOff(context, h, id, 2 * HOUR_MS), [false, 31], "30 runs in the hour, and this one");
+});
+
+test("a watch's 30 runs in an hour that ended a minute ago don't pause it on a server whose clock runs two hours behind", async (context) => {
+  const h = await watchedHome(context, "apps-watch-hour-behind");
+  const id = await watchWithRuns(h, "61 minutes");
+  assert.deepEqual(await firedWithClockOff(context, h, id, -2 * HOUR_MS), [true, 30], "a new hour: it fires, its runs as they were");
+});
+
 test("the line a paused watch's task leaves in its chat says why Mercbot paused it", async (context) => {
   const h = await watchedHome(context, "apps-watch-task-why");
   await h.watches.create({ chatBotId: h.chatBotId, createdBy: h.userId }, { name: "New deals", ...NEW_DEALS }, h.options);

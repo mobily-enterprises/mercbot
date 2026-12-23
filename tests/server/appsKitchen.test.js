@@ -141,9 +141,11 @@ test("the sample's Milk, Yoghurt, Bananas and Bread have their shelf lives, the 
   ]);
 });
 
-test("installed with its sample, the Kitchen rings Bananas and Milk, and Bananas is to use first", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+// One sandbox pool of one for the file's two sandboxed tests, closed when its tests end: each run is its own.
+const pool = createScriptPool({ warm: 1, size: 1 });
+test.after(() => pool.close());
+
+test("installed with its sample, the Kitchen rings Bananas and Milk, and Bananas is to use first", async () => {
   const { runTests } = createScriptChecks({ pool, ready: null });
   // The sample's records as the script checks number them, its links named by the sample turned into those ids; on its
   // own day, as an install moves its dates on with it (sampleDays.js).
@@ -170,9 +172,7 @@ test("installed with its sample, the Kitchen rings Bananas and Milk, and Bananas
 
 // An item's page reads its own things as the Kitchen reads them all: past its 100 longest in the kitchen, the 100 opened
 // and the 100 bought most lately too, so the milk bought today shows on Milk's page however much older milk is there.
-test("an item's page shows its thing bought today past its 100 longest in the kitchen", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
+test("an item's page shows its thing bought today past its 100 longest in the kitchen", async () => {
   const { runTests } = createScriptChecks({ pool, ready: null });
   const records = {
     shopping_items: [{ name: "Long-life milk", section: "Pantry", open_days: 4 }],

@@ -75,7 +75,10 @@ async function undoLine(chatId) {
 }
 /** The newest card in a chat. */
 const newestCard = (chatId) => world.kit.knex("messages").where({ conversation_id: chatId, kind: "choice" }).orderBy("id", "desc").first();
-/** A line's Undo, as the page runs it (MercbotUndoChip.vue), through the functions Classic's routes call, as `person`. */
+/**
+ * A line's Undo, as the page runs it (MercbotUndoChip.vue), through the functions Classic's routes call, as `person`. The
+ * page's own mapping of a line to its route is tests/client/botUndo.vitest.js's.
+ */
 function runUndo(undo, person) {
   const { chats } = world.kit;
   const options = as(person);
@@ -87,7 +90,8 @@ function runUndo(undo, person) {
   throw new Error(`No undo ${undo.op} here.`);
 }
 
-test("manage is the person's own turn's alone: work another bot asked for refuses it", () => {
+// The refusal itself, in its words and doing nothing, is botsWorkRefusals.test.js's, for each tool on this list.
+test("manage is on the list of tools only the person's own turn may use", () => {
   assert.ok(PERSONS_OWN_TOOLS.includes("manage"));
 });
 test("muting a room is done at once, said with Undo, and its Undo unmutes it", async () => {

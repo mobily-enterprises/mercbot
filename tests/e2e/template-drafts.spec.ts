@@ -8,7 +8,7 @@ import { answered, cleanupAfterEach, connectTestDb, expect, HOME, homeApi, makeB
 // its name, tag and job, one from a bot's own template (its additions folded in when asked), and a change as the
 // request appended to the instructions; it suggests one new bot named after a request's last word.
 // Each test makes its own bots and templates in the owner's fixture home and deletes them. Run with:
-// vibe64-helper playwright --target test-app test tests/e2e/template-drafts.spec.ts
+// vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/template-drafts.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

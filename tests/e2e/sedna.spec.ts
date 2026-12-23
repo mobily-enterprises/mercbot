@@ -1,5 +1,5 @@
 import type { Knex } from "knex";
-import { HOME, cleanupAfterEach, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test, type Page } from "./harness";
+import { HOME, answered, cleanupAfterEach, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test, type Page } from "./harness";
 
 // Sedna connected with the home's API credentials (D-93), on the Test Preview target, whose Sedna is a local stand-in
 // (tests/support/fakeSedna.mjs, the `acme` organisation): the owner enters the credentials in Connect accounts, a wrong
@@ -93,8 +93,11 @@ test("Sedna's Request pace is Normal until the owner chooses another (D-96)", as
   const modal = await sednaPage(page);
   const pace = modal.getByRole("region", { name: "Request pace for Sedna" });
   await expect(pace.getByRole("radio", { name: "Normal" })).toBeChecked();
+  // The choice is saved once the server has answered its PUT, which may come after the radio shows it checked.
+  const saved = answered(page, "PUT", new RegExp(`/plugin-accounts/${accountId}/pace$`, "u"));
   await pace.getByRole("radio", { name: "Gentle" }).click();
   await expect(pace.getByRole("radio", { name: "Gentle" })).toBeChecked();
+  expect((await saved).ok()).toBe(true);
   expect((await knex("plugin_accounts").where({ id: accountId }).first()).pace).toBe("gentle");
 });
 

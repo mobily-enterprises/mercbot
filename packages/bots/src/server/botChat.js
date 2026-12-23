@@ -214,7 +214,7 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     const emoji = addressed.length ? reactionTo(sent.body) : null;
     const shown = emoji ? await history.setReaction(sent.id, `bot:${addressed[0].bot_id}`, emoji, options) : sent;
     // Someone who joined by writing is one of its people now: everyone in it hears, the writer too.
-    if (joining) await seats.tell(chat.id, { type: "chat", change: "members" }, options);
+    if (joining) await seats.tell(chat.id, { type: "chat", change: "members", homeId: String(chat.workspace_id) }, options);
     await seats.tell(chat.id, { type: "messages" }, options);
     // What's said in a public chat is for its bots' memories (D-113).
     if (chat.kind === "public") roomsMemory.noticedLater(String(chat.workspace_id), chat.id);

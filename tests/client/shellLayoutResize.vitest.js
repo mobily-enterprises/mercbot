@@ -1,5 +1,5 @@
 import { nextTick } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // The shell's layout actions (useShellLayout.js): dragging the sidebar's, the details' and the app dock's edges, the
@@ -21,10 +21,16 @@ beforeEach(() => {
   Object.assign(shellPreferences, PREFERENCES);
 });
 
+// Each test's layout is unmounted after it, so no earlier test's watchers see the width the next test sets.
+const mounted = [];
+afterEach(() => {
+  for (const shell of mounted.splice(0)) shell.unmount();
+});
+
 /** The layout mounted in a shell, an app kept beside the chats when `dockOpen`. */
 function layout({ dockOpen = false } = {}) {
   let state = null;
-  bareMount({ setup() { state = useShellLayout({ dockOpen: () => dockOpen }); return () => null; } });
+  mounted.push(bareMount({ setup() { state = useShellLayout({ dockOpen: () => dockOpen }); return () => null; } }));
   return state;
 }
 

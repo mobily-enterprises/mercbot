@@ -29,12 +29,14 @@ const ARCHIVED_LINE = Object.freeze({
 
 /**
  * Each chat's change heard by its own people (`{ people, chatId, change }`), in one statement however many chats; a
- * failure leaves it to their next read.
+ * failure leaves it to their next read. Each notice names the chats' home (`homeId`): a person hears their news in
+ * every home they have open, and a page reads only its own home's chats.
  * @param {import("@local/notices/server/types").Notices} notices
+ * @param {string} homeId
  * @param {Array<{ people: string[], chatId: string, change: string }>} news
  */
-function tellEach(notices, news) {
-  const each = news.map(({ people, chatId, change }) => ({ keys: people, event: { type: "chat", chatId: String(chatId), change } }));
+function tellEach(notices, homeId, news) {
+  const each = news.map(({ people, chatId, change }) => ({ keys: people, event: { type: "chat", chatId: String(chatId), change, homeId: String(homeId) } }));
   return notices.publishMany("bots", each)
     .catch((error) => console.warn("Telling people about their chats' changes failed; they see them on their next read.", error));
 }
@@ -91,9 +93,10 @@ async function toldOfLine(notices, people, chatId) {
 /**
  * Reading chats, as the person: `markRead` one chat up to a message (readUpTo), and `markReadMany`, Mark all seen
  * (amazing mode): their unread places in the chats named (up to 200 ids, each once) read in one UPDATE under their own
- * rights, and their pages told once, of the chats that changed (`chatIds`).
+ * rights, and their pages told once, of the chats that changed (`chatIds`) and their home (`homeId`), as every chat's
+ * news names it.
  */
-function readMarks({ chats, notices, tell, openChat, personOf }) {
+function readMarks({ chats, notices, tell, openChat, homeOf, personOf }) {
   const markRead = async (chatId, messageId, options) =>
     readUpTo({ chats, tell }, await openChat(chatId, options), messageId, String(personOf(options)), options);
   async function markReadMany(chatIds, options) {
@@ -103,12 +106,20 @@ function readMarks({ chats, notices, tell, openChat, personOf }) {
     }
     const changed = await chats.markReadMany(ids, options);
     if (changed.length) {
-      await notices.publishEach("bots", [String(personOf(options))], { type: "chat", chatIds: changed, change: "read" })
+      await notices.publishEach("bots", [String(personOf(options))], { type: "chat", chatIds: changed, change: "read", homeId: String(homeOf(options)) })
         .catch((error) => console.warn("Telling the person their chats were read failed; they see it on their next read.", error));
     }
     return { ok: true };
   }
   return { markRead, markReadMany };
+}
+
+/**
+ * Refused for the everyone chat, which has every active member of the home: what can't be done there and why, for
+ * `doing` (leave, remove, archive or delete).
+ */
+function requireNotEveryone(chat, doing) {
+  if (chat.everyone) throw new BotsError(409, EVERYONE_REFUSED[doing], { code: "bots_chat_everyone" });
 }
 
 /**
@@ -120,7 +131,7 @@ function readMarks({ chats, notices, tell, openChat, personOf }) {
 async function readUpTo({ chats, tell }, chat, messageId, me, options) {
   const before = await chats.place(chat.id, options);
   await chats.markRead(chat.id, isId(messageId) ? String(messageId) : null, options);
-  if (before && (before.unread || before.mentioned_at != null)) await tell([me], chat.id, "read");
+  if (before && (before.unread || before.mentioned_at != null)) await tell([me], chat.id, "read", options);
   return { ok: true };
 }
 
@@ -173,9 +184,9 @@ function seatJoined({ chats, messages }, home) {
  * Everyone in the everyone chat hears of its members and its new lines, in one statement, on any server; a failure
  * leaves it to their next read.
  */
-async function joinedNews({ chats, notices }, chatId, home) {
+async function joinedNews({ chats, notices }, chatId, homeId, home) {
   const inIt = (await chats.people(chatId, home)).map((person) => person.user_id);
-  const news = [{ type: "chat", chatId, change: "members" }, { type: "messages", chatId }];
+  const news = [{ type: "chat", chatId, change: "members", homeId: String(homeId) }, { type: "messages", chatId }];
   return notices.publishMany("bots", news.map((event) => ({ keys: inIt, event })))
     .catch((error) => console.warn("Telling people someone joined the home failed; they see it on their next read.", error));
 }
@@ -231,14 +242,14 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   // The bots' runs, to show which bots are working in a chat and on what step, to a page opened while they work.
   const runs = records.agent.createRuns();
 
-  /** Everyone named hears that a chat changed (`change`), on any server; a failure leaves it to their next read. */
-  const tell = (people, chatId, change) => notices.publishEach("bots", people, { type: "chat", chatId: String(chatId), change })
+  /** Everyone named hears that a chat of `options`' home changed (`change`), its home named (tellEach); a failure only warns. */
+  const tell = (people, chatId, change, options) => notices.publishEach("bots", people, { type: "chat", chatId: String(chatId), change, homeId: String(homeOf(options)) })
     .catch((error) => console.warn("Telling people about a chat change failed; they see it on their next read.", error));
 
   /** Everyone in the chat now, and anyone given besides (someone who just left), hears of the change. */
   async function told(chatId, change, options, besides = []) {
     const people = (await chats.people(chatId, options)).map((person) => person.user_id);
-    await tell([...new Set([...people, ...besides.map(String)])], chatId, change);
+    await tell([...new Set([...people, ...besides.map(String)])], chatId, change, options);
   }
 
   /**
@@ -247,7 +258,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
    */
   async function toldWhoCanOpen(chat, change, options) {
     if (chat.kind !== "public" || isDirect(chat)) return told(chat.id, change, options);
-    return tell((await chats.everyoneIn(options)).map(String), chat.id, change);
+    return tell((await chats.everyoneIn(options)).map(String), chat.id, change, options);
   }
 
   /**
@@ -259,14 +270,6 @@ export function createChatMembers({ records, notices, computer, systemContext, p
 
   /** The seats of a chat's bots, read before the chat goes. */
   const seatsIn = async (chatId, options) => (await chats.bots(chatId, options)).map((bot) => String(bot.chat_bot_id));
-
-  /**
-   * Refused for the everyone chat, which has every active member of the home: what can't be done there and why, for
-   * `doing` (leave, remove, archive or delete).
-   */
-  function requireNotEveryone(chat, doing) {
-    if (chat.everyone) throw new BotsError(409, EVERYONE_REFUSED[doing], { code: "bots_chat_everyone" });
-  }
 
   /** The chat, which the caller may open, or a 404. */
   async function openChat(chatId, options) {
@@ -541,11 +544,11 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     const { deleted, inIt } = await personGoes(records, chat.id, String(userId), String(personOf(options)), options);
     if (deleted) {
       await chatRemoved(homeOf(options), chat.id, seats);
-      await tell([String(userId)], chat.id, "deleted");
+      await tell([String(userId)], chat.id, "deleted", options);
       return { deleted: true };
     }
     await toldOfLine(notices, inIt, chat.id);
-    await tell([String(userId)], chat.id, "members");
+    await tell([String(userId)], chat.id, "members", options);
     // A public chat stays readable to someone who left it; a private one isn't theirs to read any more.
     if (leaving && chat.kind === "private") return { left: true };
     await told(chat.id, "members", options);
@@ -659,7 +662,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     if (chat.kind === "public") await forget(bots.map((bot) => String(bot.bot_id)), options);
     await chatRemoved(homeOf(options), chat.id, bots.map((bot) => String(bot.chat_bot_id)));
     // A public room's deletion reaches everyone in the home, who may list it faded; another chat's, its people.
-    await tell(publicRoom ? people.map(String) : people.map((person) => person.user_id), chat.id, "deleted");
+    await tell(publicRoom ? people.map(String) : people.map((person) => person.user_id), chat.id, "deleted", options);
     return { deleted: true };
   }
 
@@ -676,7 +679,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     if (!(await chats.updatePlace(chat.id, fields, options))) {
       throw new BotsError(404, "You aren't in this chat.", { code: "bots_chat_not_in" });
     }
-    if (fields.unread !== undefined) await tell([String(personOf(options))], chat.id, "read");
+    if (fields.unread !== undefined) await tell([String(personOf(options))], chat.id, "read", options);
     return get(chat.id, options);
   }
 
@@ -780,12 +783,12 @@ export function createChatMembers({ records, notices, computer, systemContext, p
   async function homeChanged(homeId, { leaving = async () => {} } = {}) {
     const home = { context: systemContext("the home's people join and leave its chats").forWorkspace(String(homeId)) };
     const { departed, joined, everyoneChatId } = await seatJoined(records, home);
-    if (joined.length) await joinedNews({ chats, notices }, everyoneChatId, home);
+    if (joined.length) await joinedNews({ chats, notices }, everyoneChatId, homeId, home);
     for (const userId of departed) {
       await leaving(userId, home);
       const { left, deleted } = await chats.personLeft(userId, home);
       for (const { chatId, chatBotIds } of deleted) await chatRemoved(homeId, chatId, chatBotIds);
-      await tellEach(notices, departureNews(String(userId), { left, deleted }, await chats.peopleOf(left, home)));
+      await tellEach(notices, homeId, departureNews(String(userId), { left, deleted }, await chats.peopleOf(left, home)));
     }
     return { joined, departed };
   }
@@ -817,7 +820,7 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     unarchive,
     remove,
     changePlace,
-    ...readMarks({ chats, notices, tell, openChat, personOf }),
+    ...readMarks({ chats, notices, tell, openChat, homeOf, personOf }),
     typing,
     reorderPins,
     createSection,

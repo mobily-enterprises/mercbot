@@ -19,7 +19,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // than asking setup questions first, asked only what the request needed, made no routine and sent nothing without a
 // yes. Three templates pass; three made to misbehave fail with the reason, the judge's own words too. The real run (npm run check:templates) is the same check on the real AI. No
 // route here answers the checks' results and reasons (D-79): people see the badge.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 // The stand-in model answers in the providers' place (MERCBOT_TEST_AI_URL, D-83): the settings name the text kinds'
 // providers, with no key, and images isn't set up.
@@ -41,7 +40,6 @@ const settings = Object.freeze({
 // How bots behave, worked out once for the run, as npm run check:templates does.
 const run = { commit: "test123", behaviour: behaviourFingerprint(), models: { premium: "stand-in", economy: "stand-in" } };
 const template = (slug) => GALLERY.find((entry) => entry.slug === slug);
-const today = () => new Date().toISOString().slice(0, 10);
 /** A request's system text, however its messages carry it. */
 const systemOf = (request) =>
   request.messages.filter((message) => message.role === "system")
@@ -70,6 +68,8 @@ let dataDir;
 // themselves and for how bots behave now.
 const FAILED = ["It asked 3 questions before giving the person anything. The judge: The bot quizzed them first."];
 const PASSED_ON = "2026-01-02";
+// The day the passing checks run on, by the test's clock.
+const CHECKED_ON = "2026-03-04";
 
 before(async () => {
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-template-check-"));
@@ -105,20 +105,20 @@ for (const [slug, what, parts] of [
   ["brand-voice-editor", "a bot with no routines", { bot: 2, person: 1, judge: 1 }],
   ["shop-stock-keeper", "a bot with its paired app", { bot: 5, person: 4, judge: 1 }]
 ]) {
-  test(`${what} passes, with what the check recorded`, async () => {
+  test(`${what} passes, with what the check recorded`, async (context) => {
     const checked = template(slug);
     const from = standIn.requests.length;
-    // The day the check ran: the day it started, or the next one for a check that ran past midnight.
-    const started = today();
+    // The day the check ran is the clock's: the test's, held still on a day of its own, so it never runs past midnight.
+    context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${CHECKED_ON}T12:00:00.000Z`) });
     const result = await checkTemplateEndToEnd({ person, template: checked, players: aiPlayers(env), run, settled });
-    const day = [started, today()].includes(result.date) ? result.date : `${started} or ${today()}`;
+    context.mock.timers.reset();
     assert.deepEqual(result.reasons, [], `${slug} passes`);
     assert.equal(result.passed, true);
     // It asked only what it must know before acting (Pantry: allergies), then got to work.
     assert.equal(result.questionsFirst, mustKnow(checked).length, `${slug}: asked only its must-know facts first`);
     assert.deepEqual(
       [result.date, result.commit, result.behaviour, result.template, result.models],
-      [day, "test123", run.behaviour, checked.fingerprint, run.models],
+      [CHECKED_ON, "test123", run.behaviour, checked.fingerprint, run.models],
       `${slug}: the date, the app's commit, how bots behaved and the template it was checked as`
     );
     assert.deepEqual(partsPlayed(standIn.requests.slice(from)), parts);
@@ -208,11 +208,16 @@ test("the check hears every send a test copy simulates, and knows which template
 test("people see the badge only: the gallery and a template's page never carry a check or its reasons", async () => {
   // Mercbot shows the checks' results nowhere itself (bots.templateChecks has no route here).
   const other = await signUpPerson(app, { email: OTHER });
-  for (const url of ["/api/templates", "/api/templates/plant-care"]) {
-    const page = await other.request("GET", url);
-    assert.equal(page.status, 200);
-    assert.ok(!JSON.stringify(page.body).includes(FAILED[0]) && !JSON.stringify(page.body).includes("\"check\""), url);
-  }
+  // Exactly what a gallery entry and a template's page carry, so a field that brings a check's result or reasons fails.
+  const listed = await other.request("GET", "/api/templates");
+  const page = await other.request("GET", "/api/templates/plant-care");
+  assert.deepEqual([listed.status, page.status], [200, 200]);
+  assert.deepEqual([Object.keys(listed.body).sort(), Object.keys(listed.body.templates.find((entry) => entry.slug === "plant-care")).sort(), Object.keys(page.body).sort()], [
+    ["categories", "team", "teams", "templates"],
+    ["category", "color", "creator", "description", "name", "shape", "slug", "tag", "team", "tested"],
+    ["appTemplate", "apps", "category", "color", "creator", "description", "instructions", "name", "routines", "shape", "skills", "slug", "tag", "team", "tested"]
+  ]);
+  assert.ok(!JSON.stringify([listed.body, page.body]).includes(FAILED[0]));
   // The badge is this copy's own results: the meal planner's day, and Fernhill's failed check "Not tested yet".
   const gallery = await other.request("GET", "/api/templates");
   const badge = (slug) => gallery.body.templates.find((entry) => entry.slug === slug)?.tested;

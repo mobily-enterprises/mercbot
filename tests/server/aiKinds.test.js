@@ -222,10 +222,13 @@ test("a Flex call DeepInfra refused and then answered at Standard is no failure"
   let tries = 0;
   provider.answer = () => new Response("{}", { status: (tries += 1) === 1 ? 429 : 200 });
   await meter.track({ userId: "1" }, () => aiFetch(ALL, "background")("https://d", { body: JSON.stringify({ messages: [] }) }));
-  // jskit-test: fixed-wait - the window in which the meter would record the refused Flex call as a failure
-  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(tries, 2);
-  assert.deepEqual(kept, []);
+  // A failure the meter does keep, sent after: it's kept after anything the Flex call left to keep, so once it's in,
+  // the Flex call's refusal would be too.
+  provider.answer = () => new Response("Service unavailable", { status: 503 });
+  await meter.track({ userId: "1" }, () => aiFetch(ALL, "chat")("https://t", { body: "{}" }));
+  await recorded(kept, 1);
+  assert.deepEqual(kept, [{ kind: "premium", provider: "together", status: 503, message: "Service unavailable" }]);
 });
 
 test("DeepInfra's balance comes from its billing checklist; Together and Gemini report none", async () => {

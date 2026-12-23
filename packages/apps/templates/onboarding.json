@@ -613,7 +613,7 @@
         ]
       },
       {
-        "name": "Marking a starter as started welcomes them aboard",
+        "name": "Moving a preparing starter to their first week",
         "today": "2026-06-08",
         "given": [
           {

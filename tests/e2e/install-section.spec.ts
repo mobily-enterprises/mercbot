@@ -1,5 +1,5 @@
 import type { Browser, BrowserContextOptions, PlaywrightWorkerArgs } from "@playwright/test";
-import { expect, openShell, shell, skipPause, test, type Page, keepShot } from "./harness";
+import { HOME, expect, openShell, shell, skipPause, test, type Page, keepShot } from "./harness";
 
 // The invitation to install Mercbot (D-157): on a phone, a big section at the top of the home page for everyone, signed
 // in or not, every visit, until Mercbot runs as the installed app; its one button installs as the browser can there:
@@ -116,7 +116,7 @@ test.describe("on an Android phone", () => {
     const held = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    await page.route((url) => url.pathname === "/api/w/you/bots", async (route) => {
+    await page.route((url) => url.pathname === `/api${HOME}/bots`, async (route) => {
       await held;
       await route.continue();
     });

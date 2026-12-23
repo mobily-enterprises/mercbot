@@ -29,7 +29,7 @@ import { startShell } from "../tests/support/ownedHandles.mjs";
 import { testServerEnv } from "../tests/support/testEnv.mjs";
 import { runCaseSetup } from "./agentEvalCase.mjs";
 import { homeAtWork, homeChats, homeSeats, makeEvalHome, makeEvalPerson, openEvalDatabase } from "./agentEvalDatabase.mjs";
-import { createEvalRecorder } from "./agentEvalMeter.mjs";
+import { createEvalRecorder, runCounts } from "./agentEvalMeter.mjs";
 import { startLookServer } from "./agentEvalServer.mjs";
 import { median } from "./evalMedian.mjs";
 
@@ -215,19 +215,8 @@ const botReply = (messages) => messages.filter((message) => message.role === "bo
  * of the bot's seats given (chat_bots ids), and whether the reply leaked the model's own markup.
  */
 async function runFigures(messages, seats, reply) {
-  const toolCalls = messages.flatMap((message) => message.body?.transcript || []).flatMap((message) => (Array.isArray(message.content) ? message.content.filter((part) => part.type === "tool-call") : [])).length;
-  const tokens = usage.reduce((sum, event) => sum + (event.cacheHit || 0) + (event.cacheMiss || 0) + (event.output || 0), 0);
-  const cost = usage.reduce((sum, event) => sum + event.costNano, 0) / 1e9;
   const goal = await knex("agent_goals").whereIn("conversation_id", seats).orderBy("id", "desc").first();
-  return {
-    toolCalls,
-    tokens,
-    cost: Number(cost.toFixed(4)),
-    goal: goal ? `${goal.status}/${goal.rounds}` : "-",
-    leaked: /｜DSML｜|<parameter|<｜|<invoke|<budget:/u.test(reply),
-    steps: usage.filter((event) => event.kind === "model").length,
-    cached: Math.round(100 * usage.reduce((sum, event) => sum + (event.cacheHit || 0), 0) / Math.max(1, usage.reduce((sum, event) => sum + (event.cacheHit || 0) + (event.cacheMiss || 0), 0)))
-  };
+  return { ...runCounts(messages, usage, reply), goal: goal ? `${goal.status}/${goal.rounds}` : "-" };
 }
 
 async function runCase(name, attempt) {

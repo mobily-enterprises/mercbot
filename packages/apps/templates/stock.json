@@ -280,9 +280,21 @@
                 "Printer paper",
                 "3 left",
                 "Coffee beans",
-                "12 left",
-                "Running low"
+                "12 left"
+              ],
+              "hides": [
+                "Nothing's running low."
               ]
+            }
+          },
+          {
+            "press": "(open an item)",
+            "list": "Running low",
+            "row": {
+              "name": "Printer paper"
+            },
+            "expect": {
+              "screen": "item"
             }
           }
         ]

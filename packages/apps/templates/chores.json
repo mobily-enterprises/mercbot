@@ -508,6 +508,28 @@
           "expect": {
             "made": 0
           }
+        },
+        {
+          "name": "a chore not yet approved makes none",
+          "input": {
+            "id": "1"
+          },
+          "today": "2026-06-08",
+          "records": {
+            "chores": [
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-08",
+                "status": "Done",
+                "repeat": "Every day"
+              }
+            ]
+          },
+          "expect": {
+            "made": 0
+          }
         }
       ]
     }
@@ -1066,6 +1088,136 @@
               ],
               "hides": [
                 "Wash the car"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Approving a daily chore with no due day makes the next one due tomorrow",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "chores",
+            "values": {
+              "task": "Feed the cat",
+              "who": "Maya",
+              "points": 3,
+              "status": "Done",
+              "repeat": "Every day"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/content/1/leading/checkbox/do",
+            "row": {
+              "task": "Feed the cat"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "chores",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                },
+                {
+                  "table": "chores",
+                  "action": "create",
+                  "values": {
+                    "task": "Feed the cat",
+                    "due": "2026-06-09",
+                    "status": "To do",
+                    "repeat": "Every day"
+                  }
+                }
+              ],
+              "shows": [
+                "Tomorrow",
+                "Feed the cat"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking an approved chore as not done takes away the next one it made",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "chores",
+            "values": {
+              "task": "Feed the cat",
+              "who": "Maya",
+              "points": 3,
+              "due": "2026-06-08",
+              "status": "Done",
+              "repeat": "Every day"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/content/1/onOpen",
+            "row": {
+              "task": "Feed the cat"
+            },
+            "expect": {
+              "screen": "chore"
+            }
+          },
+          {
+            "press": "Approve",
+            "expect": {
+              "saved": [
+                {
+                  "table": "chores",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                },
+                {
+                  "table": "chores",
+                  "action": "create",
+                  "values": {
+                    "due": "2026-06-09",
+                    "status": "To do"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "press": "Mark as not done",
+            "expect": {
+              "saved": [
+                {
+                  "table": "chores",
+                  "action": "update",
+                  "values": {
+                    "status": "To do"
+                  }
+                },
+                {
+                  "table": "chores",
+                  "action": "markObsolete"
+                }
+              ],
+              "notify": "Back on the list."
+            }
+          },
+          {
+            "screen": "chores",
+            "expect": {
+              "shows": [
+                "Today",
+                "Feed the cat"
+              ],
+              "hides": [
+                "Tomorrow"
               ]
             }
           }

@@ -33,6 +33,15 @@ vi.mock("../../src/components/mercbot/chatsApi.js", async (importOriginal) => {
     }
   };
 });
+// A folder a bot made, with something put in it since: its Undo is refused before anything is removed.
+vi.mock("../../src/components/mercbot/filesApi.js", () => ({
+  filesApi: {
+    list: vi.fn(async () => ({ entries: [{ name: "notes.txt", type: "file" }] })),
+    remove: vi.fn(async () => {
+      throw new Error("A folder with something in it is never removed.");
+    })
+  }
+}));
 vi.mock("../../src/components/mercbot/useBlocks.js", () => ({ useBlocks: () => ({ isBlocked: () => false }) }));
 vi.mock("../../src/components/apps/MercbotViewCard.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => ({ default: { render: () => null } }));
@@ -40,8 +49,9 @@ vi.mock("../../src/components/apps/MercbotAppDraftCard.vue", () => ({ default: {
 vi.mock("../../src/components/apps/MercbotFieldRemovalCard.vue", () => ({ default: { render: () => null } }));
 const { default: MercbotHireCard } = await import("../../src/components/mercbot/MercbotHireCard.vue");
 const { default: MercbotTimeline } = await import("../../src/components/mercbot/MercbotTimeline.vue");
-const { hireRequest } = await import("../../src/components/mercbot/hireCard.js");
-const { undoBotChange } = await import("../../src/components/mercbot/botUndo.js");
+const { default: MercbotUndoChip } = await import("../../src/components/mercbot/MercbotUndoChip.vue");
+const { hireRequest, hireStanding } = await import("../../src/components/mercbot/hireCard.js");
+const { FOLDER_IN_USE, undoBotChange } = await import("../../src/components/mercbot/botUndo.js");
 const { MERCBOT_CHAT_KEY } = await import("../../src/components/mercbot/shellChat.js");
 
 const PENNY = { key: "library:bookkeeper", library: "bookkeeper", name: "Penny", tag: "bookkeeper", description: "Keeps your books tidy.", shape: "cloud", color: "#2E7D32", inHome: false };
@@ -120,6 +130,36 @@ describe("the Hire card", () => {
     });
   });
 
+  describe("where a suggested bot stands", () => {
+    const following = (archivedAt) => ({ id: "31", name: "Penny", template: { source: "library", tag: "bookkeeper" }, archivedAt });
+    const none = new Set();
+
+    it("is added once this card added it, whatever the home's bots say", () => {
+      expect(hireStanding(PENNY, { added: new Set([PENNY.key]), bots: [following("2026-12-01T00:00:00.000Z")] })).toBe("added");
+    });
+
+    it("is here when a live bot of the home follows its Mercbot template", () => {
+      expect(hireStanding(PENNY, { added: none, bots: [following("2026-12-01T00:00:00.000Z"), following(null)] })).toBe("here");
+    });
+
+    it("is away when the only bots following its Mercbot template are archived", () => {
+      expect(hireStanding(PENNY, { added: none, bots: [following("2026-12-01T00:00:00.000Z")] })).toBe("away");
+    });
+
+    it("goes by what the card was made with while the home's bots load, or for a home's own bot", () => {
+      expect([
+        hireStanding(SCOUT, { added: none }),
+        hireStanding({ ...SCOUT, archivedInHome: true }, { added: none }),
+        hireStanding(PENNY, { added: none }),
+        hireStanding({ ...COOK, inHome: true }, { added: none, bots: [] })
+      ]).toEqual(["here", "away", "open", "here"]);
+    });
+
+    it("is open when no bot of the home follows its Mercbot template", () => {
+      expect(hireStanding(PENNY, { added: none, bots: [{ id: "32", name: "Scout", template: { source: "library", tag: "researcher" }, archivedAt: null }] })).toBe("open");
+    });
+  });
+
   it("sends a Mercbot template by its name, a home's own by its id with the look it was shown in", () => {
     expect([hireRequest(PENNY), hireRequest(COOK)]).toEqual([{ library: "bookkeeper" }, { home: "12", name: "Cook", shape: "puff", color: "#E65100" }]);
   });
@@ -160,6 +200,33 @@ describe("the Undo of a bot change made by asking", () => {
     const { calls, bots } = routes();
     await undoBotChange({ op: "archiveBot", botId: "31" }, { bots });
     expect(calls).toEqual([["archive", "31"]]);
+  });
+});
+
+describe("the Undo chip on a bot's change line, refused", () => {
+  /** The chip pressed once over `undo`: what it then shows, and the words the page was told of the failure. */
+  async function pressed(undo) {
+    const told = [];
+    const shell = { updateChat: () => {}, reportFailure: (words) => told.push(words) };
+    const { html } = await renderedWithPresses(MercbotUndoChip, { undo }, { provide: { [MERCBOT_CHAT_KEY]: shell }, drive: (setup) => setup.press() });
+    return { told, undo: buttonNamed(html, "Undo"), undone: wordsIn(html, /class="mb-timeline__event-link"/u) };
+  }
+
+  it("says a folder with something in it since stays, and offers Undo again", async () => {
+    expect(await pressed({ op: "removeFolder", botId: "7", path: "Reports", chatId: "20" }))
+      .toEqual({ told: [FOLDER_IN_USE], undo: { type: "button", class: "mb-timeline__event-link" }, undone: ["Undo"] });
+  });
+
+  it("says the server's refusal in its words, and offers Undo again", async () => {
+    roomRefuses = Object.assign(new Error("Bots can't join an archived room."), { status: 409 });
+    expect(await pressed({ op: "addBot", chatId: "20", botId: "31" }))
+      .toEqual({ told: ["Bots can't join an archived room."], undo: { type: "button", class: "mb-timeline__event-link" }, undone: ["Undo"] });
+  });
+
+  it("says it didn't work when the server gave no words, and offers Undo again", async () => {
+    roomRefuses = new Error("fetch failed");
+    expect(await pressed({ op: "addBot", chatId: "20", botId: "31" }))
+      .toEqual({ told: ["That didn't work. Try again."], undo: { type: "button", class: "mb-timeline__event-link" }, undone: ["Undo"] });
   });
 });
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rememberWayBack, takeWayBack } from "../../src/components/mercbot/signInReturn.js";
 
 // Where a sign-in that takes the tab (on a phone, D-110) comes back to: Connect apps on its app, where the person was;
@@ -14,7 +14,6 @@ beforeEach(() => {
   });
   vi.stubGlobal("window", { location: { pathname: "/w/rossi", search: "?member=bot:7" }, sessionStorage: globalThis.sessionStorage });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("a sign-in's way back", () => {
   it("from Connect accounts, is where the person was, with Connect accounts open on its app", () => {

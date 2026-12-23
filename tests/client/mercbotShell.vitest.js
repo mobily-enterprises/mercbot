@@ -216,6 +216,6 @@ function shellKeys() {
   });
   return {
     keys, selected, closed, held: () => state.positionHints.value,
-    unmount: () => { mounted.unmount(); vi.unstubAllGlobals(); }
+    unmount: () => mounted.unmount()
   };
 }

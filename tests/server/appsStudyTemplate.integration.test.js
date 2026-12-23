@@ -14,11 +14,12 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 const BEFORE = await templateBefore("studyTemplateBefore.json");
 
 // The old app, installed, published and given its records in the suite's hook; the test is the update and what shows.
-// Time limit: 25 s, the suite's own: the run's 10 s for each test bounds a suite too, its hook and its test together, so
-// the test's own 20 s never applied, and a busy whole run stopped the suite at 10 s with its update half done (its
-// after hooks tearing the home down under it). The hook's install and publish took 1.1 to 1.4 s alone, the suite 3.4 to
-// 5.2 s alone and 6.6 s beside five of the slowest files (f38-load1.log), 22 Dec 2026: the test's 20 s and the hook's.
-describe("an app on the old Study", { timeout: 25_000 }, () => {
+// Time limit: 15 s, the suite's own: the run's 10 s for each test bounds a suite too, its hook and its test together,
+// and a busy whole run once stopped the suite at 10 s with its update half done. Measured 23 Dec 2026: the hook 1.0 to
+// 2.3 s, the suite 4.3 to 4.7 s alone, 5.6 s beside five template files (carryE/i3-*.log) and 6.7 s in the whole mercbot run. The
+// update's own work (its upgrade and the new version's app tests, run once, D-175) is most of it; Study's 88 script
+// tests take 0.1 s.
+describe("an app on the old Study", { timeout: 15_000 }, () => {
   const cleanup = cleanupStack({ after });
   let home, ctx, app, takeUpdate, book, course, unit, water, light, question;
   before(async () => {
@@ -39,10 +40,7 @@ describe("an app on the old Study", { timeout: 25_000 }, () => {
     await gate.create(ctx, "study_progress", { course: course.id, lesson: water.id, done: true, finished: "2026-11-27" });
   });
 
-  // Time limit: 20 s, its own: the template's update, its behaviour, is its work, and with it Study's scripts' own
-  // tests run as its new version is saved and published; measured 9.9 s with 10 files at a time (tl-diag-node.log),
-  // 8.2 s with 12 (tl-node.log) and 5.2 s with 9 (tl-node-rerun.log), 12 Dec 2026.
-  test("takes the new one and keeps its books, courses and progress, each where it shows", { timeout: 20_000 }, async () => {
+  test("takes the new one and keeps its books, courses and progress, each where it shows", async () => {
     const result = await takeUpdate();
     assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
     const read = (screen, query, params = {}) => home.apps.runtime.query(ctx, { slug: app.slug, screen, query, params });

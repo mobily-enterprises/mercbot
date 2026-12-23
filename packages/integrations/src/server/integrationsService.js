@@ -164,6 +164,34 @@ export function secretInput(input) {
 /** @typedef {ReturnType<typeof import("./connections.js").createConnections>} Connections */
 
 /**
+ * The catalogue's apps looked up, read from no table: `app` an app's entry by its id, `appName` its name and `appNamed`
+ * the one a bot names.
+ * @param {Array<Record<string, any>>} catalogue
+ */
+function catalogueLookups(catalogue) {
+  /** An app's catalogue entry (its name, logo, colour, sign-in and actions), or null; read from no table. */
+  function app(id) {
+    return catalogue.find((entry) => entry.id === id) || null;
+  }
+
+  /** An app's name, for things that list apps by id (the apps a bot's chat has connected). */
+  function appName(id) {
+    return app(id)?.name || id;
+  }
+
+  /** The app a bot names: by its id or its name, else the first whose name holds the words; or null (a blank name too). */
+  function appNamed(wanted) {
+    const name = String(wanted || "").trim().toLowerCase();
+    if (!name) return null;
+    return catalogue.find((entry) => entry.name.toLowerCase() === name || entry.id === name) ||
+      catalogue.find((entry) => entry.name.toLowerCase().includes(name)) ||
+      null;
+  }
+
+  return { app, appName, appNamed };
+}
+
+/**
  * Connect apps (D-31, D-33, D-111): the catalogue with the apps on the home's list and the home's
  * accounts, each person's switches on each app's actions, and the skills bots learn. Its `connections`
  * sign accounts in and give bot tools a provider key (accessToken) when they call an app.
@@ -189,6 +217,7 @@ export function createIntegrationsService({
   resources, accounts, catalogue, connections, profiles, systemContext, streams, addressOf, watches
 }) {
   const { homePlugins, userSkills, appInterest, pluginActionsOff } = resources;
+  const { app, appName, appNamed } = catalogueLookups(catalogue);
 
   function plugin(pluginId) {
     const found = app(pluginId);
@@ -595,25 +624,6 @@ export function createIntegrationsService({
     }
     const removed = [...offered].filter(([id, apps]) => apps.every((app) => skip[id]?.includes(app))).map(([id]) => id);
     return { skip, removed, turnedOff, connected: [...connected] };
-  }
-
-  /** An app's catalogue entry (its name, logo, colour, sign-in and actions), or null; read from no table. */
-  function app(id) {
-    return catalogue.find((entry) => entry.id === id) || null;
-  }
-
-  /** An app's name, for things that list apps by id (the apps a bot's chat has connected). */
-  function appName(id) {
-    return app(id)?.name || id;
-  }
-
-  /** The app a bot names: by its id or its name, else the first whose name holds the words; or null (a blank name too). */
-  function appNamed(wanted) {
-    const name = String(wanted || "").trim().toLowerCase();
-    if (!name) return null;
-    return catalogue.find((entry) => entry.name.toLowerCase() === name || entry.id === name) ||
-      catalogue.find((entry) => entry.name.toLowerCase().includes(name)) ||
-      null;
   }
 
   /**

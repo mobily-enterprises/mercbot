@@ -1,24 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { asMember, asOwner } from "../support/templateTests.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
+import { asMember } from "../support/templateTests.mjs";
 
 // What a ready-made app's lists leave out (their `where`, run by the data gate on the test database): Appointments'
 // Calendar never shows a cancelled appointment, and Contacts' People finds a person by a piece of their name or by one
 // of their tags, and Only mine shows only the people the person using it looks after.
 
-/** A home of its own with `templateKey`'s app installed and published: its cleanup, home, gate, ctx and list reader. */
+/** `templateKey`'s app afresh (freshTemplateApp), with `shown`: one field of each record `name` lists on `screen`, with the screen's state as `state` says. */
 async function installed(context, slug, templateKey) {
-  const cleanup = cleanupStack(context);
-  const home = await appsHome(cleanup, { slug });
-  const ctx = await asOwner(home);
-  const { app, errors } = await home.apps.installTemplate(ctx, templateKey);
-  assert.deepEqual(errors, []);
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  /** One field of each record `name` lists on `screen`, with the screen's state as `state` says. */
-  const shown = async (screen, name, field, state = {}) => (await home.apps.runtime.query(ctx, { slug: app.slug, screen, query: name, state })).records.map((row) => row[field]);
-  return { cleanup, home, gate: home.apps.gate, ctx, shown };
+  const fresh = await freshTemplateApp(context, templateKey, slug);
+  const { runtime, ctx, app } = fresh;
+  const shown = async (screen, name, field, state = {}) => (await runtime.query(ctx, { slug: app.slug, screen, query: name, state })).records.map((row) => row[field]);
+  return { ...fresh, shown };
 }
 
 test("Appointments' Calendar shows every appointment but a cancelled one", async (context) => {

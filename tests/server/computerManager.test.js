@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
@@ -215,13 +216,18 @@ test("a wake refused because every computer here stayed busy is a 503 refusal wi
 });
 
 // A wake starts the computer's display (Xvfb) while its saved browser is put back (D-19): neither needs the other, so
-// the person waits for the longer of the two, not both. The display here is a stand-in that starts only once the
-// restore has begun, then exits: one waiting on the other would never get there.
+// the person waits for the longer of the two, not both. The display here is a stand-in that ends (as a display that
+// failed) the moment the restore begins, told through a pipe: a display waited on before the restore would wait on the
+// pipe, and start, after 10 s.
 test("a wake starts the computer's display while its saved browser is put back, not after", async (context) => {
   const dir = await tempFolder(context, "mb-wake-together-");
   const restoring = path.join(dir, "restoring");
+  assert.equal(spawnSync("mkfifo", [restoring]).status, 0);
+  // Held open here, so the restore's line waits in the pipe for the display, whichever of them comes first.
+  const pipe = await open(restoring, "r+");
+  context.after(() => pipe.close());
   const display = path.join(dir, "xvfb.sh");
-  await writeFile(display, `#!/bin/sh\nfor i in $(seq 1 100); do [ -e '${restoring}' ] && exit 1; sleep 0.05; done\nexit 0\n`);
+  await writeFile(display, `#!/usr/bin/env bash\nread -r -t 10 _ < '${restoring}' && exit 1\nexit 0\n`);
   await chmod(display, 0o755);
   const restored = [];
   const warned = context.mock.method(console, "warn", () => {});
@@ -232,7 +238,7 @@ test("a wake starts the computer's display while its saved browser is put back, 
       save: async () => {},
       restore: async (computerId) => {
         restored.push(computerId);
-        await writeFile(restoring, "");
+        await pipe.write("restoring\n");
         return { cookies: [], url: "" };
       }
     }

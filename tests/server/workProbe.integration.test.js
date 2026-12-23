@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { createTestResourceRuntime } from "@jskit-ai/resource-runtime/test";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { createPolicyRepository } from "../../packages/bots/src/server/records/policyRepository.js";
@@ -16,6 +16,10 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testBot, testHome } from "../support/homes.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 
+// One connection pool for the file, closed after every test's own cleanup has run.
+const knex = await connectTestDatabase();
+after(() => knex.destroy());
+
 // The handle calls the bots' work makes, on PostgreSQL: claim() with SKIP LOCKED and a custom `due`
 // filter, patchWhere with now() + make_interval bound as a value, a jsonb merge as a value,
 // createMany upserts on bot_policies (a person's in a home), and deleteWhere's count. Each bot is in its direct chat
@@ -25,9 +29,7 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 const FEATURE = "mercbot.bots.records";
 
 async function setup(context) {
-  const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   const runtime = await createTestResourceRuntime({ knex });
   const handles = await runtime.own(FEATURE, [
     { resource: botRequestResource, searchSchema: REQUEST_SEARCH },

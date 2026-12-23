@@ -40,12 +40,14 @@ export function earliest(...times) {
  * Starts a loop that looks at once, then whenever it's woken and whenever its sleep ends. `look` does the work it finds
  * and answers when to look again: a time (milliseconds since 1970, or a Date) or nothing, for the fallback. A wake while
  * a look runs has it look again as soon as it ends. With `onTheMinute`, the fallback ends just past the next whole
- * minute, so work due on a whole minute (a routine's or a timetable's next run) is found when it falls due.
+ * minute, so work due on a whole minute (a routine's or a timetable's next run) is found when it falls due. `looked`
+ * settles once its first look (and any look a wake during it asked for) has ended, whatever it answered: what the loop
+ * had to claim as it started is claimed by then.
  * @param {object} settings
  * @param {() => Promise<number | Date | null | undefined>} settings.look
  * @param {(error: unknown) => void} [settings.failed] hears a look that threw; it's tried again after RETRY_MS
  * @param {boolean} [settings.onTheMinute]
- * @returns {{ wake: () => void, wakeAt: (at: number) => void, stop: () => Promise<void> }}
+ * @returns {{ wake: () => void, wakeAt: (at: number) => void, stop: () => Promise<void>, looked: Promise<void> }}
  */
 export function startWakeLoop({ look, failed = () => {}, onTheMinute = false }) {
   let stopped = false;
@@ -55,6 +57,10 @@ export function startWakeLoop({ look, failed = () => {}, onTheMinute = false }) 
   let timerAt = Infinity;
   // A time wakeAt named while a look ran: the sleep after it ends no later.
   let asked = Infinity;
+  let lookedOnce;
+  const looked = new Promise((resolve) => {
+    lookedOnce = resolve;
+  });
 
   /** Sleeps until `at`, a time in milliseconds, unless already asleep until sooner. */
   function sleepUntil(at) {
@@ -99,6 +105,7 @@ export function startWakeLoop({ look, failed = () => {}, onTheMinute = false }) 
       }
     })().then((next) => {
       running = null;
+      lookedOnce();
       const at = Math.min(next, asked);
       asked = Infinity;
       sleepUntil(at);
@@ -124,6 +131,7 @@ export function startWakeLoop({ look, failed = () => {}, onTheMinute = false }) 
   return Object.freeze({
     wake,
     wakeAt,
-    stop
+    stop,
+    looked
   });
 }

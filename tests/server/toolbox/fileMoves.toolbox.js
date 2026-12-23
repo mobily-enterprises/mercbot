@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { seedChat } from "../../support/chatFixtures.mjs";
 import { startFakeDrive } from "../../support/fakeDrive.mjs";
@@ -289,7 +290,7 @@ test("a server killed in the middle of a move: another server carries it on, and
   const migrations = process.env.MERCBOT_TEST_PACKAGE_MIGRATIONS;
   const childEnv = { ...testServerEnv(), ...(migrations ? { MERCBOT_TEST_PACKAGE_MIGRATIONS: migrations } : {}) };
   const other = spawn(process.execPath, [
-    path.resolve("tests/support/moveServer.mjs"),
+    fileURLToPath(new URL("../../support/moveServer.mjs", import.meta.url)),
     JSON.stringify({ env, homeId, userId: pat, choice: { kind: "drive", accountId: patDrive.id } })
   ], { detached: true, stdio: ["ignore", "ignore", "inherit"], env: childEnv });
   const exited = new Promise((resolve) => other.once("exit", resolve));

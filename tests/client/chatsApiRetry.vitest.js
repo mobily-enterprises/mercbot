@@ -3,7 +3,7 @@ import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 
 // Sending a message and asking for the bots' reply are repeated when a server went away mid-request (D-19): when nothing
 // answered (status 0) or a gateway did (502, 503, 504), after pauses of 1, 2, 4 and 8 seconds on the test's clock, then
-// once more; a refusal (4xx) or the server's own failure (500, 501) is never repeated. The HTTP client is a stand-in that
+// once more; a refusal (4xx) or any other server failure (500, 501, 505 and above) is never repeated. The HTTP client is a stand-in that
 // fails each request as the test says, then answers.
 const server = vi.hoisted(() => ({ posts: [], failures: [] }));
 vi.mock("../../src/components/mercbot/httpClient.js", () => ({
@@ -76,6 +76,18 @@ describe("sending a message the server refused or failed", () => {
     server.failures = [501];
     const { counts, ended } = await followed(chatsApi.send("4", { text: "Hi", clientId: "c1" }), [15000]);
     expect([counts, ended]).toEqual([[1, 1], { refused: 501 }]);
+  });
+
+  it("sends it once for a server failure above the gateway's (505)", async () => {
+    server.failures = [505];
+    const { counts, ended } = await followed(chatsApi.send("4", { text: "Hi", clientId: "c1" }), [15000]);
+    expect([counts, ended]).toEqual([[1, 1], { refused: 505 }]);
+  });
+
+  it("sends it once when the server has no room (507)", async () => {
+    server.failures = [507];
+    const { counts, ended } = await followed(chatsApi.send("4", { text: "Hi", clientId: "c1" }), [15000]);
+    expect([counts, ended]).toEqual([[1, 1], { refused: 507 }]);
   });
 });
 

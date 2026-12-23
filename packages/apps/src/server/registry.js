@@ -932,7 +932,7 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
   async function renameField(actor, fieldId, input, options) {
     const field = await appFields.withTransaction(options, async (txOptions) => {
       const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
-      if (!record) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
+      if (!record || record.obsoleteAt) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
       const table = await liveTable(record.tableId, txOptions, { ofField: true });
       const changes = {};
       if (input?.key !== undefined) {

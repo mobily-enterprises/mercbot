@@ -10,23 +10,28 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // sidebar (list with "Ask Otto", edit, a Stages chart, a public contact form), and a draft that adds
 // a Notes column. The test target's AI is the stand-in model, so Otto's replies only say so. A button's task for a bot
 // runs in the presser's direct chat with it; Ask the Builder opens the app's own chat with the home's Builder (D-41, D-112).
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/apps.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/apps.spec.ts
 // Each test changes that data (a record edited, the draft published, the Notes field removed, records imported, the
 // home's look and Builder chosen, a script run and its address added) on the fixtures' home as it was before the test,
 // once its first open has made what it makes (To-dos, Calendar and Planner), which is put back after it (keepHome), so
 // each test starts from the same home, runs alone, and the files after this one on the same Test Preview find the home as
-// every other file does, which each test checks.
+// every other file does, which each test checks. A test tagged READS only opens and reads the fixtures' home, so it keeps
+// no copy of it to put back.
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
 
+/** The tag of a test that changes nothing in the fixtures' home, so it needs no copy to put back. */
+const READS = { tag: "@reads" };
 let knexOfHome: ReturnType<typeof connectTestDb> | null = null;
 let fixturesHome: Awaited<ReturnType<typeof keepHome>> | null = null;
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.tags.includes(READS.tag)) return;
   knexOfHome = connectTestDb();
   fixturesHome = await keepHome(page, knexOfHome, HOME.slice("/w/".length));
 });
-test.afterEach(async ({ page }) => {
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.tags.includes(READS.tag)) return;
   try {
     // Away from the home first, so the page reads nothing of it while it's put back.
     if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
@@ -300,7 +305,7 @@ test("removing a field asks first, then takes it out of the table and the app", 
   await expect(headings(page)).toHaveText(["Name", "Email", "Stage", "Visits", "Spent"]);
 });
 
-test("a chart shows the totals of a query", async ({ page }, testInfo) => {
+test("a chart shows the totals of a query", READS, async ({ page }, testInfo) => {
   // The chart draws its bars at once rather than growing them in, so the screenshot shows them.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${HOME}/apps/contacts/stages`);
@@ -377,18 +382,20 @@ test("a template installs ready to use, pinned when the person says so", async (
   const { apps, pins } = await api.get("/apps");
   const installed = apps.find((one: { templateKey: string }) => one.templateKey === "crm");
   expect(pins).toEqual([...pinnedBefore, installed.id]);
-  // Deals: the sample's two, each under its stage, and what each stage is worth beside them.
+  // Deals: the sample's two, each under its stage, and what each stage is worth beside them, in the home's currency
+  // (D-337: the owner's preferred one when the home was made, US dollars here).
   await app.getByRole("link", { name: "Deals" }).first().click();
   await expect.poll(() => groupsOf(app)).toEqual([["Proposal", "Website refresh"], ["Won", "Support plan"]]);
   await expect.poll(async () => (await app.getByRole("complementary", { name: "By stage" }).innerText()).replace(/\s+/gu, " ").trim())
-    .toBe("Worth, by stage Proposal · 1 4,800.00 Won · 1 1,200.00");
+    .toBe("Worth, by stage Proposal · 1 $4,800.00 Won · 1 $1,200.00");
   // The pipeline is each contact's stage, kept in the contacts' CRM extension (D-130); the sample puts its contacts
   // in it.
   await app.getByRole("link", { name: "Pipeline" }).first().click();
-  await expect.poll(() => groupsOf(app)).toEqual([["Customer", "Ben Okafor"], ["Qualified", "Ana Ruiz"]]);
+  // Its stages come in their choices' order (Lead, Qualified, ..., Customer: runtime.js), as a pipeline runs.
+  await expect.poll(() => groupsOf(app)).toEqual([["Qualified", "Ana Ruiz"], ["Customer", "Ben Okafor"]]);
   const chart = app.getByRole("img", { name: /^Bar chart of Worth, by stage: /u });
   await expect(chart).toBeVisible();
-  expect((await chart.getAttribute("aria-label"))!.replace(/^[^:]*: /u, "").split(", ").sort()).toEqual(["Customer 1,200.00", "Qualified 4,800.00"]);
+  expect((await chart.getAttribute("aria-label"))!.replace(/^[^:]*: /u, "").split(", ").sort()).toEqual(["Customer $1,200.00", "Qualified $4,800.00"]);
 });
 
 // The Leads fixture's scripts (tests/support/fixtures.mjs): grade, a formula function; top, a screen's data; promote, a
@@ -408,15 +415,18 @@ async function leads(page: Page) {
   return records.map((record: Record<string, unknown>) => ({ id: String(record.id), name: record[field("name")], stage: record[field("stage")], ref: record[field("ref")] }));
 }
 
-test("a formula function grades each lead in its column", async ({ page }) => {
+test("a formula function grades each lead in its column", READS, async ({ page }) => {
   await page.goto(`${HOME}/apps/leads`);
-  // grade(score), worked out in the browser's sandbox: A from 80, B from 50, else C.
-  await expect(page.getByRole("row", { name: /Dora Lee/u }).first()).toContainText("A");
-  await expect(page.getByRole("row", { name: /Eli Park/u }).first()).toContainText("B");
-  await expect(page.getByRole("row", { name: /Fay Moss/u }).first()).toContainText("C");
+  // grade(score), worked out in the browser's sandbox: A from 80, B from 50, else C, in each row's Grade cell (the
+  // table's third column: Name, Score, Grade).
+  const gradeOf = (name: RegExp) => page.getByRole("row", { name }).first().getByRole("cell").nth(2);
+  await expect(page.getByRole("columnheader").nth(2)).toHaveText("Grade");
+  await expect(gradeOf(/Dora Lee/u)).toHaveText("A");
+  await expect(gradeOf(/Eli Park/u)).toHaveText("B");
+  await expect(gradeOf(/Fay Moss/u)).toHaveText("C");
 });
 
-test("data worked out by a script lists the three best leads, best first", async ({ page }, testInfo) => {
+test("data worked out by a script lists the three best leads, best first", READS, async ({ page }, testInfo) => {
   await page.goto(`${HOME}/apps/leads`);
   // The second table, Top 3: the header and three leads, best first (Dora Lee 91, Gus Hill 77, Eli Park 64).
   const top = page.getByRole("table").nth(1);
@@ -561,7 +571,7 @@ test("a calculated total shows in each row, and the totals add up the worked-out
   await keepShot(page, testInfo.outputPath("orders-list.png"));
 });
 
-test("a record's page shows the app's named formula worked out for it", async ({ page }) => {
+test("a record's page shows the app's named formula worked out for it", READS, async ({ page }) => {
   await page.goto(`${HOME}/apps/orders`);
   await page.getByRole("row", { name: /Mug/u }).first().click();
   await expect(page.getByText("Mug: 60.00 with VAT", { exact: true })).toBeVisible();
@@ -579,7 +589,7 @@ test("a saved edit's total is worked out again in the list and the totals", asyn
   await expect.poll(() => totalsText(page)).toBe("Totals by item Desk · 1 250.00 Mug · 1 75.00 Total 325.00");
 });
 
-test("the Data tab can't sort by a calculated total, and a line says so", async ({ page }) => {
+test("the Data tab can't sort by a calculated total, and a line says so", READS, async ({ page }) => {
   await page.goto(`${HOME}/apps/data/orders`);
   await expect(page.getByRole("row", { name: /Mug/u })).toContainText("50.00");
   // A column that sorts is one the keyboard reaches (tabindex 0); the total is none.
@@ -602,7 +612,7 @@ test("the Data tab's new record works out a calculated total as it's typed", asy
   await keepShot(page, testInfo.outputPath("orders-data.png"));
 });
 
-test("Fields says what a calculated field can't do", async ({ page }) => {
+test("Fields says what a calculated field can't do", READS, async ({ page }) => {
   await page.goto(`${HOME}/apps/data/orders`);
   await page.getByRole("button", { name: "Fields" }).click();
   await expect(page.getByTestId("apps-fields-calculated-note")).toHaveText("Calculated fields aren't stored, so lists can't group by them, and filter or sort by one only when it's a number worked out by adding, subtracting, multiplying or dividing number fields. If you need more, ask the Builder for a stored field instead.");
@@ -621,7 +631,7 @@ test("removing a field a total is worked out from lists the apps using it and wa
   await expect(fields.getByRole("listitem").filter({ hasText: /^\s*Quantity\s*Number\s*Remove…\s*$/u })).toBeVisible();
 });
 
-test("on a phone the Data tab's buttons all fit, New record included", async ({ page }, testInfo) => {
+test("on a phone the Data tab's buttons all fit, New record included", READS, async ({ page }, testInfo) => {
   // The bar wraps onto a second line instead of pushing New record past the screen's edge.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${HOME}/apps/data/orders`);

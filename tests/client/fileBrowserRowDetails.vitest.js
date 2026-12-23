@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rendered, wordsIn } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // A file's row in the file browser (D-47) gives its size and when it last changed: the time for today, the day and month
 // for earlier this year, and the year too for another year; a folder's row gives neither. Today is the test's clock's
@@ -29,7 +30,8 @@ afterEach(() => vi.useRealTimers());
 describe("a file's row", () => {
   it("gives its size, with the time for today, the day for this year and the year for another", async () => {
     const { html } = await rendered(FileBrowser, {}, async (setup) => {
-      await vi.waitFor(() => expect(setup.current).toBeTruthy());
+      await nextTurn();
+      expect(setup.current).toBeTruthy();
     }, { clientWidth: 1280 });
     expect(wordsIn(html, /class="mb-files__meta"/u)).toEqual(["2 KB · 9:30 AM", "300 B · Mar 14", "1.5 MB · Jul 4, 2025"]);
   });

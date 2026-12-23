@@ -25,7 +25,10 @@ import { PROVIDERS } from "../../packages/integrations/src/server/oauth.js";
 // address book linked through the account is unlinked, its Google notices stopped, and its events, contacts, their links
 // and sources, their Activity and the calendar or book itself deleted, not put away. What came through another account,
 // a calendar a person unlinked before (kept as the home's own) and the home's own events stay. A stand-in answers for
-// Google Calendar and Google Contacts as appConnected.js's `run` does, and one for Google's revocation endpoint.
+// Google Calendar and Google Contacts as appConnected.js's `run` does, and one for Google's revocation endpoint. The
+// removal test's subtests are the ordered steps of one home losing its accounts, each starting where the one before
+// left it (the calendar account gone, then the contacts account, then a sync racing each): a failure is read from the
+// first subtest that fails.
 
 const VAULT = randomBytes(32).toString("base64");
 const CATALOGUE = Object.freeze([

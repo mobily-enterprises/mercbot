@@ -11,32 +11,30 @@ import { installFetch } from "../support/routeFetch.mjs";
 
 const SEAT = Object.freeze({ id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "private" } });
 
-/** The turn's tools with Pat's Google Contacts connected, whose every request the app never answers. */
+/**
+ * The turn's tools with Pat's Google Contacts connected, whose every request the app never answers; and `asked`, which
+ * settles once the tool's first request is sent, by when its two minutes are counting.
+ */
 function silentContacts(context) {
-  installFetch(context, () => new Promise(() => {}));
+  let sent;
+  const asked = new Promise((resolve) => (sent = resolve));
+  installFetch(context, () => (sent(), new Promise(() => {})));
   const integrations = {
     reachableAccounts: async () => [{ id: "1", pluginId: "google-contacts", name: "", label: "pat@example.com", status: "connected" }],
     connections: { accessToken: async () => accessOf("k") }
   };
-  return buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT })).tools;
+  return { tools: buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT })).tools, asked };
 }
-
-/** Lets every pending callback that isn't a timer run. */
-const settle = async () => {
-  for (let round = 0; round < 50; round += 1) await new Promise((resolve) => setImmediate(resolve));
-};
 
 for (const [action, what] of [["changes", "Reading the address book"], ["books", "Reading the address books"]]) {
   test(`contacts_info's ${action} stops waiting for an address book that doesn't answer after two minutes`, async (context) => {
     context.mock.timers.enable({ apis: ["setTimeout"] });
-    const tools = silentContacts(context);
-    const answer = tools.contactsInfo.execute({ action, bookId: "contactGroups/myContacts" }).then((value) => ({ value }), (error) => ({ error }));
-    await settle();
+    const { tools, asked } = silentContacts(context);
+    const answer = tools.contactsInfo.execute({ action, bookId: "contactGroups/myContacts" });
+    await asked;
     context.mock.timers.tick(2 * 60 * 1000);
-    await settle();
-    const settled = await Promise.race([answer, Promise.resolve({ waiting: true })]);
     // The bot's answer in words, never an error it's handed (connectedAppWords.test.js).
-    assert.deepEqual(settled.value, { error: `${what} is still going after two minutes and may yet finish. Look at what it was changing before you try it again.` });
+    assert.deepEqual(await answer, { error: `${what} is still going after two minutes and may yet finish. Look at what it was changing before you try it again.` });
   });
 }
 

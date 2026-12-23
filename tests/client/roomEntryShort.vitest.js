@@ -37,7 +37,6 @@ beforeEach(() => {
 afterEach(() => {
   for (const one of mounted.splice(0)) one.unmount();
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 /** The header's frames drawn until the room it was given is shown, and the flight after it played. */
@@ -77,18 +76,18 @@ describe("a room's cast stepping in", () => {
     const app = createSSRApp({ render: () => h(MercbotRoomScene, { chat: room("4"), me: "7", title: "Garden plans", guide: BOT, manages: true }) });
     app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
     const html = await renderToString(app);
-    return [...html.matchAll(/--mb-step:\s*([\d.]+s)/gu)].map((match) => match[1]);
+    // Each figure's delay, in seconds to the hundredth: Sam, Mercbot and Chef, then the "+" to invite (one place on,
+    // after the "+N more" a fuller room shows).
+    return [...html.matchAll(/--mb-step:\s*([\d.]+)s/gu)].map((match) => Number(match[1]).toFixed(2));
   };
 
   it("steps in one after another for the first few room entries", async () => {
     shellPreferences.roomEntries = 3;
-    const delays = await steps();
-    expect([delays.length > 1, new Set(delays).size]).toEqual([true, delays.length]);
+    expect(await steps()).toEqual(["0.45", "0.57", "0.69", "0.93"]);
   });
 
   it("appears together once room entry is short, every figure on one delay", async () => {
     shellPreferences.roomEntries = 4;
-    const delays = await steps();
-    expect([delays.length > 1, new Set(delays).size]).toEqual([true, 1]);
+    expect(await steps()).toEqual(["0.45", "0.45", "0.45", "0.45"]);
   });
 });

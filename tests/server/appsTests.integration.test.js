@@ -83,11 +83,13 @@ test("a failing expectation comes back in words: the test, its step, what was ex
     { name: "Typing milk adds it", ok: true }
   ]);
   assert.deepEqual([outcome.passed, outcome.line, capability.appTests.failureOf(outcome)], [false, "Tests: 1 of 3 pass", outcome.results[0].why]);
-  const shown = await capability.appTests.run(ctx, { slug: "pantry", tests: [{ name: "Sees bread", steps: [{ press: "Add (Enter)", typed: "milk", expect: { shows: ["bread"] } }] }, { name: "Hides milk", steps: [{ press: "Add (Enter)", typed: "milk", expect: { hides: ["milk"], notify: "Added bread" } }] }, { name: "Ends elsewhere", steps: [{ press: "Add (Enter)", typed: "milk", expect: { screen: "done" } }] }] });
+  const shown = await capability.appTests.run(ctx, { slug: "pantry", tests: [{ name: "Sees bread", steps: [{ press: "Add (Enter)", typed: "milk", expect: { shows: ["bread"] } }] }, { name: "Hides milk", steps: [{ press: "Add (Enter)", typed: "milk", expect: { hides: ["milk"], notify: "Added bread" } }] }, { name: "Ends elsewhere", steps: [{ press: "Add (Enter)", typed: "milk", expect: { screen: "done" } }] }, { name: "Sees bread at the end", steps: [{ press: "Add (Enter)", typed: "milk" }], expect: { shows: ["bread"] } }] });
   assert.deepEqual(shown.results.map((result) => result.why), [
     'Test "Sees bread", step 1: expected the screen list to show "bread"; it shows "Add", "milk".',
     'Test "Hides milk", step 1: expected the screen list not to show "milk", but it does.',
-    'Test "Ends elsewhere", step 1: expected to end on the screen done; it ended on list.'
+    'Test "Ends elsewhere", step 1: expected to end on the screen done; it ended on list.',
+    // A test's own expect, after its steps, is checked on the screen its last step leaves.
+    'Test "Sees bread at the end", step 1: expected the screen list to show "bread"; it shows "Add", "milk".'
   ]);
   const notice = await capability.appTests.run(ctx, { slug: "pantry", tests: [{ name: "Wrong notice", steps: [{ press: "Add (Enter)", typed: "milk", expect: { notify: "Added bread" } }] }] });
   assert.equal(notice.results[0].why, 'Test "Wrong notice", step 1: expected the notice "Added bread"; it said "Added milk".');

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
@@ -36,18 +36,22 @@ async function homeWithBot(knex, userId, name) {
 
 const refused = async (work) => work().then(() => null, (error) => ({ status: error.statusCode, code: error.code, message: error.message }));
 
+// One connection and the files' and websites' handles for the file, stopped after every test's own cleanup has run;
+// each test has its own homes, folders and websites.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { features } = await ownedHandles(knex, fileCleanup, { "mercbot.files": FILES_OWNS, "mercbot.websites": WEBSITES_OWNS });
+
 /** Everything the test needs: two homes with a bot each, their pages, the websites, and a folder for a site. */
 async function started(context, name) {
-  const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   const dir = await tempFolder(cleanup, `mercbot-${name}-`);
   const userId = String((await knex("users").orderBy("id").first())?.id);
   const home = await homeWithBot(knex, userId, name);
   const other = await homeWithBot(knex, userId, `${name}-elsewhere`);
   cleanup.after(() => knex("workspaces").whereIn("id", [home.homeId, other.homeId]).del());
   const store = fileStoreIn(path.join(dir, "files"));
-  const { features } = await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS, "mercbot.websites": WEBSITES_OWNS });
   const pages = createPages({ store, ...features["mercbot.files"], env: {} });
   const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
   // The person runs this copy, so may choose a folder on its computer (websites.test.js has the refusal), and storage
@@ -120,42 +124,48 @@ test("the first publish to a new website asks first, and puts nothing there", as
   assert.deepEqual(await fs.readdir(siteDir), []);
 });
 
-test("a folder website: a page published, published again, followed as it moves and goes, and unpublished", async (context) => {
-  const { siteDir, web, page, home, pages, websites, options, writePage } = await withFolder(context, "site-folder");
-  await websites.save({ kind: "folder", folder: siteDir, baseUrl: web.url }, options);
-
-  // Published: the page's copy at <base URL>/party/, read back at its address.
-  const first = await websites.publish({ ...page, confirmed: true }, options);
-  assert.equal(first.publication.url, `${web.url}party/`);
-  assert.deepEqual(first.check, { ok: true });
+test("a folder website: a page published is its copy at <base URL>/party/, its files with it and no script", async (context) => {
+  const { siteDir, web, first } = await withPublished(context, "site-folder");
+  assert.deepEqual([first.publication.url, first.check], [`${web.url}party/`, { ok: true }]);
   assert.deepEqual((await fs.readdir(path.join(siteDir, "party"))).sort(), [".mercbot-page.json", "index.html", "party.files"]);
   assert.equal(await fs.readFile(path.join(siteDir, "party", "party.files", "cake.png"), "utf8"), "CAKE");
   const index = await fs.readFile(path.join(siteDir, "party", "index.html"), "utf8");
   assert.match(index, /<h1>Party<\/h1><p>Saturday at eight\.<\/p><img src="party\.files\/cake\.png">/u);
   assert.doesNotMatch(index, /<script/u);
-  assert.equal(await (await fetch(first.publication.url)).text(), index, "the web server answers with it");
+});
+
+test("a folder website: a page published is read back at its address, and its state and the website say so", async (context) => {
+  const { siteDir, web, page, websites, options, first } = await withPublished(context, "site-folder-read");
+  const index = await fs.readFile(path.join(siteDir, "party", "index.html"), "utf8");
+  assert.equal(await (await fetch(first.publication.url)).text(), index);
   assert.deepEqual(await websites.state(page, options), { website: { baseUrl: web.url }, publication: first.publication, confirmFirst: false });
   assert.equal((await websites.describe(options)).website.confirmed, true);
+});
 
-  // Published again: it replaces the copy, and the files it no longer loads are gone.
+test("a folder website: a page published again replaces its copy, and the files it no longer loads go", async (context) => {
+  const { siteDir, page, websites, options, writePage, first } = await withPublished(context, "site-folder-again");
   await writePage(page.path, "<title>Party</title><h1>Party</h1><p>Saturday at nine.</p>");
   const second = await websites.publish(page, options);
   assert.deepEqual([second.publication.url, second.check], [first.publication.url, { ok: true }]);
   assert.deepEqual((await fs.readdir(path.join(siteDir, "party"))).sort(), [".mercbot-page.json", "index.html"]);
   assert.match(await fs.readFile(path.join(siteDir, "party", "index.html"), "utf8"), /Saturday at nine\./u);
+});
 
-  // The page moves: its publication goes with it, at the same address. It goes: its copy leaves the website.
+test("a folder website: a page that moves takes its publication with it, at the same address", async (context) => {
+  const { web, page, home, pages, websites, options } = await withPublished(context, "site-folder-moved");
   const moved = "/files/bot/Pages/party-time.html";
   await pages.pathChanged({ homeId: home.homeId, botId: home.botId, from: page.path, to: moved });
-  assert.equal((await websites.state({ ...home, path: moved }, options)).publication.url, `${web.url}party/`);
-  assert.equal((await websites.state(page, options)).publication, null);
-  await pages.pathChanged({ homeId: home.homeId, botId: home.botId, from: moved, to: null });
-  assert.deepEqual(await fs.readdir(siteDir), [], "the deleted page's copy is gone");
-  assert.equal((await websites.state({ ...home, path: moved }, options)).publication, null);
+  assert.deepEqual([(await websites.state({ ...home, path: moved }, options)).publication.url, (await websites.state(page, options)).publication], [`${web.url}party/`, null]);
+});
 
-  // Unpublished: its folder is gone; then the website can be removed.
-  await websites.publish({ ...page, confirmed: true }, options);
-  assert.deepEqual(await fs.readdir(siteDir), ["party"]);
+test("a folder website: a page deleted takes its copy off the website", async (context) => {
+  const { siteDir, page, home, pages, websites, options } = await withPublished(context, "site-folder-gone");
+  await pages.pathChanged({ homeId: home.homeId, botId: home.botId, from: page.path, to: null });
+  assert.deepEqual([await fs.readdir(siteDir), (await websites.state(page, options)).publication], [[], null]);
+});
+
+test("a folder website: a page unpublished leaves it, and then the website can be removed", async (context) => {
+  const { siteDir, web, page, home, websites, options } = await withPublished(context, "site-folder-unpublished");
   assert.deepEqual(await websites.unpublish(page, options), { website: { baseUrl: web.url }, publication: null, confirmFirst: false });
   assert.deepEqual(await fs.readdir(siteDir), []);
   assert.deepEqual(await websites.remove(home.homeId, options), { website: null });

@@ -20,7 +20,7 @@ test("an app on the old Meeting notes and actions takes the new template and kee
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
   assert.deepEqual(await records(["meetings", "meeting_actions"]), before, "every record exactly as it was");
   assert.deepEqual(await shown("actions", "meeting_actions_shown", "action"), ["Minutes"]);
-  assert.deepEqual((await shown("meeting", "meeting_actions_shown", "action", { id: String(team.id) })).sort(), ["Minutes", "Old"]);
+  assert.deepEqual(await shown("meeting", "meeting_actions_shown", "action", { id: String(team.id) }), ["Minutes", "Old"], "by when they're due, one with no due day last");
 });
 
 // My actions is the person's own: the open actions they own, never another member's, and none they've done.

@@ -45,7 +45,8 @@ describe("a share that's no longer kept", () => {
   });
 
   it("opens the picker with what was shared while it's kept", async () => {
-    vi.stubGlobal("caches", storage({ text: "A link", files: [] }));
+    // Kept as the service worker keeps it, with when it came (src/public/sw.js): within its hour.
+    vi.stubGlobal("caches", storage({ text: "A link", files: [], at: Date.now() }));
     opening.query = { go: "share", key: "abcd" };
     const said = [];
     const shown = device({ onFailure: (error) => said.push(error.said) });

@@ -8,7 +8,8 @@ import { expandApp } from "../../packages/apps/src/shared/library.js";
 // What Shopping's buttons write (D-166, D-171), read back from the test database, where the scripts' own tests see only
 // what they answer: Add them all's wants, a typed line's usual amount, a tick's shop and its one purchase, an untick's
 // one purchase put away, the old list a dozen a press, and Opened on a thing already open. Its scripts' today() is the
-// home's day, and this home has no time zone, so UTC's: the purchases are dated from today.
+// home's day, and this home has no time zone, so UTC's: the purchases are dated from today. The subtests press in turn on
+// one installed home, as a person would; each reads back only the things it pressed on, so one that breaks fails alone.
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const daysFrom = (days) => new Date(Date.parse(`${TODAY}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
@@ -112,7 +113,8 @@ test("Shopping's buttons write what they say", async (context) => {
     assert.deepEqual((await press("list", `${BRING}/do`)).effects, [{ notify: "Brought in 12 from your old list. Press it again for the rest." }]);
     assert.deepEqual((await press("list", `${BRING}/do`)).effects, [{ notify: "Brought in 1 from your old list." }]);
     assert.deepEqual((await press("list", `${BRING}/do`)).effects, [{ notify: "Your old list is in already." }]);
-    assert.equal((await wants()).length, 16);
+    const fromOldList = (await wants()).map(([name]) => name).filter((name) => name === "Eggs" || name.startsWith("Thing "));
+    assert.deepEqual(fromOldList.toSorted(), ["Eggs", ...Array.from({ length: 12 }, (_, at) => `Thing ${String(at + 1).padStart(2, "0")}`)]);
   });
 
   await context.test("an item made from the old list takes its group as its section", async () => {

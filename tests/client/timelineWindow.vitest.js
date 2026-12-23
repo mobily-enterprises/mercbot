@@ -5,18 +5,21 @@ import { bareMount } from "./bareMount.js";
 // A chat's first draw, newest first (plan item 14; timelineWindow.js): a chat drawn for the first time shows its newest
 // 12 items, and the older ones go in above them 3 a frame, from the frame after the third one's moves (Mercbot's flight
 // into a room) have landed; anything that needs every message on the page (a place kept to come back
-// to, a message jumped to, Find in chat) draws them all at once.
+// to, a message jumped to, Find in chat) draws them all at once. And a room's first messages are drawn without their
+// actions while Mercbot's flight in is coming, the actions going in with the first older items after he lands.
 
-// The moves playing: one the test ends, or none.
-const moves = vi.hoisted(() => ({ playing: null, end: null }));
+// The moves playing: one the test ends, or none; and whether one is coming (Mercbot noted as a room opens).
+const moves = vi.hoisted(() => ({ playing: null, end: null, coming: false }));
 vi.mock("../../src/components/mercbot/morph.js", async (actual) => ({
   ...(await actual()),
-  movesPlayed: () => moves.playing || Promise.resolve()
+  movesPlayed: () => moves.playing || Promise.resolve(),
+  movesComing: () => moves.coming
 }));
 
 let frames = [];
 beforeEach(() => {
   moves.playing = null;
+  moves.coming = false;
   frames = [];
   vi.stubGlobal("requestAnimationFrame", (callback) => frames.push(callback));
   vi.stubGlobal("cancelAnimationFrame", () => {});
@@ -37,11 +40,14 @@ async function draw(count = 1) {
 
 const said = (count, from = 1) => Array.from({ length: count }, (_, at) => ({ id: String(from + at) }));
 
-/** A timeline's window over `page.items` in `page.chat`, drawn whole while `page.whole`; the ids it shows. */
+/**
+ * A timeline's window over `page.items` in `page.chat`, drawn whole while `page.whole`; the ids it shows, and
+ * (`.actions()`) whether their actions are drawn.
+ */
 function timeline(page) {
   let window = null;
   bareMount({ setup() { window = useTimelineWindow({ items: () => page.items, chat: () => page.chat, whole: () => page.whole }); return () => null; } });
-  return () => window.shown.value.map((item) => item.id);
+  return Object.assign(() => window.shown.value.map((item) => item.id), { actions: () => window.actionsDrawn.value });
 }
 
 /** A timeline's window as `timeline` makes it, under a chat panel that keeps `waiting` at what the window tells it. */
@@ -81,6 +87,42 @@ describe("a chat's timeline, newest first", () => {
     const landing = shown().length;
     await draw(1);
     expect([flying, landing, shown().length]).toEqual([12, 12, 15]);
+  });
+
+  it("draws a room's first messages without their actions while Mercbot's flight is coming, and puts them in with the first older ones", async () => {
+    moves.coming = true;
+    moves.playing = new Promise((end) => { moves.end = end; });
+    const page = reactive({ chat: "7", items: said(30), whole: false });
+    const shown = timeline(page);
+    const first = shown.actions();
+    await draw(6);
+    const flying = shown.actions();
+    moves.end();
+    await moves.playing;
+    await nextTick();
+    await draw(1);
+    const landing = shown.actions();
+    await draw(1);
+    expect([first, flying, landing, shown.actions(), shown().length]).toEqual([false, false, false, true, 15]);
+  });
+
+  it("puts a room's actions in after the flight even when all its messages are drawn first", async () => {
+    moves.coming = true;
+    moves.playing = new Promise((end) => { moves.end = end; });
+    const page = reactive({ chat: "7", items: said(5), whole: false });
+    const shown = timeline(page);
+    await draw(6);
+    const flying = shown.actions();
+    moves.end();
+    await moves.playing;
+    await nextTick();
+    await draw(2);
+    expect([flying, shown.actions(), shown().length]).toEqual([false, true, 5]);
+  });
+
+  it("draws the actions with the messages when nothing moves", () => {
+    const page = reactive({ chat: "7", items: said(30), whole: false });
+    expect(timeline(page).actions()).toBe(true);
   });
 
   it("draws every message at once when the whole chat is needed", async () => {

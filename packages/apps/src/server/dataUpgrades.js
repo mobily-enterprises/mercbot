@@ -636,10 +636,13 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     const targetApi = await apiFor(ctx, tables, target);
     const trx = ctx.txOptions.trx;
     const where = step.where ? whereOf(shapeOf(shapes, source), step.where, idsOf(source)) : null;
-    const { data: rows } = await sourceApi.resources[source.id].query(
-      { pageSizeLimit: COPY_MAX + 1, queryParams: { sort: ["id"], page: { size: COPY_MAX + 1 } }, transaction: trx },
+    // A record's id is a number AnyAPI keeps as text, which sorts "100" before "99": the copies are made in the sources'
+    // number order, all read at once.
+    const { data: read } = await sourceApi.resources[source.id].query(
+      { pageSizeLimit: COPY_MAX + 1, queryParams: { page: { size: COPY_MAX + 1 } }, transaction: trx },
       { where }
     );
+    const rows = read.sort((one, other) => Number(one.id) - Number(other.id));
     if (rows.length > COPY_MAX) {
       throw new GateError(409, `It would copy more than ${COPY_MAX.toLocaleString("en")} records of ${source.label} to ${target.label}, and a step copies at most ${COPY_MAX.toLocaleString("en")}: narrow it with a where, and copy the rest in another step.`, {
         code: "apps_upgrade_copy_too_many",

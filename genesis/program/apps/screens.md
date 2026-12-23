@@ -622,5 +622,4 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/appTotalsCapped.vitest.js` (a totals or chart part past 100 groups says only the 100 largest, or a period's newest, are shown)
 - `tests/client/appBotChatLife.vitest.js`
 - `tests/client/appParts.vitest.js`
-- `tests/client/appLayouts.vitest.js`
 - `tests/server/appsPanes.test.js`

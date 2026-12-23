@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { promiseSteps } from "./settle.js";
 
 // The chat following its newest message glides there, unless the person asked for less motion
@@ -7,6 +7,10 @@ import { promiseSteps } from "./settle.js";
 // stand-in.
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMounted: () => {}, onBeforeUnmount: () => {} }));
 const { useChatScroll } = await import("../../src/components/mercbot/useChatScroll.js");
+// Date.now, when a test stands in for it, is the real one again after the test, whatever happened in it.
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** How the chat went to its newest message, with the browser saying whether less motion was asked for. */
 function scrolledWith(reduce) {
@@ -57,6 +61,5 @@ describe("the chat following its newest message on a slow glide", () => {
     list.value = [...list.value, text("3")];
     await promiseSteps();
     expect([scroll.unseen.value, asked.length]).toEqual([1, 2]);
-    now.mockRestore();
   });
 });

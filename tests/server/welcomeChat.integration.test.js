@@ -79,7 +79,7 @@ test("a home's first visit makes its everyone chat, named after the home, with e
   assert.deepEqual(bots, [[chat.directBotId, 0]], "and the main bot");
   const told = kit.calls.told.filter((notice) => notice.event.type === "chat");
   assert.deepEqual(told.map((notice) => [notice.event, notice.keys.sort()]), [
-    [{ type: "chat", chatId: String(everyone[0].id), change: "created" }, [anna, ben].sort()]
+    [{ type: "chat", chatId: String(everyone[0].id), change: "created", homeId }, [anna, ben].sort()]
   ], "everyone in the home hears of it once");
 });
 

@@ -113,3 +113,39 @@ test("check stops code that runs past its 15 seconds, saying so, and doesn't pas
   assert.deepEqual([attempt.passed, attempt.output], [false, words]);
   assert.deepEqual(progress, { code: SOLVED, done: false, tries: 3, last: "1001" });
 });
+
+test("check of progress no longer there says so, running nothing and keeping nothing", async () => {
+  const { value, calls, host } = await run("check", { mine: "9", code: SOLVED }, lessonRecords());
+  assert.deepEqual([value, host, writes(calls)], [{ notify: "That lesson's progress is no longer there." }, [], []]);
+});
+
+test("check of a lesson with no tests yet says so, running nothing and keeping nothing", async () => {
+  const records = lessonRecords();
+  records.prog_lessons[0].tests = "";
+  const { value, calls, host } = await run("check", { mine: "1", code: SOLVED }, records);
+  assert.deepEqual([value, host, writes(calls)], [{ notify: "That lesson has no tests yet." }, [], []]);
+});
+
+// Up next and Carry on: the course they last finished a lesson in comes first, read on its own when it's older than the
+// six newest started; its first ready lesson they haven't done is where they carry on.
+const sevenCourses = () => ({
+  prog_courses: Array.from({ length: 7 }, (_, at) => ({ title: `Course ${at + 1}`, language: "Python", status: "Ready", started: `2026-06-0${at + 1}T09:00:00.000Z` })),
+  prog_lessons: [
+    { course: "1", title: "Variables", status: "New", position: 1 },
+    { course: "1", title: "Loops", status: "New", position: 2, starter: "for" },
+    { course: "7", title: "Newest's first", status: "New", position: 1 }
+  ],
+  prog_progress: [{ course: "1", lesson: "1", done: true, finished: "2026-06-07T10:00:00.000Z", tries: 1 }]
+});
+
+test("up_next carries on in the course they last finished a lesson in, though it's older than the six newest started", async () => {
+  const { value } = await run("up_next", {}, sevenCourses());
+  assert.deepEqual(value, [{ id: "2", title: "Loops", course: "1", course_title: "Course 1" }]);
+});
+
+test("carry_on opens the person's own progress in the next lesson, making none, when they have some", async () => {
+  const records = sevenCourses();
+  records.prog_progress.push({ course: "1", lesson: "2", code: "for i in", done: false, tries: 2 });
+  const { value, calls } = await run("carry_on", {}, records);
+  assert.deepEqual([value, writes(calls)], [{ go: { screen: "lesson", params: { id: "2", mine: "2" } } }, []]);
+});

@@ -31,27 +31,42 @@ describe("Mercbot's UI kit for JSKIT's screens", () => {
     }
   });
 
-  it("draws a main action as the dark pill, a medium or subtle one as the neutral pill and a danger one as the danger pill", async () => {
-    expect(await button({ emphasis: "high" })).toContain('class="mb-set-pill mb-set-pill--dark"');
-    expect(await button({ emphasis: "high", tone: "neutral", size: "large" })).toContain('class="mb-set-pill mb-set-pill--dark"');
-    expect(await button()).toContain('<button type="button" class="mb-set-pill">');
-    expect(await button({ emphasis: "subtle", tone: "neutral" })).toContain('class="mb-set-pill"');
-    expect(await button({ emphasis: "high", tone: "danger" })).toContain('class="mb-set-pill mb-set-pill--danger"');
+  // Each emphasis and tone as Mercbot's pill, its whole opening tag.
+  it.each([
+    ["a main action as the dark pill", { emphasis: "high" }, '<button type="button" class="mb-set-pill mb-set-pill--dark">'],
+    ["a main action as the dark pill, whatever its tone and size", { emphasis: "high", tone: "neutral", size: "large" }, '<button type="button" class="mb-set-pill mb-set-pill--dark">'],
+    ["a medium action as the neutral pill", {}, '<button type="button" class="mb-set-pill">'],
+    ["a subtle action as the neutral pill", { emphasis: "subtle", tone: "neutral" }, '<button type="button" class="mb-set-pill">'],
+    ["a danger action as the danger pill", { emphasis: "high", tone: "danger" }, '<button type="button" class="mb-set-pill mb-set-pill--danger">'],
+    ["a submit for another form", { emphasis: "high", type: "submit", form: "code-form" }, '<button type="submit" class="mb-set-pill mb-set-pill--dark" form="code-form">'],
+    ["a link", { href: "/auth/login" }, '<a href="/auth/login" class="mb-set-pill">'],
+    ["the container's width", { emphasis: "high", block: true }, '<button type="button" class="mb-set-pill mb-set-pill--dark mb-set-pill--block">'],
+    ["with what a view passes through", { "data-testid": "auth-submit", "aria-label": "Sign in now" }, '<button type="button" class="mb-set-pill" data-testid="auth-submit" aria-label="Sign in now">']
+  ])("draws %s", async (_what, props, opening) => {
+    expect((await button(props)).match(/^<[^>]*>/u)?.[0]).toBe(opening);
   });
 
-  it("draws a low-emphasis action as a text button, in the error colour when it is a danger", async () => {
-    expect(await button({ emphasis: "low" })).toMatch(/<button[^>]*class="v-btn[^"]*v-btn--variant-text/u);
-    expect(await button({ emphasis: "low", tone: "danger" })).toMatch(/class="v-btn[^"]*text-error/u);
+  it("draws a low-emphasis action as a text button", async () => {
+    expect(await button({ emphasis: "low" })).toMatch(/^<button type="button" class="v-btn[^"]*v-btn--variant-text/u);
   });
 
-  it("is a submit for another form, a link, the container's width, disabled, running, with an icon, as a view asks", async () => {
-    expect(await button({ emphasis: "high", type: "submit", form: "code-form" })).toContain('<button type="submit" class="mb-set-pill mb-set-pill--dark" form="code-form">');
-    expect(await button({ href: "/auth/login" })).toContain('<a href="/auth/login" class="mb-set-pill">');
+  it("draws a low-emphasis danger in the error colour", async () => {
+    expect(await button({ emphasis: "low", tone: "danger" })).toMatch(/^<button type="button" class="v-btn[^"]*text-error/u);
+  });
+
+  it("draws a low-emphasis link as a link", async () => {
     expect(await button({ emphasis: "low", href: "/" })).toMatch(/^<a [^>]*href="\/"/u);
-    expect(await button({ emphasis: "high", block: true })).toContain('class="mb-set-pill mb-set-pill--dark mb-set-pill--block"');
-    expect(await button({ disabled: true })).toContain('<button type="button" class="mb-set-pill" disabled><!---->Sign in</button>');
+  });
+
+  it("draws a disabled action disabled", async () => {
+    expect(await button({ disabled: true })).toBe('<button type="button" class="mb-set-pill" disabled><!---->Sign in</button>');
+  });
+
+  it("draws a running action with its progress before its words", async () => {
     expect(await button({ emphasis: "high", pending: true })).toMatch(/^<button type="button" class="mb-set-pill mb-set-pill--dark"><div class="v-progress-circular v-progress-circular--indeterminate[^>]*>.*<\/div>Sign in<\/button>$/u);
+  });
+
+  it("draws an action's icon before its words", async () => {
     expect(await button({ icon: "$refresh" })).toMatch(/^<button type="button" class="mb-set-pill"><i [^>]*class="[^"]*v-icon[^>]*><svg/u);
-    expect(await button({ "data-testid": "auth-submit", "aria-label": "Sign in now" })).toContain('data-testid="auth-submit" aria-label="Sign in now"');
   });
 });

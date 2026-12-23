@@ -5,7 +5,7 @@ import { HOME, MADE_UP, cleanupAfterEach, connectTestDb, deleteBot, expect, home
 // the right-click menus on messages and pictures, how the person's own messages lay out on a phone and on a
 // computer, and the Library's ages, hover cards and page actions. Each test makes its own bot, works in the person's
 // direct chat with it (D-112), writes what it needs straight to the database or through the API, and deletes the bot
-// after. Run with: vibe64-helper playwright --target test-app test tests/e2e/final-sweep.spec.ts
+// after. Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/final-sweep.spec.ts
 // The test target's AI is the stand-in model (tools/standInModel.mjs): a reply says so in the chat.
 const STAND_IN_REPLY = /runs on a stand-in model, which only plays the bot templates/u;
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts). Copy reads the clipboard.

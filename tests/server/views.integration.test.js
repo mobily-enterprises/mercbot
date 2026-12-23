@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
+import { withinOrFail } from "../support/within.mjs";
 import { addRecord, viewsFixture } from "../support/viewsFixture.mjs";
 import { buildViewTools } from "../../packages/bots/src/server/viewTools.js";
 
@@ -302,17 +303,11 @@ test("every committed write tells open views, once; a rolled-back one never does
   const f = await fixture(context);
   const heard = [];
   f.notices.subscribe("apps-data", f.workspaceId, (event) => heard.push(event));
-  // The listener connects in the background; an ordinary notice proves it's there. Each marker goes once the last was
-  // sent (no pause), until one is heard; the bound only catches a hang.
-  let ready = false;
-  f.notices.subscribe("views-test", f.workspaceId, () => (ready = true));
-  for (const until = Date.now() + 10_000; !ready && Date.now() < until;) await f.notices.publish("views-test", f.workspaceId, {});
-  assert.ok(ready, "the notices connection listens");
-  // The fixture's own writes arrive first; notices come in order, so that's all of them.
-  heard.length = 0;
+  // The listener connects in the background; once its LISTEN is answered every notice reaches it. The bound only
+  // catches a hang.
+  await withinOrFail(f.listened, "the notices connection listening");
   // PostgreSQL delivers notices in commit order, so once a marker sent after the work has arrived,
-  // every notice the work's commits sent has arrived too. Each marker is its own, so one the wait above sent is never
-  // taken for it.
+  // every notice the work's commits sent has arrived too. Each marker is its own, so an earlier one is never taken for it.
   let markers = 0;
   const settle = async () => {
     const marker = (markers += 1);
@@ -324,8 +319,11 @@ test("every committed write tells open views, once; a rolled-back one never does
       });
     });
     await f.notices.publish("views-test", f.workspaceId, { marker });
-    await arrived;
+    await withinOrFail(arrived, `marker ${marker} arriving`);
   };
+  // Any notice of the fixture's own writes arrives before the first marker; from there on, only the test's.
+  await settle();
+  heard.length = 0;
   const tables = await f.registry.loadTables(f.options);
   const tableId = tables[0].id;
 

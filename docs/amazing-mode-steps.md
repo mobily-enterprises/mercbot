@@ -29,8 +29,10 @@ gives them; a copy built on Mercbot checks each step in its own app.
    (the numbers below are guesses). The step updates the design file if it taught us something the owner agreed.
 8. **Save each step on its own,** once the owner accepts it (each piece of a split step, once accepted): one saved
    change per step or piece, so any of them can be looked at or undone alone.
-9. **Whole-project checks run at milestones,** with the owner's OK: after steps 3b, 6, 9, 13 and 15. The next
-   milestone's first step waits until that check passes; a failure is fixed first.
+9. **The whole-project check runs once a milestone is done,** with the owner's OK: each milestone (after steps 3b, 6,
+   9, 13 and 15) is one change, and its whole check (`npm run verify`) is that change's one run at its end, as
+   AGENTS.md says. The next milestone's first step waits until that check passes; a failure is fixed first. While a
+   milestone is under way, each step runs only the files it touches (Test commands, below).
 10. **When unsure, ask.** A product choice the step meets (marked **Owner decides** below) is asked as a question with a
     recommended answer, before building that part.
 
@@ -44,10 +46,11 @@ gives them; a copy built on Mercbot checks each step in its own app.
 
 ### Test commands
 
-- Server (node) tests: `npm test -- tests/server/<file>`.
-- Client tests: `npm run test:client -- tests/client/<file>`.
-- Browser tests: `npm run test:e2e -- tests/e2e/<spec>`, or the host's managed runner where it provides one.
-- A step that adds a migration also runs `npm run test:migrations`.
+Run each file a step touches as README's "Check changes" says, which is the one place that lists the commands: the
+section's own command (`npm test -- tests/server/<file>`, `npm run test:client -- tests/client/<file>`), through the
+host's check runner where it has one, and a browser spec only through the host's managed browser runner where it has
+one, never by starting Playwright or `npm run test:e2e` in the session. A step that adds a migration also runs
+`npm run test:migrations`.
 
 ---
 

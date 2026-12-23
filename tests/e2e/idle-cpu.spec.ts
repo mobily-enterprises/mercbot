@@ -15,12 +15,13 @@ import { cleanupAfterEach, connectTestDb, expect, homeWithBen, openShell, seedCh
 // one whole rhythm of the slowest bot while the faces glance (17 seconds, attached for the before and after: its CPU goes
 // on the frames drawn while an iris moves), five seconds of rest and five hidden (gated): the renderer's and the GPU
 // process's CPU time (SystemInfo), and the page's style recalculations, layouts and main-thread time (the DevTools
-// Performance domain), against the glances seen in the window. While the faces glance the bound is on the page's own
-// work (its scripts', style recalculations' and layouts' seconds), not on all main-thread time: that is wall time of
-// every task, Chrome's frames for the moving irises included, and doubles on a machine busy with other runs while the
-// work stays the same (2026-12-07, one test machine: 0.24 s alone and 0.53 s busy, both with 0.63 s of renderer CPU and
-// 116 recalculations; the page's own work 0.09 s there and 0.10 s on the VPS).
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/idle-cpu.spec.ts
+// Performance domain), against the glances seen in the window. The test holds the counts (layouts, style
+// recalculations, changes to a face) exactly as bounded below; the seconds (the page's own work, main-thread time, the
+// renderer's and GPU's CPU) are attached for each run (idle-cpu.json) and bound nothing: inside the parallel suite they
+// grow with whatever else the machine runs while the work stays the same (2026-12-07, one test machine: 0.24 s of
+// main-thread time alone and 0.53 s busy, both with 0.63 s of renderer CPU and 116 recalculations). The seconds are the
+// Speed pass's to compare, before and after a change (the owner's decision, 2026-12-23).
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/idle-cpu.spec.ts
 
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
@@ -168,7 +169,8 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
   await expect.poll(() => playingInFaces(page)).toBe(0);
   const quiet = await stillOver(QUIET_MS);
   const hidden = quiet.spent;
-  // The counters, for the before and after of a change (the run's report keeps them; a passing run prints none).
+  // The counters and seconds, for the before and after of a change (the run's report keeps them; a passing run prints
+  // none).
   await testInfo.attach("idle-cpu.json", {
     body: JSON.stringify({
       glancing: { seconds: GLANCING_MS / 1000, ...shown, endlessFaceAnimations: endless, facesGlanced: seen.faces, glances: seen.glances, faceChanges },
@@ -181,14 +183,8 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
 
   expect(shown.LayoutCount, "layouts in 17 seconds of glancing").toBeLessThanOrEqual(2);
   expect(faceChanges, `changes to a face's classes, attributes or styles in 17 seconds of glancing, over ${seen.glances} glances`).toBe(0);
-  expect(shown.ownWork, "seconds of the page's own scripts, style recalculations and layouts in 17 seconds of glancing").toBeLessThanOrEqual(0.3);
   expect(resting.RecalcStyleCount, "style recalculations in 5 seconds of rest").toBeLessThanOrEqual(2);
   expect(resting.LayoutCount, "layouts in 5 seconds of rest").toBeLessThanOrEqual(2);
-  // The page's own work at rest, as while glancing: all main-thread wall time (TaskDuration, attached above) grows with
-  // whatever else the machine runs (0.073 s on a busy test machine with 0.001 s of the page's own).
-  expect(resting.ownWork, "seconds of the page's own scripts, style recalculations and layouts in 5 seconds of rest").toBeLessThanOrEqual(0.01);
-  expect(resting.rendererCpu, "renderer CPU seconds in 5 seconds of rest, the floor of a page with nothing moving (about 0.04 s here, hidden or not)").toBeLessThanOrEqual(0.1);
-  expect(hidden.rendererCpu + hidden.gpuCpu, "renderer and GPU CPU seconds in 5 hidden seconds").toBeLessThanOrEqual(0.1);
   expect(hidden.LayoutCount + hidden.RecalcStyleCount, "restyles and layouts in 5 hidden seconds").toBe(0);
   await cdp.detach();
   await browserCdp.detach();

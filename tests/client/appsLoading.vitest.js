@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
 import { PLACE_ALERT, elements, rendered, textOf } from "./ssrRendered.js";
 
 // Connect accounts while its list is on its way: the loading state shows, never the sentences of an empty list, which are
 // only for a home whose answer really is empty.
-const list = vi.hoisted(() => ({ answer: null }));
+const list = vi.hoisted(() => ({ answer: null, installed: null }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
-  // The list's answer: held open (a promise that never settles) or given.
-  pluginsApi: new Proxy({ list: () => list.answer }, { get: (api, name) => api[name] || (async () => ({})) }),
+  // The list's answer: held open (a promise that never settles) or given; Add to this home's, `installed`.
+  pluginsApi: new Proxy({ list: () => list.answer, install: async () => list.installed }, { get: (api, name) => api[name] || (async () => ({})) }),
   openSignIn: () => {}
 }));
 vi.mock("../../src/components/mercbot/homesApi.js", async () => {
@@ -23,7 +24,10 @@ const { default: MercbotAppsModal } = await import("../../src/components/mercbot
 /** Connect accounts open on the page `props` name, rendered once `drive` has done with its state; its HTML and words. */
 const modal = (props, drive) => rendered(MercbotAppsModal, { modelValue: true, ...props }, drive);
 /** Waits until the list's read has answered (or failed). */
-const listRead = (setup) => vi.waitFor(() => expect(setup.loaded).toBe(true));
+async function listRead(setup) {
+  await nextTurn();
+  expect(setup.loaded).toBe(true);
+}
 
 /** The words of the in-place alert `html` shows, from its opening tag to its own closing one. */
 function alertWords(html) {
@@ -146,6 +150,22 @@ describe("Connect accounts for a screen reader", () => {
   it("shows no badge on the page of an app that's coming, since Beta means built (D-33)", async () => {
     const page = await dialogOf({ appId: "trello" });
     expect([page.includes("<strong>Coming soon.</strong>"), page.match(/class="mb-badge"/gu)]).toEqual([true, null]);
+  });
+});
+
+// An answer that came while the list's read was on its way (Add to this home's) is newer than the read, and stays.
+describe("Connect accounts when an answer comes while its list loads", () => {
+  it("keeps the list Add to this home answered when the older read lands after it", async () => {
+    const notion = { id: "notion", name: "Notion", category: "Productivity", badge: "b", installed: false, skills: [], accounts: [], actions: [], info: {} };
+    let answer = null;
+    list.answer = new Promise((resolve) => { answer = resolve; });
+    list.installed = { plugins: [{ ...notion, installed: true }] };
+    const { setup } = await modal({ onFailure: () => {} }, async (state) => {
+      await state.install(notion);
+      answer({ plugins: [notion], skills: [], managesHome: true });
+      await listRead(state);
+    });
+    expect(setup.plugins.map((plugin) => [plugin.id, plugin.installed])).toEqual([["notion", true]]);
   });
 });
 

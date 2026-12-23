@@ -491,7 +491,7 @@ at a time. Proved by `tests/server/scriptTestsSideBySide.test.js` and
 
 *Amended by D-151 (2026-11-28): pinned apps are a section of the sidebar, above People, not icons beside Apps.*
 
-*Amended 2026-12-07 (the owner, on mercbot.ai: a member saw no Apps section at all; "The pin is PER HOME, not per
+*Amended 2026-12-07 (the owner, in use: a member saw no Apps section at all; "The pin is PER HOME, not per
 person!"):* **the pins are the home's**, one ordered list the same for everyone in it (`home_app_pins`, migration
 `20270122130000_home_app_pins.cjs`, which put every member's pins together, each app once in the order it was first
 pinned, pins of removed apps too; `app_pins` stays as it was and is no longer read). Those who may install apps (owners
@@ -806,6 +806,12 @@ fruit-like special shape, and every expression that moved the body or closed the
   VPS; 0.56 s with a 20 ms script added to each glance.*
   *Amended 2026-12-08: the rest bound is on the page's own work too (0.01 s in 5 s), for the same reason: a busy test
   machine measured 0.073 s of main-thread time at rest with 0.001 s of the page's own.*
+  *Amended 2026-12-23 (the owner): `tests/e2e/idle-cpu.spec.ts` bounds no seconds any more. It holds the counts exactly
+  (at most 2 layouts in 17 s of glancing, no change to a face, at most 2 style recalculations and 2 layouts in 5 s of
+  rest, no restyle or layout in 5 hidden seconds), and attaches the seconds (the page's own work, main-thread time, the
+  renderer's and GPU's CPU) to each run in `idle-cpu.json` for a before and after, binding nothing: inside a parallel
+  suite they grow with whatever else the machine runs while the work stays the same. The seconds quoted above are
+  measurements, no longer the test's limits.*
 - **The Builder alone wears a hat**, a propeller beanie, and keeps its pondering face: a raised
   brow over one eye narrowed under a held lid, its gaze turning slowly from side to side.
 - **Mercbot's own cloud** replaces the citrus: an orange (#FD690F) cumulus with a little
@@ -2353,8 +2359,9 @@ Mercbot's storage and the home's own WebDAV storage. As with those, the home's o
   listing per folder. Mercbot's own work is per move, not per file: a database write every 10 seconds, no row and no
   extra Drive call per file. A 1,000-file home makes the same Drive calls beside those as a 100-file one.
 - **Proven** against a stand-in Drive that is also the stand-in for Google's sign-in (tests only, never in production):
-  a real FUSE mount, the two-server renewal, the refused renewal, a key Drive turned down renewed at once (through
-  rclone's own log) and once across two servers, the folder in the bin, the space, and the screens in a browser. The
+  a Drive folder kept through rclone's remote control with no mount (D-91; `tests/server/toolbox/driveMount.toolbox.js`,
+  `tests/server/driveStorage.integration.test.js`), the two-server renewal, the refused renewal, a key Drive turned
+  down renewed at once (through rclone's own log) and once across two servers, the folder in the bin, the space, and the screens in a browser. The
   moves with rclone's own copy and check (no FUSE): Mercbot's storage to a Drive, Drive to Drive and back, the old
   copies, writes refused meanwhile, a 1,000-file home, a server killed with its rclone mid-copy and another carrying
   the move on, a cancelled move, a full Drive, and a command started before the move.
@@ -8179,6 +8186,7 @@ runs every test (`publishDraft`), so the live app never changes to an app whose 
 `tests/server/appsTests.integration.test.js` ("a template update that changes none of the app's screens, scripts or
 tables runs none of its tests") and `tests/server/appsTemplateDroppedScripts.integration.test.js` ("taking a template's
 update saves only the scripts it changed, leaving the others as the app has them").
+
 ### D-177, amended: a row's status chip, and named colours (2026-11-30)
 
 Reshaped templates came out colour-flat: a list row had no way to say its status in colour, and a record's own colour
@@ -9640,7 +9648,7 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
 - **A calendar's problems are kept apart** (D-217) and each is shown with what to do.
 - **The `mercbot` command explains itself**: `--help`, an unknown command named, a missing file named, each long step
   said on standard error, and a start, restore or upgrade that fails says what to do next.
-- Proved by the tests the Quality pass added (`.git/genesis/passes/quality-pass` ledgers name each), among them
+- Proved by the tests the Quality pass added, among them
   `tests/client/shellStates.vitest.js`, `serverWords.vitest.js`, `failedLoads.vitest.js`, `appsErrorText.vitest.js`,
   `appEmptyFiltered.vitest.js`, `focusRing.vitest.js`, `dialogNames.vitest.js`, `tests/server/appsSampleDays.test.js`,
   `appsWatches.integration.test.js`, `appsSending.integration.test.js` and `mercbotCommand.test.js`.
@@ -10195,8 +10203,10 @@ rule's recommended answer; the path changes, never the product: no new permissio
 - **Rooms say room** on their buttons (Rename room, Copy room ID, Delete room); a home's own template shows as its tag
   chip in the picker; a page's Share links Settings → Website, opened over the page by Settings' address (D-237); a
   folder's files are found by name on screen.
-- Proved by the pass's client tests (named in its working notes, which aren't kept in the repository), each seen
-  failing first, and the browser specs run after.
+- Proved by the pass's client tests, among them `tests/client/generalTag.vitest.js`, `addBotsStates.vitest.js`,
+  `appsCatalogue.vitest.js`, `internetTodayWords.vitest.js`, `chatComputers.vitest.js`, `homeSwitcherRoles.vitest.js`,
+  `chatScrollMotion.vitest.js`, `roomCard.vitest.js` and `pageWebsite.vitest.js`, each seen failing first, and the
+  browser specs run after.
 
 ## D-241 — What the AFTER walks found missing in a room, a routine, a second home and an app is said, kept or started (2026-12-03)
 
@@ -10259,8 +10269,10 @@ recommended answer; the path changes, never the product: no new permission, rule
   "Put Mercbot on your phone", **Install**) over an open chat or page, so the conversation keeps the screen; the big
   section stays at `/` and over the shell with nothing open. Still every visit, with nothing to put it away (D-157):
   a way to put it away would be a remembered answer, which this pass doesn't add.
-- Proved by the pass's client tests (named in its working notes, which aren't kept in the repository), each seen
-  failing first.
+- Proved by the pass's client tests, among them `tests/client/roomsMemory.vitest.js`, `chatDirectory.vitest.js`,
+  `screenStyles.vitest.js`, `pageWebsite.vitest.js`, `routinePauseUndo.vitest.js`, `paletteMatching.vitest.js`,
+  `searchPalette.vitest.js`, `cameraDialog.vitest.js`, `composerCamera.vitest.js` and `installSection.vitest.js`, each
+  seen failing first.
 
 ## D-243 — A ready-made app's status is a tone; a named colour is only for a category its row names (2026-12-03)
 
@@ -11312,7 +11324,8 @@ queries and one HMAC at 3 items as at 300; nothing opened to blank; a keyed fing
 hash; a changed password's old and new values blanked; a deleted login's blanked; a value saved before fingerprints
 opened once, then never), each seen failing first, `vaultFingerprints.test.js` (the matching's rules) and
 `vaultHomeKeys.integration.test.js` (the reads use the two indexes alone, the same at 20 other items as at 2,000; the
-re-seal keeps a fingerprint). `turnSecretsGiven.test.js` went with the mechanism it proved.*
+re-seal keeps a fingerprint). `vaultGiven.integration.test.js` and `turnSecretsGiven.test.js` went with the mechanism
+they proved.*
 
 ## D-264 — Each home's Vault has a key of its own, kept by a key keeper (2026-12-05)
 *Builds on D-17 and D-263.*
@@ -11981,8 +11994,8 @@ install's own work, which a copy's recorder may count apart.
   - **Only a call that sent all its route's warm-up warms is recorded as sending the shared start** (the owner, 7 Dec):
     every reply call that begins with the instructions and tools is routed with the shared start (its key), but the
     meter's `sendingSharedStart(call, warms)` records it as sending the start only when its tools begin with all of
-    its route's warm-up's (`botAgent.js`: the copy's warm-up tools by route, `knowSharedStarts`, read by `botTurns.js`
-    once), so an app's task or a goal round never holds a warm-up back that it didn't keep warm.
+    its route's warm-up's (`botAgent.js`: the copy's warm-up tools by route, `sharedStarts`, which each turn is given by
+    `botTurns.js`, made once), so an app's task or a goal round never holds a warm-up back that it didn't keep warm.
   - **A fixed system text has a key of its own** (`sendingFixedStart(name, call)`, `meter.js`): `mercbot-<name>-` and a
     digest of the model and system text, never recorded as sending the bots' shared start. Stagehand's browser steps use
     it (`browser-step`), so a kind of step in every home is routed together. The script writer, the reply's claims
@@ -12274,7 +12287,7 @@ and another home's owner refused with the codes and words; unknown levels refuse
 answer and its line), `toneChatOnly.test.js` (every text ends with the chat-only sentence; own, else the home's, else
 Neutral; inside an app at most Neutral; an app's batch, the script writer and a one-shot answer in a bot's voice send
 no tone) and `botTurnsStart.test.js` (the line in the note, read with the others, no round trip of its own): each seen
-failing first, before the change or with the rule taken out (`.git/genesis/passes/online-gap/logs/tone-red*.log`).
+failing first, before the change or with the rule taken out.
 
 ## D-277 — Calendar, the sample app, in every home, with its bot Planner (the owner, 2026-12-07)
 
@@ -12300,8 +12313,7 @@ template brings it. *Amends D-130.*
   bots besides the main one (`newBots.anyBesidesMain`'s `besides`). Both go by the library template the starter apps'
   templates bring (`STARTER_APP_BOTS`, starterApps.js), as an app's bot is the home's bot on that template (D-144). A
   Planner the person adds in a team is announced as any bot is. Proved by `welcomeStarterBot.integration.test.js`
-  (Planner: still asked, not announced; Coach, another app's bot: not asked, announced), seen failing first
-  (`sample-welcome-red.log`).
+  (Planner: still asked, not announced; Coach, another app's bot: not asked, announced), seen failing first.
 
 Proved by `appsSampleCalendarServers.integration.test.js` (two real servers on one database, a new home's two first
 opens at once: Calendar, Contacts and To-dos, Calendar live, one Calendar, one Planner, the app's bot, its chat button
@@ -12309,8 +12321,7 @@ answering Planner), `appsSampleCalendar.integration.test.js` (a home before Cale
 then pays one read; its own "calendar" app, a Calendar template app renamed, a removed template Calendar and a removed
 own "Calendar" each keep it away; one removed after it came stays removed; a failure is logged, cleared and added at the
 next open; a new home's Calendar failing keeps Contacts and To-dos), `appsStarter.integration.test.js` (the first open's
-three apps and their tables) and `appsQuietFailures.test.js` (both parts' stuck retries logged), each seen failing first
-(`.git/genesis/passes/apps-tour/logs/sample-red.log`, `sample-quiet-red.log`, `sample-rule-red2.log`).
+three apps and their tables) and `appsQuietFailures.test.js` (both parts' stuck retries logged), each seen failing first.
 
 ## D-278 — The apps tour: once per person, after their welcome, or as what's new (the owner, 2026-12-07)
 
@@ -12347,7 +12358,7 @@ file's copy: every person there due what's new, shown with their welcome chat un
 had seen the welcome tour left as they were), `toursReads.integration.test.js` (one statement with a row, two without;
 the check, one row per person and the cascade) and `welcomeOver.integration.test.js` (over at null and `await-nudge`,
 not at an earlier step nor with no chat, not by another person's chat nor a chat with a bot that isn't the main one, one
-statement), each seen failing first (`.git/genesis/passes/apps-tour/logs/tourstate-*-red.log`).
+statement), each seen failing first.
 
 **Client** (the tour's steps; `src/components/mercbot/tour/`):
 
@@ -12416,7 +12427,7 @@ Proved by `appsTourSteps.vitest.js` (order, every card's words and buttons, anch
 once, what's new, replay told nothing, phone drawer, focus and announcements), `appsTourShown.vitest.js` (when it's
 asked and shown), `appsTourCard.vitest.js` (the dialog's names, not modal, live region, place), `appsTourReplay.vitest.js`
 (the account menu's item), `standInCalendar.test.js` and `tests/e2e/apps-tour.spec.ts` at 390 and 1280 px, each seen
-failing first (`.git/genesis/passes/apps-tour/logs/tour-*-red.log`).
+failing first.
 
 ## D-279 — An app's choices, options and list items wrap, never truncate (the owner, 2026-12-07)
 
@@ -12444,15 +12455,15 @@ couldn't read what they were choosing. Fixed in the platform, so every app has i
 
 Proved by `tests/client/appChoicesWrap.vitest.js` (a 120-character title, supporting text and chip label shown whole;
 the list's, chips' and theme's rules wrap with no ellipsis or clamp; the badge's box; the Builder's words), red before
-the change (`.git/genesis/passes/apps-tour/logs/wrap-client-red.log`), and `tests/e2e/study-quiz.spec.ts` (Study's
+the change, and `tests/e2e/study-quiz.spec.ts` (Study's
 quiz with a 120-character answer at 390 and 1280px: each choice's words whole in its box, not nowrap or ellipsis, four
 lines on the phone and two on the computer, its letter's middle on the first line's, nothing sideways), red on the old
-code (`wrap-e2e-red.log`: one line, cut) and green after (`wrap-e2e-green.log`). `appParts.vitest.js` and
+code (one line, cut) and green after. `appParts.vitest.js` and
 `appLife.vitest.js` no longer hold the old clamp and ellipsis.
 
 ## D-280 — A chat's computer says how its start is going: its real phases, cold, late, failed (the owner, 2026-12-07)
 
-The owner, on mercbot.ai: "This screen is VERY static, it looks broken. And it's taking a while — we need a specific
+The owner, in use: "This screen is VERY static, it looks broken. And it's taking a while — we need a specific
 message if it's a cold start so that people know that it will take longer." The live view showed three dots and
 "Starting the desktop…" on a black panel however the start was going, and the same words when it didn't yet know the
 computer's state at all.
@@ -12541,7 +12552,7 @@ impossible to happen, but if it did, Mercbot should be able to make the dialog p
   again." Everyone else sees the card with "Only <Name> can do this." and no button.
 - **The person's pages hear it:** the turn tells that person alone (bot-events `refused` { chatId }), and a page that
   knows the chat counts it into `workRefusals`, as a refused request of its own, so a copy's dialog that follows the
-  count (Online's) opens too.
+  count opens too.
 - **One open card a person and code (2026-12-20):** typing in the chat never closes an ask card, which words don't
   answer, and while the person's card for a code is open there, a later turn, or another bot's, meeting the same refusal
   posts no second card (its pages still hear of it). Before, each message the person wrote closed their card (R4's
@@ -12612,7 +12623,7 @@ computer** box opens to paste into, then Send.
 
 ## D-283 — A screen's main task comes first: a select for many choices, controls that look tappable, faint backgrounds by numbers (the owner, 2026-12-07)
 
-The owner, on mercbot.ai: the Builder's "Vet Nursing Practice" drew ~23 topics as full-width chips above its question,
+The owner, in use: the Builder's "Vet Nursing Practice" drew ~23 topics as full-width chips above its question,
 so on a phone the question and its A–D answers sat a whole screen down ("This is clearly a select… Unless you should be
 able to select multiple of them — which would be a good feature"), over pink paw prints too dark to read past, still too
 dark after "lighter". The live rebuild that night then drew its picker as "Topics: All" in small grey text with no

@@ -30,9 +30,16 @@ const SKIP = toolboxSkip(["gvisor"]);
 const SHELL = "packages/files/src/server/shell.js";
 const SANDBOX = "packages/files/src/server/gvisor.js";
 
-/** Waits, a turn of the event loop at a time, until `check()` holds: for something the code under test does next. */
-async function until(check) {
-  while (!(await check())) await new Promise((resolve) => setImmediate(resolve));
+/**
+ * Waits, a turn of the event loop at a time, until `check()` holds: for something the code under test does next. Past
+ * 15 seconds it fails saying what never came (`why`), rather than spinning until the runner's own limit.
+ */
+async function until(check, why) {
+  const deadline = Date.now() + 15_000;
+  while (!(await check())) {
+    assert.ok(Date.now() < deadline, why);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 /** A home with bot Shelly in a Public chat with the first user, its folders and its command line, which the file's tests share. */
@@ -73,7 +80,7 @@ test("a command runs on the toolbox with the chat's three folders, and is told w
 });
 
 test("a command has no network of its own", { skip: SKIP }, async () => {
-  const run = await world.go("python3 -c 'import socket; socket.create_connection((\"1.1.1.1\", 80), 3)' 2>&1 | tail -1");
+  const run = await world.go("python3 -c 'import socket; socket.create_connection((\"192.0.2.1\", 80), 3)' 2>&1 | tail -1");
   assert.equal(run.output, "OSError: [Errno 101] Network is unreachable\n");
 });
 
@@ -185,7 +192,7 @@ test("one command at a time per bot in a chat: two fired together run one after 
   const bot = (await store.prepare(place)).bot;
   // The first says it has started, then waits for a file the test writes once it has seen the second not start.
   const first = go("touch /files/bot/first-started; until [ -e /files/bot/first-go ]; do sleep 0.1; done; rm /files/bot/first-go /files/bot/first-started; date +%s%N");
-  await until(() => fs.access(path.join(bot, "first-started")).then(() => true, () => false));
+  await until(() => fs.access(path.join(bot, "first-started")).then(() => true, () => false), "the first command never started");
   const secondScript = `date +%s%N # ${Date.now()}`;
   const second = go(secondScript);
   // The window proves the second does NOT start while the first runs: beside it, its record would be written at once
@@ -210,7 +217,7 @@ test("a long command carries on in the background, refusing others until it ends
   // end handler below is taken away (after hooks run in the order they're added), or its end would never be heard.
   context.after(async () => {
     if (!ended.length) await go();
-    if ((await started).status === "running") await until(() => ended.length);
+    if ((await started).status === "running") await until(() => ended.length, "the background run never ended");
   });
   context.after(shell.onEnd((run) => ended.push(run)));
   const started = run("until [ -e /files/bot/go ]; do sleep 0.1; done; rm /files/bot/go; echo late > /files/bot/late.txt");
@@ -222,7 +229,7 @@ test("a long command carries on in the background, refusing others until it ends
   const busy = await run("true");
   assert.equal((await shell.check(running.run, inHome(workspaceId))).status, "running");
   await go();
-  await until(() => ended.length);
+  await until(() => ended.length, "the run never ended");
   assert.deepEqual(busy, {
     status: "busy",
     error: `A command is still running in the background in this chat (run ${running.run}). Use check_command to follow it, or wait for it to finish.`
@@ -311,7 +318,7 @@ test("a command running in a session when its computer sleeps finishes there, an
   const bot = (await store.prepare(place)).bot;
   // It says it has started, then waits for the computer to sleep: a file the test writes once it has.
   const sleeper = go("touch /files/bot/sleeper-started; until [ -e /files/bot/asleep ]; do sleep 0.1; done; rm /files/bot/asleep; cat /tmp/kept.txt; echo finished");
-  await until(() => fs.access(path.join(bot, "sleeper-started")).then(() => true, () => false));
+  await until(() => fs.access(path.join(bot, "sleeper-started")).then(() => true, () => false), "the sleeper never started");
   await shell.detach(chatBotId);
   assert.equal(shell.terminalCommand(chatBotId), null);
   await fs.writeFile(path.join(bot, "asleep"), "");
@@ -368,7 +375,7 @@ test("a command's computation is opened a block at a time: one running stops whe
   const { chats: [chat], go } = await ownHome(context, { slug: "shell-paused", meter });
   const clock = moduleClock(context, SHELL);
   const running = go(chat, "sleep 30; echo never");
-  await until(() => [...clock.pending].some((timer) => timer.every === LIMITS.heartbeatSeconds * 1000));
+  await until(() => [...clock.pending].some((timer) => timer.every === LIMITS.heartbeatSeconds * 1000), "the heartbeat timer was never set");
   await clock.advance(LIMITS.heartbeatSeconds * 1000);
   const run = await running;
   assert.equal(run.status, "stopped", JSON.stringify(run));
@@ -400,10 +407,10 @@ test("a command waiting for a turn when its server shuts down never starts, and 
   const { knex, workspaceId, chats: [first, second], store, shell, placeOf, go } = await ownHome(context, { slug: "shell-drain", chats: 2, limits: { ...LIMITS, perServer: 1 } });
   const running = go(first, "touch /files/chat/started; sleep 30");
   const started = path.join((await store.prepare(placeOf(first))).chat, "started");
-  await until(() => fs.access(started).then(() => true, () => false));
+  await until(() => fs.access(started).then(() => true, () => false), "the first command never started");
   const waiting = go(second, "echo started > /files/chat/second.txt");
   // Its record is written before it waits for the turn.
-  await until(() => knex("shell_runs").where({ workspace_id: workspaceId, script: "echo started > /files/chat/second.txt" }).first());
+  await until(() => knex("shell_runs").where({ workspace_id: workspaceId, script: "echo started > /files/chat/second.txt" }).first(), "the second command's run was never recorded");
   await shell.drain();
   const [ran, queued] = await Promise.all([running, waiting]);
   assert.deepEqual([ran.status, ran.stopped], ["stopped", "It was stopped because its server shut down."]);

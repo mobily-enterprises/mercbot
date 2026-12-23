@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { HOME, MADE_UP, connectTestDb, expect, homeApi, test, type Page } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 import { newPeople, newStamp } from "../support/homes.mjs";
@@ -6,7 +7,7 @@ import { setTestPreviewTime } from "../support/testPreviewClock.mjs";
 // The Calendar app (D-214): an event of its own is on Today and the agenda, and its page's Change saves a new title
 // (a local event changes here; a linked one would change in Google first, which the template's script tests prove).
 // The app, its events and anything else it brought are taken away when the test ends (tests/support/homeAdditions.mjs).
-// Runs on the Test Preview target: vibe64-helper playwright --target test-app test tests/e2e/calendar-app.spec.ts
+// Runs on the Test Preview target: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/calendar-app.spec.ts
 test.use({ apiGuard: true });
 
 // Today is the server's (the day screen's script and the agenda's today() read it): the Test Preview's and the page's time
@@ -78,36 +79,45 @@ const syncedNow = (more: Record<string, unknown> = {}) => ({ synced: new Date().
 const refusal = (error: string, code: string) =>
   ({ status: 422, contentType: "application/json", headers: { [MADE_UP]: "1" }, body: JSON.stringify({ error, code }) });
 
-// The Calendars part (D-246) on its screen: its loading card is the size and place of the card that arrives (an account
-// with its main calendar and two others); Tab goes switch to switch and Space links one, the focus staying on it; a
-// link the layer refuses is said in its words by the frame, the switch left off; and a first read refused says the part
-// couldn't read, with Try again.
-test("the Calendars part's loading card is the card that arrives, Space links a calendar keeping the focus, and refusals are said in the layer's words", async ({ page }) => {
+// The Calendars part (D-246) on its screen, one behaviour a test: its loading card is the size and place of the card that
+// arrives (an account with its main calendar and two others); Tab goes switch to switch and Space links one, the focus
+// staying on it; a link the layer refuses is said in its words by the frame, the switch left off; and a first read
+// refused says the part couldn't read, with Try again.
+
+/**
+ * The Calendar app's Calendars screen, opened on a made-up layer: `available` lists Pat's account (Pat, Family and Kids,
+ * Kids linked once it's linked), held until `release()` when `hold`; `link` links, its input kept in `links`; and each
+ * op is refused in the layer's words while `refuse` names it (from the first read when given).
+ */
+async function calendarsScreen(page: Page, { hold = false, refuse = "" as "" | "link" | "read" } = {}) {
+  const slug = await calendarApp(page);
+  const layer = { refuse, links: [] as unknown[], release: () => {} };
+  const held = hold ? new Promise<void>((resolve) => { layer.release = resolve; }) : null;
+  await page.route(`**/api${HOME}/apps/${slug}/calendars`, async (route) => {
+    const { op, input } = route.request().postDataJSON();
+    if (layer.refuse === "link" && op === "link") return route.fulfill(refusal("This calendar is being linked by someone else right now: try again in a moment.", "apps_calendars_refused"));
+    if (layer.refuse === "read" && op === "available") return route.fulfill(refusal("Google Calendar signed this account out.", "apps_calendars_refused"));
+    if (op === "link") {
+      layer.links.push(input);
+      return route.fulfill({ json: { done: true, id: "9" } });
+    }
+    if (op !== "available") return route.fallback();
+    await held;
+    const kids = layer.links.length ? calendarOf("kids@group", "Kids", false, "9", syncedNow()) : calendarOf("kids@group", "Kids", false);
+    return route.fulfill({ json: { calendars: [calendarOf(ACCOUNT, "Pat", true), calendarOf("family@group", "Family", false), kids], problems: [] } });
+  });
+  await page.goto(`${HOME}/apps/${slug}/calendars`);
+  return { layer, part: page.getByRole("region", { name: "Your calendars" }) };
+}
+
+/** The switch of a calendar of Pat's account in the part, by what pressing it does. */
+const calendarSwitch = (part: Locator, press: "Link" | "Unlink", name: string) => part.getByRole("switch", { name: `${press} ${name}, ${ACCOUNT}` });
+
+test("the Calendars part's loading card is the size and place of the card that arrives", async ({ page }) => {
   let release = () => {};
   try {
-    const slug = await calendarApp(page);
-    let kidsLinked = false;
-    let refuse: "" | "link" | "read" = "";
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const links: unknown[] = [];
-    await page.route(`**/api${HOME}/apps/${slug}/calendars`, async (route) => {
-      const { op, input } = route.request().postDataJSON();
-      if (refuse === "link" && op === "link") return route.fulfill(refusal("This calendar is being linked by someone else right now: try again in a moment.", "apps_calendars_refused"));
-      if (refuse === "read" && op === "available") return route.fulfill(refusal("Google Calendar signed this account out.", "apps_calendars_refused"));
-      if (op === "link") {
-        links.push(input);
-        kidsLinked = true;
-        return route.fulfill({ json: { done: true, id: "9" } });
-      }
-      if (op !== "available") return route.fallback();
-      await held;
-      const kids = kidsLinked ? calendarOf("kids@group", "Kids", false, "9", syncedNow()) : calendarOf("kids@group", "Kids", false);
-      return route.fulfill({ json: { calendars: [calendarOf(ACCOUNT, "Pat", true), calendarOf("family@group", "Family", false), kids], problems: [] } });
-    });
-    await page.goto(`${HOME}/apps/${slug}/calendars`);
-    const part = page.getByRole("region", { name: "Your calendars" });
+    const { layer, part } = await calendarsScreen(page, { hold: true });
+    release = layer.release;
     const loading = part.getByRole("status").filter({ hasText: "Reading your calendars…" });
     await expect(loading).toBeVisible();
     const before = (await loading.boundingBox())!;
@@ -118,42 +128,47 @@ test("the Calendars part's loading card is the card that arrives, Space links a 
     await expect(loading).toHaveCount(0);
     const after = (await card.boundingBox())!;
     expect([Math.round(after.y), Math.round(after.height)], "the card where its loading card was, as tall").toEqual([Math.round(before.y), Math.round(before.height)]);
-
-    // From the keyboard: Tab goes switch to switch, and Space links Kids, the focus staying on its switch.
-    await part.getByRole("switch", { name: `Link Pat, ${ACCOUNT}` }).focus();
-    await page.keyboard.press("Tab");
-    const family = part.getByRole("switch", { name: `Link Family, ${ACCOUNT}` });
-    await expect(family).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(part.getByRole("switch", { name: `Link Kids, ${ACCOUNT}` })).toBeFocused();
-    await page.keyboard.press("Space");
-    const kids = part.getByRole("switch", { name: `Unlink Kids, ${ACCOUNT}` });
-    await expect(kids).toHaveAttribute("aria-checked", "true");
-    await expect(kids).toBeFocused();
-    expect(links).toEqual([{ provider: "Google", account: ACCOUNT, id: "kids@group", name: "Kids", colour: "#9fe1e7" }]);
-
-    // A link the layer refuses: its words, from the frame; the switch stays off, with the focus.
-    refuse = "link";
-    await family.focus();
-    await page.keyboard.press("Space");
-    await expect(page.getByText("This calendar is being linked by someone else right now: try again in a moment.")).toBeVisible();
-    await expect(family).toHaveAttribute("aria-checked", "false");
-    await expect(family).toBeFocused();
-    expect(links).toHaveLength(1);
-
-    // A first read refused: the part says it couldn't read them, with Try again, and the frame says why.
-    refuse = "read";
-    await page.reload();
-    const failed = part.getByRole("alert").filter({ hasText: "Your calendars couldn't be read." });
-    await expect(failed).toBeVisible();
-    await expect(page.getByText("Google Calendar signed this account out.")).toBeVisible();
-    refuse = "";
-    await failed.getByRole("button", { name: "Try again" }).click();
-    await expect(kids).toHaveAttribute("aria-checked", "true");
-    await expect(failed).toHaveCount(0);
   } finally {
     release();
   }
+});
+
+test("in the Calendars part Tab goes switch to switch, and Space links a calendar, the focus staying on its switch", async ({ page }) => {
+  const { layer, part } = await calendarsScreen(page);
+  await calendarSwitch(part, "Link", "Pat").focus();
+  await page.keyboard.press("Tab");
+  await expect(calendarSwitch(part, "Link", "Family")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(calendarSwitch(part, "Link", "Kids")).toBeFocused();
+  await page.keyboard.press("Space");
+  const kids = calendarSwitch(part, "Unlink", "Kids");
+  await expect(kids).toHaveAttribute("aria-checked", "true");
+  await expect(kids).toBeFocused();
+  expect(layer.links).toEqual([{ provider: "Google", account: ACCOUNT, id: "kids@group", name: "Kids", colour: "#9fe1e7" }]);
+});
+
+test("a link the layer refuses is said in its words, the switch left off with the focus", async ({ page }) => {
+  const { layer, part } = await calendarsScreen(page);
+  const family = calendarSwitch(part, "Link", "Family");
+  await expect(family).toHaveAttribute("aria-checked", "false");
+  layer.refuse = "link";
+  await family.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("This calendar is being linked by someone else right now: try again in a moment.")).toBeVisible();
+  await expect(family).toHaveAttribute("aria-checked", "false");
+  await expect(family).toBeFocused();
+  expect(layer.links).toEqual([]);
+});
+
+test("a first read of the calendars refused says the part couldn't read them, in the layer's words, and Try again reads them", async ({ page }) => {
+  const { layer, part } = await calendarsScreen(page, { refuse: "read" });
+  const failed = part.getByRole("alert").filter({ hasText: "Your calendars couldn't be read." });
+  await expect(failed).toBeVisible();
+  await expect(page.getByText("Google Calendar signed this account out.")).toBeVisible();
+  layer.refuse = "";
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(calendarSwitch(part, "Link", "Kids")).toBeVisible();
+  await expect(failed).toHaveCount(0);
 });
 
 // A calendar another member linked (D-246, layerLocks.js keeperStatus), as a member who didn't link it sees it: it says
@@ -162,7 +177,7 @@ test("the Calendars part's loading card is the card that arrives, Space links a 
 test("a calendar another member linked says who linked it, and its switch doesn't unlink it", async ({ page }) => {
   const stamp = newStamp();
   const slug = await calendarApp(page);
-  const { id: homeId } = await knex("workspaces").where({ slug: "you" }).first("id");
+  const { id: homeId } = await knex("workspaces").where({ slug: HOME.slice("/w/".length) }).first("id");
   const [kimId] = await newPeople({ knex }, [`Kim ${stamp}`], { stamp });
   people.push(kimId);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: kimId, role_sid: "member", status: "active" });
@@ -189,5 +204,10 @@ test("a calendar another member linked says who linked it, and its switch doesn'
   await page.keyboard.press("Enter");
   await expect(school).toBeFocused();
   await expect(school).toHaveAttribute("aria-checked", "true");
+  // A window that proves nothing is sent: the page asks once more for the calendars after the presses, and a send they
+  // began would have reached the route before that read (the page's requests reach it in the order they're made).
+  const before = asked.length;
+  await page.evaluate((url) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "available" }) }).then(() => undefined), `/api${HOME}/apps/${slug}/calendars`);
+  expect(asked.slice(before), "only the test's own read came after the presses").toEqual(["available"]);
   expect(asked.filter((op) => op !== "available")).toEqual([]);
 });

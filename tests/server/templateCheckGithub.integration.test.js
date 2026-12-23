@@ -4,7 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before, mock } from "node:test";
-import { createServer } from "../../server.js";
+import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
+import { createServerWith } from "../../server.js";
 import { addComment, readIssue, searchIssues } from "../../packages/bots/src/server/githubApps.js";
 import { READS } from "../../packages/bots/src/server/githubActions.js";
 import { behaviourFingerprint } from "../../packages/bots/src/server/templateResults.js";
@@ -33,6 +34,10 @@ let app;
 let knex;
 let dataDir;
 let settings;
+// The server's own bots, as its features made them: a pending reply is asked again once their work is done (drain),
+// never after a second of real time.
+const server = {};
+const settled = (ms) => server.bots.drain(ms);
 const original = globalThis.fetch;
 
 before(async () => {
@@ -64,7 +69,12 @@ before(async () => {
     HOST: "127.0.0.1",
     PORT: "0"
   });
-  app = await createServer({ runtimeEnv: await checkCopyEnv(settings, { database: process.env.DB_NAME, dataDir }) });
+  const ServerProbe = defineProvider({
+    id: "test.template-check-github.server",
+    requires: { bots: "mercbot.bots" },
+    setup: ({ bots }) => void Object.assign(server, { bots })
+  });
+  app = await createServerWith({ runtimeEnv: await checkCopyEnv(settings, { database: process.env.DB_NAME, dataDir }), providers: [ServerProbe] });
   knex = await connectTestDatabase();
 });
 
@@ -88,7 +98,7 @@ test("Patchwork, a GitHub template, is checked in a home with GitHub connected, 
   const person = await signUpPerson(app, { email });
   await connectStandInGithub(knex, { email, home: person.home }, settings);
   const from = standIn.requests.length;
-  const result = await checkTemplateEndToEnd({ person, template: template("pull-request-digest"), players: aiPlayers(settings), run });
+  const result = await checkTemplateEndToEnd({ person, template: template("pull-request-digest"), players: aiPlayers(settings), run, settled });
   assert.deepEqual(result.reasons, []);
   assert.equal(result.passed, true);
   assert.equal(result.questionsFirst, mustKnow(template("pull-request-digest")).length, "it asked only which repositories, then got to work");

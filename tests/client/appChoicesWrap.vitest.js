@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createSSRApp, h, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { parse } from "@vue/compiler-sfc";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppList from "../../src/components/apps/AppList.vue";
 import AppChips from "../../src/components/apps/AppChips.vue";
@@ -51,16 +51,8 @@ async function render(component, props, rows) {
   return renderToString(app);
 }
 const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
-const styleOf = (file) => parse(readFileSync(new URL(`../../src/components/apps/${file}`, import.meta.url), "utf8")).descriptor.styles.map((style) => style.content).join("\n");
+const styleOf = (file) => stylesOf(`components/apps/${file}`);
 const declarations = (body) => Object.fromEntries(body.split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name, value]) => name && value).map(([name, ...value]) => [name, value.join(":")]));
-// The declarations of the rule whose selector list is exactly `selector`, whitespace aside.
-function rule(css, selector) {
-  const wanted = selector.replace(/\s+/gu, " ").trim();
-  for (const [, selectors, body] of css.replace(/\/\*[\s\S]*?\*\//gu, "").matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
-    if (selectors.replace(/\s+/gu, " ").trim() === wanted) return declarations(body);
-  }
-  return null;
-}
 // What a component's own rules give an element of `className`, in source order, the later winning: every rule with a
 // selector ending at that class, whatever comes before it (an item's line count, :deep()), states such as :hover aside.
 function cascade(css, className) {
@@ -103,10 +95,14 @@ describe("an app's list items", () => {
   // badge's; drawn on one line the item is as it was, 56px with everything centred.
   it("line their leading badge and trailing part up with the first line of words", () => {
     const css = styleOf("AppList.vue");
-    expect(rule(css, ".app-list__item.v-list-item--one-line :deep(.v-list-item__prepend), .app-list__item.v-list-item--one-line :deep(.v-list-item__append)")).toEqual({ "align-self": "start", "min-height": "40px" });
+    for (const part of ["prepend", "append"]) {
+      expect(rule(css, `.app-list__item.v-list-item--one-line :deep(.v-list-item__${part})`), part).toEqual({ "align-self": "start", "min-height": "40px" });
+    }
     expect(rule(css, ".app-list__item.v-list-item--one-line :deep(.v-list-item__content)")).toEqual({ "align-self": "start", "padding-block": "8px" });
     // A two-line item keeps its centred look on two lines: the badge in the top 48px, where the two lines are.
-    expect(rule(css, ".app-list__item.v-list-item--two-line :deep(.v-list-item__prepend), .app-list__item.v-list-item--two-line :deep(.v-list-item__append)")).toEqual({ "align-self": "start", "min-height": "48px" });
+    for (const part of ["prepend", "append"]) {
+      expect(rule(css, `.app-list__item.v-list-item--two-line :deep(.v-list-item__${part})`), part).toEqual({ "align-self": "start", "min-height": "48px" });
+    }
   });
 });
 

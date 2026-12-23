@@ -93,10 +93,11 @@ async function answerCard(person, yes = true) {
 const [FIRST, SECOND] = GALLERY;
 
 test("propose_bots without templates answers the ones to choose from, and shows nothing", async () => {
+  const before = (await newest("hire"))?.id;
   const answer = await ask(world.ben, { action: "propose_bots" });
   assert.equal(answer.status, "choose");
   assert.ok(answer.mercbots.includes(`${FIRST.name} (${FIRST.tag}): ${FIRST.description}`));
-  assert.equal(await newest("hire"), undefined);
+  assert.equal((await newest("hire"))?.id, before, "no Hire card");
 });
 
 test("propose_bots shows its bots on a Hire card for the person, adds none, and the card's Add adds one through Add bots", async () => {
@@ -254,4 +255,35 @@ test("a card's yes from someone who may no longer change the bot copies no file 
   });
   await assert.rejects(world.store.existingFile(world.store.botPlace({ homeId: world.homeId, botId: nell.id }), "/files/bot/Knowledge/menu.txt"));
   assert.deepEqual(await world.knex("bot_knowledge").where({ bot_id: nell.id }).select("id"), []);
+});
+
+test("propose_bots a second time in one reply answers that the Hire card is shown already, and the reply has one card", async () => {
+  const { bots, roomId, mercbot, knex } = world;
+  const hires = async () => Number((await knex("messages").where({ conversation_id: roomId, kind: "hire" }).count({ n: "*" }).first()).n);
+  const before = await hires();
+  calls = [["manage", { action: "propose_bots", templates: [SECOND.slug] }], ["manage", { action: "propose_bots", templates: [SECOND.slug] }]];
+  const sent = await bots.chat.sendMessage(roomId, { text: `<@bot:${mercbot}> please` }, as(world.ben));
+  await bots.chat.reply(roomId, { afterMessageId: sent.messages.at(-1).id }, undefined, as(world.ben));
+  await bots.drain();
+  assert.deepEqual(answers.slice(-2).map((answer) => answer.status), ["card shown", "already shown"]);
+  assert.deepEqual(answers.at(-1), { status: "already shown", note: "The Hire card is under your message already." });
+  assert.equal(await hires(), before + 1);
+});
+
+test("add_knowledge refuses both text and a path, and neither, with no card", async () => {
+  const before = (await newest("choice"))?.id;
+  const vi = await newBot("Vi", world.ben);
+  const refusal = { error: "Give add_knowledge either the text (text) or a file's path (path), not both." };
+  assert.deepEqual(await ask(world.ben, { action: "add_knowledge", bot: vi.name, text: "Hours", path: "/files/chat/prices.txt" }), refusal);
+  assert.deepEqual(await ask(world.ben, { action: "add_knowledge", bot: vi.name }), refusal);
+  assert.equal((await newest("choice"))?.id, before, "no card");
+});
+
+test("add_knowledge refuses a path outside the chat's, the bot's and the shared files, with no card", async () => {
+  const before = (await newest("choice"))?.id;
+  const wes = await newBot("Wes", world.ben);
+  assert.deepEqual(await ask(world.ben, { action: "add_knowledge", bot: wes.name, path: "/etc/passwd" }), {
+    error: "Name a file in /files/chat, /files/bot or /files/shared."
+  });
+  assert.equal((await newest("choice"))?.id, before, "no card");
 });

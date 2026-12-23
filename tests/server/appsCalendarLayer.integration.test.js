@@ -16,7 +16,8 @@ import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedul
 // Google and Outlook calendars the app may use, `calendars.link` links one into the home's shared calendars with its
 // events and its live notices at the app's webhook, and a job watching the shared calendar_notices syncs the calendar a
 // notice names only when it carries the token the server sealed for that calendar. Stand-ins for Google and Outlook
-// answer as appConnected.js's `run` does.
+// answer as appConnected.js's `run` does. The calendars are linked once, in the test's own steps; each check after a step
+// reads what that step did, and none reads what another check did.
 
 const catalog = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
 const EVENTS = [
@@ -129,10 +130,9 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
 
   // Linking one makes the home's calendar, opens the app's webhook for Google's notices and reads the events in.
   const linked = await press("link_one", { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family", colour: "#9fe1e7" });
-  let calendar = null;
+  const [calendar] = (await read("calendars")).map((record) => ({ id: String(record.id), ...byKey("calendars", record) }));
   await context.test("linking a calendar makes the home's calendar and reads its events in", async () => {
     assert.deepEqual([linked.done, linked.total], [true, 2]);
-    [calendar] = (await read("calendars")).map((record) => ({ id: String(record.id), ...byKey("calendars", record) }));
     assert.deepEqual([calendar.name, calendar.provider, calendar.account, calendar.external_id, calendar.colour, calendar.cursor, String(calendar.linked_by.id)], ["Family", "Google", "pat@example.com", "family@group", "#9fe1e7", "t1", String(userId)]);
     assert.deepEqual((await read("events")).map((record) => byKey("events", record).title).sort(), ["Fair", "Swim"]);
   });
@@ -158,25 +158,33 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   const notice = (token) => ({ body: "", headers: JSON.stringify({ "x-goog-channel-id": watch.input.channelId, "x-goog-channel-token": token, "x-goog-resource-state": "exists" }) });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [] } } });
   const titles = async () => (await read("events")).map((record) => byKey("events", record).title).sort();
+  /** The notices job's runs, as `[ok, error]`, newest last. */
+  const noticeRuns = async () => (await knex("app_script_runs").whereIn("script_id", knex("app_scripts").select("id").where({ app_id: app.id, key: "take_notices" })).orderBy("id").select("ok", "error"))
+    .map((run) => [run.ok, run.error ?? null]);
+  /** The calendar changes asked of the providers so far. */
+  const changesAsked = () => google.asked.filter((request) => request.action === "calendar_info.changes").length;
   await context.test("a notice with a guessed token syncs nothing", async () => {
+    const [before, asked, ran] = [await titles(), changesAsked(), (await noticeRuns()).length];
     await gate.create(ctx, "calendar_notices", notice("guessed"));
     await earlierTransactionsEnded(knex);
     await scripts.runDue({ matchChanges: watches.matchChanges, max: 1 });
-    assert.deepEqual(await titles(), ["Fair", "Swim"], "a guessed token syncs nothing");
+    assert.deepEqual((await noticeRuns()).slice(ran), [[true, null]], "the job took the notice");
+    assert.equal(changesAsked(), asked, "no provider was asked for the calendar's changes");
+    assert.deepEqual(await titles(), before, "a guessed token syncs nothing");
   });
 
   await context.test("a notice with the sealed token syncs the calendar", async () => {
+    const ran = (await noticeRuns()).length;
     await gate.create(ctx, "calendar_notices", notice(watch.input.channelToken));
     await earlierTransactionsEnded(knex);
     await scripts.runDue({ matchChanges: watches.matchChanges, max: 1 });
-    const runs = await knex("app_script_runs").whereIn("script_id", knex("app_scripts").select("id").where({ app_id: app.id, key: "take_notices" })).select("ok", "error");
-    assert.deepEqual(runs.map((run) => [run.ok, run.error ?? null]), [[true, null], [true, null]]);
+    assert.deepEqual((await noticeRuns()).slice(ran), [[true, null]]);
     assert.deepEqual(await titles(), ["Fair", "Swim at 4"], "the sealed token's notice synced it");
   });
 
+  await press("link_one", { provider: "Outlook", account: "pat@work.example", id: "cal-1", name: "Work" });
+  const outlook = google.asked.findLast((request) => request.app === "outlook" && request.action === "calendar_info.watch").input.address;
   await context.test("an Outlook calendar's notices come to its own sealed address, and a forged one or another home's is no address", async () => {
-    await press("link_one", { provider: "Outlook", account: "pat@work.example", id: "cal-1", name: "Work" });
-    const outlook = google.asked.findLast((request) => request.app === "outlook" && request.action === "calendar_info.watch").input.address;
     const tokenOf = (address) => address.split("/api/hooks/layers/")[1];
     assert.deepEqual(schedule.addressed(tokenOf(outlook)), { workspaceId: home.workspaceId, calendarId: tokenOf(outlook).split(".")[1] });
     assert.equal(schedule.addressed(`${tokenOf(outlook)}x`), null, "a forged seal");

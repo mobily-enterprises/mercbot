@@ -124,10 +124,11 @@ person's own place and read point answers 409 `bots_chat_archived` "This chat is
 (`registerRoutes.js` `guard`, which also answers 404 for a chat or bot of another home).
 
 **Routes** (all under `/api/w/:workspaceSlug`, for a member of the home; each change tells everyone in the chat, and
-anyone it took out, a `chat` event `{ chatId, change }` on bot events, `change` one of created, members, renamed,
+anyone it took out, a `chat` event `{ chatId, change, homeId }` on bot events, `change` one of created, members, renamed,
 settings (its bots joining in), archived, unarchived or deleted; a Public room's created, renamed, archived, unarchived
 and deleted reach every active member of the home, from one read of them, so a room they aren't in appears and goes
-without a reload):
+without a reload. A person hears it in every home they have open, so each names the chat's home (`homeId`) and a page
+acts only on its own home's, never asking its home's routes for another home's chat: `useChatEvents.js`):
 - `GET …/chats` (`?hidden=1` for hidden ones, `?after=` the page before's `next`): `{ chats, sections, next }`, a page
   of the chats the person is in and that aren't archived (left out in the query, `records/searchSchemas.js`
   `inArchived`): their places 100 at a time, newest chat first, an order no chat moves in while the pages are read
@@ -406,6 +407,7 @@ it wakes and sleeps again).
 ## Proved by
 
 - `tests/server/chatMembers.integration.test.js`
+- `tests/client/chatNewsRequests.vitest.js` (news of another home's chat asks this home's routes for nothing)
 - `tests/server/inviteIntoRoom.integration.test.js` (someone invited from a room joins it, added by who invited them, once they join the home; only this home's invitation still pending; a withdrawn or expired one's room forgotten)
 - `tests/server/markReadMany.integration.test.js` (Mark all seen: the person's own places alone, up to 200, one request's cost for thirty rooms as for one)
 - `tests/server/linesForOnePerson.integration.test.js` (a line for one person: read, unread and pushed for them alone, read by the chat's bots)

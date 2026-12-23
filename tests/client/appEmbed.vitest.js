@@ -8,34 +8,72 @@ const framed = { get self() { return 1; }, get top() { return 2; } };
 const whole = { get self() { return 1; }, get top() { return 1; } };
 
 describe("where an app page runs", () => {
-  it("is a panel only in a frame, on its own screen above the bar or beside the chats; anything else is a page", () => {
+  it("is a panel in a frame given in=panel", () => {
     expect(embedMode({ search: "?in=panel", view: framed })).toEqual({ mode: "panel", on: "" });
+  });
+
+  it("is a panel on its own screen above the bar", () => {
     expect(embedMode({ search: "?in=panel&on=layer", view: framed })).toEqual({ mode: "panel", on: "layer" });
-    expect(embedMode({ search: "?in=panel&on=stage", view: framed }), "on amazing mode's stage").toEqual({ mode: "panel", on: "stage" });
+  });
+
+  it("is a panel on amazing mode's stage", () => {
+    expect(embedMode({ search: "?in=panel&on=stage", view: framed })).toEqual({ mode: "panel", on: "stage" });
+  });
+
+  it("is a panel beside the chats when on= names no screen it knows", () => {
     expect(embedMode({ search: "?in=panel&on=elsewhere", view: framed })).toEqual({ mode: "panel", on: "" });
-    expect(embedMode({ search: "?in=panel", view: whole }), "a panel's address opened as a page is a page").toEqual({ mode: "", on: "" });
-    expect(embedMode({ search: "?in=window", view: whole }), "no window of its own (D-202)").toEqual({ mode: "", on: "" });
+  });
+
+  it("is a page when a panel's address is opened outside a frame", () => {
+    expect(embedMode({ search: "?in=panel", view: whole })).toEqual({ mode: "", on: "" });
+  });
+
+  it("is a page when asked for a window, as there are no windows of their own (D-202)", () => {
+    expect(embedMode({ search: "?in=window", view: whole })).toEqual({ mode: "", on: "" });
+  });
+
+  it("is a page in a frame whose address names no embedding", () => {
     expect(embedMode({ search: "", view: framed })).toEqual({ mode: "", on: "" });
   });
 
-  it("keeps its screen's address without its embedding, and adds it back", () => {
+  it("keeps its screen's address without its embedding", () => {
     expect(keptPath("/apps/crm/deal/7", { in: "panel", on: "layer", tab: "notes" })).toBe("/apps/crm/deal/7?tab=notes");
     expect(keptPath("/apps/crm", { in: "panel" })).toBe("/apps/crm");
+  });
+
+  it("adds its embedding back to an address, replacing the one it had", () => {
     expect(embeddedAddress("/w/home/apps/crm?tab=notes", "panel", "layer")).toBe("/w/home/apps/crm?tab=notes&in=panel&on=layer");
     expect(embeddedAddress("/w/home/apps/crm?in=panel&on=layer", "panel")).toBe("/w/home/apps/crm?in=panel");
   });
 
   // A template's draft opens in the bar, in a frame, so its note for the first load waits in the tab's session storage.
-  it("takes a note left for its next load once, and nothing that isn't a note", () => {
-    const kept = new Map();
-    const storage = { setItem: (key, value) => kept.set(key, value), getItem: (key) => kept.get(key) ?? null, removeItem: (key) => kept.delete(key) };
-    leaveNotice("crm", { text: "CRM is ready as a draft.", color: "error" }, storage);
-    expect(takeNotice("other", storage)).toBeNull();
-    expect(takeNotice("crm", storage)).toEqual({ text: "CRM is ready as a draft.", color: "error" });
-    expect(takeNotice("crm", storage)).toBeNull();
-    kept.set("mercbot.appNotice.crm", "{nope");
-    expect(takeNotice("crm", storage)).toBeNull();
-    expect(takeNotice("crm", { getItem: () => { throw new Error("private browsing"); } })).toBeNull();
+  describe("a note left for its next load", () => {
+    const storageOf = () => {
+      const kept = new Map();
+      return { kept, storage: { setItem: (key, value) => kept.set(key, value), getItem: (key) => kept.get(key) ?? null, removeItem: (key) => kept.delete(key) } };
+    };
+
+    it("is taken once", () => {
+      const { storage } = storageOf();
+      leaveNotice("crm", { text: "CRM is ready as a draft.", color: "error" }, storage);
+      expect([takeNotice("crm", storage), takeNotice("crm", storage)]).toEqual([{ text: "CRM is ready as a draft.", color: "error" }, null]);
+    });
+
+    it("is taken only by its own app", () => {
+      const { storage } = storageOf();
+      leaveNotice("crm", { text: "CRM is ready as a draft.", color: "error" }, storage);
+      expect(takeNotice("other", storage)).toBeNull();
+    });
+
+    it("is nothing when what's kept isn't a note", () => {
+      const { kept, storage } = storageOf();
+      kept.set("mercbot.appNotice.crm", "{nope");
+      expect(takeNotice("crm", storage)).toBeNull();
+    });
+
+    it("is nothing when the tab's storage can't be read", () => {
+      expect(takeNotice("crm", { getItem: () => { throw new Error("private browsing"); } })).toBeNull();
+    });
   });
 });
 

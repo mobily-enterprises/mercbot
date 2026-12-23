@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import { REASONING, chatModel } from "@jskit-ai/agent/server";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
-import { SHARED_STARTS, generateReply, toolPrints } from "../../packages/bots/src/server/botAgent.js";
+import { generateReply, toolPrints } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
+import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
 import { replyModel } from "../../packages/bots/src/server/chatTurns.js";
 import { botNotesToolsFor } from "../../packages/bots/src/server/botNotes.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
@@ -28,17 +29,16 @@ const MODEL = "deepseek-ai/DeepSeek-V4.1-Flash";
 const answered = (content = "Done.") =>
   Response.json({ id: "1", object: "chat.completion", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
 
-/** The tools each route's warm-up sends first, as the model is shown them, on the turn's tools, as botTurns.js gives them. */
-function withStarts(tools) {
+/** The tools each route's warm-up sends first, as the model is shown them, as botTurns.js turnTools gives them with a turn's tools. */
+function copyStarts() {
   const collaborators = { ...turnDoubles({ seat: { id: "0" }, files: SHELL }), roomsMemory: { limits: ROOMS_MEMORY_LIMITS } };
-  const starts = { chat: toolPrints(sharedStartTools(collaborators, "chat")), background: toolPrints(sharedStartTools(collaborators, "background")) };
-  return Object.defineProperty(tools, SHARED_STARTS, { value: starts });
+  return { chat: toolPrints(sharedStartTools(collaborators, "chat")), background: toolPrints(sharedStartTools(collaborators, "background")) };
 }
 
 /** A bot's tools in a person's own turn in `seat`'s chat; `leadsChat` and the rest as the turn has them. */
 function turnTools(seat, options = {}) {
   const own = !options.viaBot;
-  return withStarts(buildTools(turnDoubles({
+  return buildTools(turnDoubles({
     seat,
     leadsChat: true,
     goalOperations: own ? {} : null,
@@ -48,14 +48,14 @@ function turnTools(seat, options = {}) {
     commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: own, home: "Rossi family" }, withoutSecrets: async (text) => text }),
     botNotesTools: botNotesToolsFor({ records: {}, seat, turn: { notes: own, person: null }, call: {}, home: () => ({}), withoutSecrets: async (text) => text }),
     ...options
-  })).tools);
+  })).tools;
 }
 
 /**
  * Each call a reply on the turns' model (chatTurns.js replyModel) makes, inside a bot's tracked chat work: whether it was
  * recorded as sending the shared start, the key it was recorded with and the key its request carried, and its system text.
  */
-async function replyCalls(tools, answer = () => answered()) {
+async function replyCalls(tools, answer = () => answered(), sharedStarts = copyStarts()) {
   const opened = [];
   const sent = [];
   const recorder = { open: async (call) => (opened.push(call), { id: String(opened.length) }), finish: async () => {} };
@@ -63,7 +63,7 @@ async function replyCalls(tools, answer = () => answered()) {
   const send = async (_url, init) => (sent.push(JSON.parse(init.body)), answer());
   const model = chatModel({ apiKey: "stand-in", model: MODEL, baseURL: "https://provider.invalid/v1", fetch: createMeteredFetch({}, "together", { kind: "premium", purpose: "chat" }, send) });
   await meter.track({ workspaceId: "11", userId: "12", botId: "13", work: "chat" }, () =>
-    generateReply({ ...SEAT, isBuilder: false, template: null, knowledge: null, app: null }, ASKED, tools, "It's now 10:00.", "", { languageModel: replyModel(model), reasoning: REASONING.on }));
+    generateReply({ ...SEAT, isBuilder: false, template: null, knowledge: null, app: null }, ASKED, tools, "It's now 10:00.", "", { languageModel: replyModel(model), reasoning: REASONING.on, sharedStarts }));
   return opened.map((call, at) => ({ sharedStart: call.sharedStart, startKey: call.startKey, sentKey: sent[at].prompt_cache_key, system: sent[at].messages[0].content }));
 }
 
@@ -106,5 +106,32 @@ test("a request's turn, by a bot with no seat in the asking chat, is routed with
 
 test("a person's own turn in their private chat, its leader, is recorded as sending the shared start, under its key", async () => {
   const [call] = await replyCalls(turnTools(SEAT));
+  assert.deepEqual([call.sharedStart, call.startKey], [true, fixedKey("start", call.system)]);
+});
+
+/**
+ * A person's own turn in their private chat, its leader, on a copy whose settings are `env` (botTurns.js turnTools): its
+ * tools, and the tools each route's warm-up sends first on that copy.
+ */
+async function copyTurn(env) {
+  const turns = createBotTurns({
+    ...turnDoubles({ files: SHELL, env }),
+    knowledge: { forTurn: async () => null, toolsFor: () => ({}) },
+    roomsMemory: { limits: ROOMS_MEMORY_LIMITS, homeName: async () => "Rossi family" },
+    commonKnowledge: {},
+    requests: { ask: async () => ({}) },
+    cards: {}
+  });
+  const seat = { ...SEAT, chat: { ...SEAT.chat, lead_chat_bot_id: "140" } };
+  const present = { people: [{ user_id: "12", name: "Ottavia" }], bots: [{ bot_id: "13", chat_bot_id: "140", name: "Inkwell" }] };
+  const own = { remembers: true, tells: true, goalOperations: {}, inbox: async () => [] };
+  return turns.turnTools(seat, { timeZone: "UTC", turn: {}, present, post: async () => {}, ...own }, { context: {} });
+}
+
+test("a reply is judged by its own copy's warm-up, even after another copy in the same process built a turn", async () => {
+  // Two copies in one process, one with the command line switched off, so their warm-ups send different tools.
+  const withoutCommands = await copyTurn({ MERCBOT_COMMAND_LINE: "off" });
+  await copyTurn({});
+  const [call] = await replyCalls(withoutCommands.run.tools, () => answered(), withoutCommands.sharedStarts);
   assert.deepEqual([call.sharedStart, call.startKey], [true, fixedKey("start", call.system)]);
 });

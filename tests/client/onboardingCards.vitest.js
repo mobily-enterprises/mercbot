@@ -7,11 +7,15 @@ import { rendered, textOf } from "./ssrRendered.js";
 // installed from its template, then the bots on theirs), adding only. The apps', templates' and bots' routes are
 // stand-ins that note each call and answer what the server would.
 const log = vi.hoisted(() => []);
-const answers = vi.hoisted(() => ({ installs: {}, adds: null }));
+const answers = vi.hoisted(() => ({ installs: {}, adds: null, templates: null, templateReads: 0 }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (_error, fallback) => fallback,
   appsApi: {
-    templates: async () => ({ templates: APP_TEMPLATES }),
+    templates: async () => {
+      answers.templateReads += 1;
+      if (answers.templates instanceof Error) throw answers.templates;
+      return { templates: APP_TEMPLATES };
+    },
     list: async () => ({ apps: [{ slug: "contacts", templateKey: "contacts" }] }),
     installTemplate: async (key, sample) => {
       log.push(["install", key, sample]);
@@ -59,6 +63,8 @@ beforeEach(() => {
   log.length = 0;
   answers.installs = {};
   answers.adds = null;
+  answers.templates = null;
+  answers.templateReads = 0;
 });
 
 describe("when Mercbot offers the setup cards", () => {
@@ -186,6 +192,31 @@ describe("the cards in Mercbot's chat", () => {
     expect(log).toEqual([["install", "orders", false], ["addBots", { bots: [{ library: "penny" }] }], ["appsChanged"]]);
     expect(textOf(done.html)).toContain("1 app and 1 bot added.");
   });
+
+  /** The problem the card shows and its button, as drawn: [words, pill]. */
+  const problemShown = (html) => [...html.matchAll(/<p[^>]*class="mb-setup__problem"[^>]*>([\s\S]*?)<\/p>/gu)].map(([, inside]) => textOf(inside));
+
+  it("show the server's own words when it refuses the ready-made apps and bots, with Try again", async () => {
+    answers.templates = Object.assign(new Error("Only people in this home can see its apps."), { status: 403 });
+    const { html } = await cards();
+    expect(problemShown(html)).toEqual(["Only people in this home can see its apps. Try again"]);
+  });
+
+  it("say the ready-made apps and bots didn't load, and whose side it was, on a failure without words", async () => {
+    answers.templates = Object.assign(new Error("Internal server error."), { status: 500 });
+    const { html } = await cards();
+    expect(problemShown(html)).toEqual(["The ready-made apps and bots didn't load. Something went wrong on Mercbot's side. Try again. Try again"]);
+  });
+
+  it("read them again on Try again, and show the tiles once they come", async () => {
+    answers.templates = Object.assign(new Error("Internal server error."), { status: 500 });
+    const { html } = await cards(async (setup) => {
+      answers.templates = null;
+      await setup.load();
+    });
+    const tiles = [...html.matchAll(/<span class="mb-setup__name">([^<]*)</gu)].map((match) => match[1]);
+    expect([answers.templateReads, problemShown(html), tiles]).toEqual([3, [], ["Contacts", "Orders", "Stock"]]);
+  });
 });
 
 // A copy's own cards after the setup cards (extensions.js `amazingSetupCards`): once Done is pressed, the shell shows the
@@ -208,6 +239,20 @@ describe("after the setup cards", () => {
     });
     const notNow = await ending((setup) => setup.close());
     expect([done, notNow]).toEqual([["done"], ["close"]]);
+  });
+
+  it("can't be closed while the picks are set up: it says neither done nor close", async () => {
+    answers.installs.orders = new Promise(() => {});
+    let stage = "";
+    const said = await ending(async (setup) => {
+      setup.toggle({ id: "orders", there: false });
+      setup.next();
+      setup.next();
+      await Promise.resolve();
+      setup.close();
+      stage = setup.stage;
+    });
+    expect([said, stage]).toEqual([[], "setting"]);
   });
 
   it("goes on to the first of a copy's cards whose visible answers yes, a failed answer counting as no", async () => {

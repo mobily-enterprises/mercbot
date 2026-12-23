@@ -82,7 +82,6 @@ export function moveButtons(field) {
  * most. A row shows only the moves its value allows, so this, not every move, is what a bar holds.
  */
 export function mostMovesAtOnce(field) {
-  const { moves } = field.options;
   const choices = (Array.isArray(field.options.choices) ? field.options.choices : []).map(String);
   return Math.max(0, ...["", ...choices].map((from) => choices.filter((to) => to !== from && mayMove(field, from, to)).length));
 }

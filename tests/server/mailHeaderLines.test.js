@@ -23,12 +23,15 @@ test("Gmail refuses a line break in a draft's or an email's recipients or the me
   assert.deepEqual(calls, [], "Gmail was never asked");
 });
 
-test("an Email account refuses a line break in a draft's or an email's recipients, before anything is saved or sent", async () => {
+test("an Email account refuses a line break in a draft's or an email's recipients or the message it answers, before anything is saved or sent", async () => {
   const mailbox = fakeMailbox({ folders: [{ path: "Drafts", specialUse: "\\Drafts" }, { path: "Sent", specialUse: "\\Sent" }] });
   const settings = { address: "pat@shop.example", username: "pat@shop.example", password: "app-password", imap: { host: "mail.shop.example", port: 993 }, smtp: { host: "smtp.shop.example", port: 465 } };
   const key = { token: JSON.stringify(settings), connecting: { Client: mailbox.Client, createTransport: mailbox.createTransport, resolve: mailbox.resolve } };
   await assert.rejects(email.createDraft(key, { to: [INJECTED], subject: "Hi", text: "Hello" }), { message: "An email's to can't have a line break in it." });
   await assert.rejects(email.sendEmail(key, { to: ["kim@example.com"], cc: [INJECTED], subject: "Hi", text: "Hello" }), { message: "An email's cc can't have a line break in it." });
+  await assert.rejects(email.sendEmail(key, { to: ["kim@example.com"], subject: "Re: Hi", text: "Yes", inReplyTo: { messageId: "<a@b>\r\nBcc: spy@evil.test" } }), {
+    message: "An email's inReplyTo can't have a line break in it."
+  });
   assert.deepEqual(mailbox.folder("Drafts").messages, [], "no draft was saved");
   assert.deepEqual(mailbox.sent, [], "nothing was sent");
 });

@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // Mercbot's pocket (plan item 16; decided: one menu, opened by tapping Mercbot): the menu holds the person's homes as
@@ -55,6 +56,7 @@ const POCKET = {
 
 afterEach(() => {
   shellPreferences.mode = "classic";
+  install.can = false;
 });
 
 describe("the place's tiles once the pocket is in the menu", () => {
@@ -113,7 +115,6 @@ describe("Mercbot's pocket", () => {
   it("offers Install on phone where the browser can install Mercbot", async () => {
     install.can = true;
     const { html } = await pocket("foot");
-    install.can = false;
     expect([...html.matchAll(/mb-pocket__name">([^<]*)</gu)].map((match) => match[1])).toContain("Install on phone");
   });
 });
@@ -123,7 +124,7 @@ describe("a copy's own pocket items", () => {
     added.asked = 0;
     const top = bareMount(MercbotPocket, { part: "top", pocket: POCKET });
     const foot = bareMount(MercbotPocket, { part: "foot", pocket: POCKET });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await promiseSteps();
     top.unmount();
     foot.unmount();
     expect(added.asked).toBe(1);
@@ -179,7 +180,6 @@ describe("Mercbot's name in his chat", () => {
     const { renderedWithPresses: render } = await import("./ssrPresses.js");
     const { default: MercbotAmazingHeader } = await import("../../src/components/mercbot/MercbotAmazingHeader.vue");
     const { text } = await render(MercbotAmazingHeader, { bot: { id: "1", name: "Mercbot" }, pocket: POCKET });
-    vi.unstubAllGlobals();
     expect(text).toContain("Mercbot Rossi family");
   });
 });

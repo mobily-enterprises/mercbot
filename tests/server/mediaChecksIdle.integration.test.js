@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -10,6 +9,7 @@ import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.j
 import { PICTURE } from "../support/browser.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -41,16 +41,10 @@ test("a server's media check sweep, left idle and woken by another server's queu
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
   const [userId] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
-  const [made] = await knex("workspaces")
-    .insert({ slug: `media-idle-${randomBytes(5).toString("hex")}`, name: "Media idle", owner_user_id: userId, is_personal: false })
-    .returning("id");
-  const home = String(made.id);
+  const { homeId: home } = await newHome({ knex, cleanup }, userId, { name: "Media idle", slug: "media-idle", ownerMember: false });
   const volume = await tempFolder(cleanup, "mercbot-media-idle-");
   await fs.writeFile(path.join(volume, ".mercbot-files"), "");
-  cleanup.after(async () => {
-    await knex("media_checks").where({ workspace_id: home }).del();
-    await knex("workspaces").where({ id: home }).del();
-  });
+  cleanup.after(() => knex("media_checks").where({ workspace_id: home }).del());
   const { resources, systemContext } = (await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS })).features["mercbot.files"];
   const store = createFileStore({ root: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   const place = store.placeFor({ homeId: home, chatId: "5", chatKind: "private", botId: "41" });

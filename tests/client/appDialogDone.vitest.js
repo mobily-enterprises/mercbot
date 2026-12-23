@@ -1,7 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // A dialog without a form (AppDialog.vue) is Material 3's basic dialog ending in its actions, one text button at its foot
@@ -73,9 +73,8 @@ describe("a dialog holding a form", () => {
 });
 
 describe("a button in a column", () => {
-  it("keeps its own width, at the column's start, except in a row, where it sits as the row aligns it", async () => {
-    const source = await readFile(new URL("../../src/components/apps/AppNode.vue", import.meta.url), "utf8");
-    const rule = (selector) => new RegExp(`${selector.replaceAll(".", "\\.")}\\s*\\{([^}]*)\\}`, "u").exec(source)?.[1].trim() ?? null;
-    expect([rule(".app-node--button > .v-btn"), rule(".app-row > .app-node--button > .v-btn")]).toEqual(["align-self: flex-start;", "align-self: auto;"]);
+  it("keeps its own width, at the column's start, except in a row, where it sits as the row aligns it", () => {
+    const css = stylesOf("components/apps/AppNode.vue");
+    expect([rule(css, ".app-node--button > .v-btn"), rule(css, ".app-row > .app-node--button > .v-btn")]).toEqual([{ "align-self": "flex-start" }, { "align-self": "auto" }]);
   });
 });

@@ -1,5 +1,5 @@
 import { effectScope, nextTick, ref } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
 // The one file browser (D-47): its places (the chat it was opened from, Home files, the bots with the main bot first,
@@ -68,6 +68,10 @@ beforeEach(() => {
   api.searches = [];
   api.search = null;
   api.transfer = async (request) => ({ path: `${request.to.folder}/${request.from.path.split("/").pop()}` });
+});
+// A test that holds the file links back gives them back however it ends, so no later test runs with them waiting.
+afterEach(() => {
+  links.waiting = false;
 });
 
 describe("the browser's places", () => {
@@ -340,7 +344,6 @@ describe("a file's Download while its link is asked for", () => {
       links.waiting = waiting;
       await inBrowser({ chat: KITCHEN }, { drive: (setup) => { menus.push(setup.menuFor(entry).map((item) => [item.title, item.href ?? null])); } });
     }
-    links.waiting = false;
     expect(menus.map((menu) => menu.slice(0, 2))).toEqual([
       [["Open", null], ["Rename", null]],
       [["Open", null], ["Download", expect.stringMatching(/\/files\/content\?path=%2Ffiles%2Fchat%2Fbudget\.xlsx&download=1&chat=9&bot=4$/u)]]

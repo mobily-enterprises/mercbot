@@ -679,3 +679,4 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/pausedHome.integration.test.js`
 - `tests/client/accountMenuSpendingPhone.vitest.js`, `tests/client/spendingBox.vitest.js`, `tests/client/accountMenuHelpPhone.vitest.js`, `tests/client/accountMenuCreditAction.vitest.js`, `tests/client/settingsVisibleSections.vitest.js`
 - `tests/e2e/account-menu-spending.spec.ts`
+- `tests/server/vaultCryptoTag.test.js`, `tests/server/sealedValues.test.js`, `tests/server/sealedReseal.integration.test.js` (the sealed values' upkeep)

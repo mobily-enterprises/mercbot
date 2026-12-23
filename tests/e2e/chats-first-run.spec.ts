@@ -18,7 +18,7 @@ import { addedNote, answered, cleanupAfterEach, connectTestDb, expect, homeApi, 
 // (D-81: a copy of one's own has one person, so no new person signs in); this home skips them, as a second home does.
 // The welcome chat's steps come at the pace a person reads them (chatsApi.js's ONBOARDING_TIMING, about 11 seconds in
 // all); the test skips each pause on the page's clock (skipPause) instead of waiting it out.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/chats-first-run.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/chats-first-run.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

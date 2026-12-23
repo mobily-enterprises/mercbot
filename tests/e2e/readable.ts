@@ -8,7 +8,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 // doesn't hide it from this audit, as it can hide it from axe, which asks what is drawn at the text (a layer it can't
 // see through, such as an overlay's root over the whole window, leaves axe undecided). A background drawn by a
 // positioned element that is not the text's ancestor, or by an image, is not seen here: axe reads those, and a text it
-// can't decide is a finding there unless its screen excuses it (axe.ts, Excuse).
+// can't decide is a finding there unless its screen excuses it (axe.ts, Excuse). A text its screen names as drawn
+// straight on a drawing (DrawnOn), which neither sees through its transparent box, is measured here on the SVG shape
+// drawn under it.
 
 export const SCHEMES = Object.freeze(["light", "dark"] as const);
 export const WIDTHS = Object.freeze([390, 1280]);
@@ -141,13 +143,22 @@ export function stillAnimatingFindings(running: readonly string[]): string[] {
   return [`still animating after its animations were finished ${FINISH_ROUNDS} times, so its colours would be read part way: ${running.join("; ")}`];
 }
 
+/**
+ * A text drawn straight on a drawing, with no background of its own or of its ancestors under it (the small screen's
+ * "Off" on the drawn computer's glass): measured on the SVG shape drawn at its middle, the topmost one there, whose fill
+ * must be opaque, rather than on its ancestors' backgrounds, which would put it on the page. Named by its words, with
+ * why it is drawn so.
+ */
+export type DrawnOn = { text: string; why: string };
+
 // Every text the page draws, measured against the background it is drawn on as WCAG 2 measures it (ContrastMaths,
 // minimum). Text in a colour role the theme doesn't define, or defines for another surface, shows up here as text in
 // nearly the colour of its background. Disabled controls are exempt, as in WCAG. Only `scope`'s texts when it is given,
-// such as a dialog's: what lies under a dialog's scrim is read on its own screen.
-export async function unreadableText(page: Page, scope: Locator = page.locator("body")): Promise<string[]> {
+// such as a dialog's: what lies under a dialog's scrim is read on its own screen. A text `drawnOn` names is measured on
+// the drawing under it (DrawnOn), and is a finding when no opaque shape is drawn there.
+export async function unreadableText(page: Page, scope: Locator = page.locator("body"), drawnOn: readonly DrawnOn[] = []): Promise<string[]> {
   await injectContrastMaths(page);
-  return scope.evaluate((root) => {
+  return scope.evaluate((root, onDrawing) => {
     const { pixel, over, contrast, hex, minimum } = (window as unknown as ContrastPage).contrastMaths;
     // Each element's own opacity and background, read once: every text below it walks the same ancestors.
     const layered = new Map<Element, { opacity: number; background: Rgba }>();
@@ -165,10 +176,19 @@ export async function unreadableText(page: Page, scope: Locator = page.locator("
     const TEXTLESS = new Set(["checkbox", "radio", "range", "color", "file", "hidden", "image"]);
 
     const findings = new Map<string, string>();
-    // `text` as `element` draws it, in `color` at `ownOpacity` (a placeholder's own), against its background.
-    const judge = (element: Element, text: string, color: string, ownOpacity: number) => {
+    const drawn = new Set(onDrawing);
+    // The opaque fill of the topmost SVG shape drawn at `box`'s middle, or null.
+    const drawingUnder = (box: DOMRect): Rgba | null => {
+      const shape = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2).find((node) => node instanceof SVGGeometryElement);
+      if (!shape) return null;
+      const style = window.getComputedStyle(shape);
+      const fill = pixel(style.fill);
+      return fill.a >= 1 && Number(style.fillOpacity) >= 1 && Number(style.opacity) >= 1 ? fill : null;
+    };
+    // `text` as `element` draws it at `box`, in `color` at `ownOpacity` (a placeholder's own), against its background.
+    const judge = (element: Element, box: DOMRect, text: string, color: string, ownOpacity: number) => {
       // The text's own opacity is every ancestor's; its background is the backgrounds behind it, down to the first
-      // opaque one, over the white page.
+      // opaque one, over the white page, or the drawing under it for a text drawn on one.
       let opacity = ownOpacity;
       const layers: Rgba[] = [];
       let opaque = false;
@@ -182,7 +202,16 @@ export async function unreadableText(page: Page, scope: Locator = page.locator("
       // Not drawn yet, such as a label before its transition.
       if (opacity < 0.01) return;
       let background: Rgba = { r: 255, g: 255, b: 255, a: 1 };
-      for (const layer of layers.reverse()) background = over(layer, layer.a, background);
+      if (drawn.has(text)) {
+        const drawing = drawingUnder(box);
+        if (!drawing) {
+          findings.set(text, `"${text.slice(0, 60)}" is said to be drawn on a drawing, but no opaque shape is drawn under it`);
+          return;
+        }
+        background = drawing;
+      } else {
+        for (const layer of layers.reverse()) background = over(layer, layer.a, background);
+      }
 
       const style = window.getComputedStyle(element);
       const painted = pixel(color);
@@ -202,7 +231,8 @@ export async function unreadableText(page: Page, scope: Locator = page.locator("
       if (!text || !element || findings.has(text)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      if (shown(element, range.getBoundingClientRect())) judge(element, text, window.getComputedStyle(element).color, 1);
+      const box = range.getBoundingClientRect();
+      if (shown(element, box)) judge(element, box, text, window.getComputedStyle(element).color, 1);
     }
     // A field's value, or its placeholder while it shows one, is no text node: each is read from the field.
     for (const field of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")) {
@@ -210,26 +240,27 @@ export async function unreadableText(page: Page, scope: Locator = page.locator("
       const value = field.value.replace(/\s+/gu, " ").trim();
       const placeholder = field.placeholder.replace(/\s+/gu, " ").trim();
       const text = value || (field.matches(":placeholder-shown") ? placeholder : "");
-      if (!text || findings.has(text) || !shown(field, field.getBoundingClientRect())) continue;
+      const box = field.getBoundingClientRect();
+      if (!text || findings.has(text) || !shown(field, box)) continue;
       if (value) {
-        judge(field, text, window.getComputedStyle(field).color, 1);
+        judge(field, box, text, window.getComputedStyle(field).color, 1);
       } else {
-        const drawn = window.getComputedStyle(field, "::placeholder");
-        judge(field, text, drawn.color, Number(drawn.opacity));
+        const style = window.getComputedStyle(field, "::placeholder");
+        judge(field, box, text, style.color, Number(style.opacity));
       }
     }
     return [...findings.values()];
-  });
+  }, drawnOn.map((entry) => entry.text));
 }
 
 /** Every text of the page, or of `scope`, below its contrast minimum (unreadableText), read once the screen has settled (settledScreen). */
-export async function unreadableTextOnceSettled(page: Page, scope?: Locator): Promise<string[]> {
-  return [...stillAnimatingFindings(await settledScreen(page)), ...(await unreadableText(page, scope))];
+export async function unreadableTextOnceSettled(page: Page, scope?: Locator, drawnOn: readonly DrawnOn[] = []): Promise<string[]> {
+  return [...stillAnimatingFindings(await settledScreen(page)), ...(await unreadableText(page, scope, drawnOn))];
 }
 
 /** No text of the page, or of `scope`, below its contrast minimum. Soft, so one run lists every screen's. */
-export async function expectReadable(page: Page, where: string, scope?: Locator) {
-  expect.soft(await unreadableTextOnceSettled(page, scope), `${where}: text below its contrast minimum`).toEqual([]);
+export async function expectReadable(page: Page, where: string, scope?: Locator, drawnOn: readonly DrawnOn[] = []) {
+  expect.soft(await unreadableTextOnceSettled(page, scope, drawnOn), `${where}: text below its contrast minimum`).toEqual([]);
 }
 
 /**

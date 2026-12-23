@@ -30,17 +30,20 @@ vi.mock("../../src/components/mercbot/accountApi.js", async (original) => {
     }
   };
 });
-const { shellPreferences } = await import("../../src/components/mercbot/shellPreferences.js");
-shellPreferences.language = "en";
-
 afterEach(() => {
   Object.assign(stand, { country: "AU", failures: 0, calls: [], refuse: null });
   vi.resetModules();
 });
 
-/** Account → Preferences, its form `form`, after `drive`: its words, HTML and state, and the runtime's submits. */
+/**
+ * Account → Preferences, its form `form`, after `drive`: its words, HTML and state, and the runtime's submits. Its
+ * modules are fresh each test (the country is read once per page), so the viewer's language is pinned to English on
+ * the shell preferences this test's section reads.
+ */
 async function preferencesSection(drive = (setup) => setup.readOwnCountry(), form = {}) {
   const { default: AccountSettingsPreferencesSection } = await import("../../src/components/account/settings/AccountSettingsPreferencesSection.vue");
+  const { shellPreferences } = await import("../../src/components/mercbot/shellPreferences.js");
+  shellPreferences.language = "en";
   const submits = [];
   const runtime = {
     preferences: {

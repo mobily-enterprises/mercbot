@@ -8,6 +8,7 @@ import { theme } from "../../src/theme/index.js";
 import { CHAT_CARD_HOST_KEY, createCardPlaces } from "../../src/components/mercbot/chatCardHost.js";
 import { createLayerStack, NO_LAYER_HISTORY } from "../../src/components/mercbot/layerStack.js";
 import { bareMount } from "./bareMount.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { promiseSteps } from "./settle.js";
 
 // The stage (amazing mode, P9): one surface over the chat for the big things (a page, the live computer, BotApp Center,
@@ -328,6 +329,39 @@ describe("the shell's screens on the stage (plan item 22)", () => {
     expect([tappedBox(tile), tappedBox(null), TAPPED_CONTROL.includes("[role='menuitem']")]).toEqual([{ left: 4, top: 5, width: 88, height: 90 }, null, true]);
   });
 
+  it("grows from a tap for 1.5 s after it, and from nowhere once the tap is older", () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const listeners = {};
+    vi.stubGlobal("Element", class {});
+    vi.stubGlobal("document", { addEventListener: (type, listener) => { listeners[type] = listener; }, removeEventListener: () => {} });
+    const box = { left: 4, top: 5, width: 88, height: 90 };
+    const tile = Object.assign(new globalThis.Element(), { closest: () => tile, getBoundingClientRect: () => box });
+    let shell = null;
+    const host = bareMount({
+      setup() {
+        shell = useAmazingStage({
+          amazing: shallowRef(true), chats: shallowRef([]), currentChatId: () => "1", page: shallowRef(null), closePage: () => {}, live: shallowRef(null),
+          minimiseLive: () => {}, draft: shallowRef(""), focusComposer: () => {}, appShown: () => ""
+        });
+        return () => null;
+      }
+    });
+    const screen = tableOnStage({ key: "orders", label: "Orders" });
+    const grewFrom = [];
+    listeners.click({ target: tile });
+    vi.advanceTimersByTime(1499);
+    shell.putOnStage(screen);
+    grewFrom.push(shell.stage.value.from);
+    listeners.click({ target: tile });
+    vi.advanceTimersByTime(1500);
+    shell.putOnStage(screen);
+    grewFrom.push(shell.stage.value.from);
+    host.unmount();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    expect(grewFrom).toEqual([box, null]);
+  });
+
   it("lets a screen on it put another on it in its place", async () => {
     const put = [];
     let stage = null;
@@ -508,6 +542,14 @@ describe("a page and the live view on the stage", () => {
     expect([parts(own), parts(staged)]).toEqual([[true, true, false], [false, false, true]]);
   });
 
+  // A page over the chat ends 20px above the composer's dock (the coordinator's 390px finding), its own foot set rather
+  // than scrolled under it; on the stage, where no composer is under it, it ends at the stage's foot.
+  it("the page ends above the composer over the chat, and at the stage's foot on it", async () => {
+    const styleOf = (html) => /<[^>]*class="mb-page-view[ "][^>]*style="([^"]*)"/u.exec(html)?.[1];
+    const [own, staged] = [await drawnAlone(MercbotPageView, { ...page, bottom: 96 }), await drawnAlone(MercbotPageView, { ...page, bottom: 96, staged: true })];
+    expect([styleOf(own), styleOf(staged)]).toEqual(["bottom:116px;", "bottom:0;"]);
+  });
+
   it("the live view sits in the stage rather than over the whole page, under the stage's title, and its tray is the stage's", async () => {
     const [own, staged] = [await drawnAlone(MercbotLiveView, { chatId: "9" }), await drawnAlone(MercbotLiveView, { chatId: "9", staged: true })];
     const parts = (html) => [/mb-live--staged/u.test(html), /mb-live__title/u.test(html), /Make small/u.test(html), /mb-live__cards/u.test(html)];
@@ -516,11 +558,9 @@ describe("a page and the live view on the stage", () => {
 });
 
 describe("calls over the stage", () => {
+  // The call bar the panel under the stage marks to be over it (chatCallOverStage.vitest.js) is drawn above the stage.
   it("are drawn above it in amazing mode", () => {
-    const zOf = (source, selector) => Number(new RegExp(`${selector.replace(/[.]/gu, "\\.")}[^{]*\\{[^}]*z-index:\\s*(\\d+)`, "u").exec(source)?.[1]);
-    const stage = readFileSync(new URL("../../src/components/mercbot/MercbotStage.vue", import.meta.url), "utf8");
-    const panel = readFileSync(new URL("../../src/components/mercbot/MercbotChatPanel.css", import.meta.url), "utf8");
-    const chat = readFileSync(new URL("../../src/components/mercbot/MercbotChatPanel.vue", import.meta.url), "utf8");
-    expect([zOf(panel, ".mb-chat__call--over") > zOf(stage, ".mb-stage"), /<MercbotCallBar[^>]*:class="\{ 'mb-chat__call--over': bare \}"/u.test(chat)]).toEqual([true, true]);
+    const zOf = (file, selector) => Number(rule(stylesOf(file), selector)["z-index"]);
+    expect([zOf("MercbotChatPanel.css", ".mb-chat .mb-chat__call--over"), zOf("MercbotStage.vue", ".mb-stage")]).toEqual([20, 19]);
   });
 });

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { randomBytes } from "node:crypto";
 import { ownedHandles } from "../support/ownedHandles.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
@@ -18,16 +19,15 @@ const UNTITLED = "<!DOCTYPE html><html><head></head><body><p>Just a list.</p></b
 /** A home with a bot, its pages on the test database, and an untitled page written at `name` in the bot's Pages. */
 async function untitledPage(context, name) {
   const knex = await connectTestDatabase();
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-untitled-page-test-"));
+  const dir = await tempFolder(context, "mercbot-untitled-page-test-");
   const userId = String((await knex("users").orderBy("id").first())?.id);
-  const [home] = await knex("workspaces").insert({ slug: `untitled-${Date.now().toString(36)}`, name: "untitled", owner_user_id: userId, is_personal: false }).returning("id");
+  const [home] = await knex("workspaces").insert({ slug: `untitled-${randomBytes(6).toString("hex")}`, name: "untitled", owner_user_id: userId, is_personal: false }).returning("id");
   const homeId = String(home.id);
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Paige", color: "#1E86FC" }).returning("id");
   const botId = String(bot.id);
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();
     await knex.destroy();
-    await fs.rm(dir, { recursive: true, force: true });
   });
   const store = createFileStore({ root: "", fallback: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   const { features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS });

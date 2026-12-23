@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
-import test from "node:test";
+import test, { after } from "node:test";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
@@ -12,9 +12,10 @@ import { createAccounts } from "../../packages/integrations/src/server/accounts.
 import { connectionsWith } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
-import { botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
+import { botsOf, homeOfPeople, sharedNotices, startChatTurns, startChatTurnsOnce } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { within } from "../support/within.mjs";
+import { lockWaiters, waitingOn } from "../support/lockWaits.mjs";
 
 // Connect follow-ups (D-77) against the disposable test database, on two servers that share it: each is
 // its own Knex pool with its own chats' turns and sign-ins, and a stand-in provider stands in for the app's sign-in.
@@ -67,16 +68,30 @@ function deferred() {
   return { promise, resolve };
 }
 
+// What no test changes, started once for the file and stopped after every test's own cleanup has run: each of the two
+// servers' own pool on the shared test database with its bots' parts (startChatTurnsOnce) and its integrations'
+// handles, and the stand-in provider. Each test starts its own turns, sign-ins and follow-ups on them, in a home of its own.
+const fileCleanup = cleanupStack({ after });
+async function serverOnce() {
+  const shared = await startChatTurnsOnce();
+  fileCleanup.after(() => shared.stop());
+  const { features } = await ownedHandles(shared.knex, fileCleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
+  return { shared, integrations: features["mercbot.integrations"] };
+}
+const SERVERS = { a: await serverOnce(), b: await serverOnce() };
+const PROVIDERS = await standInProvider(fileCleanup);
+
 /**
- * One server: its own pool on the shared test database, its chats' turns and its sign-ins (integrations' connections,
- * as IntegrationsFeature builds them, with the follow-ups listening as botsService wires them). Its integrations see
- * what the database says is connected in `home` (filled in once it exists). `reply` stands in for the model; each
- * server's prompts are kept.
+ * One server (`server`, A's or B's of SERVERS): its own pool on the shared test database, its chats' turns and its
+ * sign-ins (integrations' connections, as IntegrationsFeature builds them, with the follow-ups listening as botsService
+ * wires them). Its integrations see what the database says is connected in `home` (filled in once it exists). `reply`
+ * stands in for the model; each server's prompts are kept.
  */
-async function startServer(context, { home, providers, notices, reply = async () => ({ text: "Done.", transcript: [] }) }) {
+async function startServer(context, { server, home, notices, reply = async () => ({ text: "Done.", transcript: [] }) }) {
   const prompts = [];
   const connected = { knex: null };
   const kit = await startChatTurns(context, {
+    shared: server.shared,
     ...(notices ? { notices } : {}),
     integrations: {
       hasConnected: async (pluginId) =>
@@ -88,8 +103,7 @@ async function startServer(context, { home, providers, notices, reply = async ()
     }
   });
   connected.knex = kit.knex;
-  const { features } = await ownedHandles(kit.knex, kit.cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
-  const { resources, systemContext } = features["mercbot.integrations"];
+  const { resources, systemContext } = server.integrations;
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const connections = connectionsWith({
     resources,
@@ -97,7 +111,7 @@ async function startServer(context, { home, providers, notices, reply = async ()
     systemContext,
     catalogue: CATALOGUE,
     env: ENV,
-    providers,
+    providers: PROVIDERS,
     oauthClient: createOAuth({ env: ENV, insecure: true }),
     isMember: async () => true,
     recordActivity: async () => {},
@@ -114,12 +128,10 @@ async function startServer(context, { home, providers, notices, reply = async ()
  * not connected yet; the two servers.
  */
 async function setup(context, replies = {}, { notices } = {}) {
-  const cleanup = cleanupStack(context);
-  const providers = await standInProvider(cleanup);
   const home = {};
   // The sign-in's callback lands on A; the person's page, and their chat, are on B.
-  const a = await startServer(context, { home, providers, notices, reply: replies.a });
-  const b = await startServer(context, { home, providers, notices, reply: replies.b });
+  const a = await startServer(context, { server: SERVERS.a, home, notices, reply: replies.a });
+  const b = await startServer(context, { server: SERVERS.b, home, notices, reply: replies.b });
   const { knex } = a;
   const { homeId, people: [userId, kim] } = await homeOfPeople(a, ["Pat", "Kim"]);
   home.id = homeId;
@@ -574,10 +586,13 @@ test("a connect card pressed twice at once keeps one waiting row, and the second
     a.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as),
     b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as)
   ]);
-  const waiting = () => knex.raw("select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'");
-  for (let looks = 0; looks < 500 && (await waiting()).rows[0].n < 2; looks += 1) await new Promise(setImmediate);
-  const met = (await waiting()).rows[0].n;
-  await holding.commit();
+  let met;
+  try {
+    await waitingOn(knex, { count: 2, what: "both presses wait on the card's row, so they meet there" });
+  } finally {
+    met = await lockWaiters(knex);
+    await holding.commit();
+  }
   assert.equal(met, 2, "both presses wait on the card's row, so they meet there");
   const presses = await pressing;
   const refused = presses.filter((press) => press.status === "rejected").map((press) => [press.reason.statusCode, press.reason.code, press.reason.message]);

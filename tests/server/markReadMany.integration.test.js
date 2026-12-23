@@ -31,7 +31,7 @@ const placesOf = async (rooms, userId) => (await knex("chat_people").whereIn("co
   .select("unread", "mentioned_at")).map((place) => [place.unread, place.mentioned_at]);
 
 test("Mark all seen reads every room named for the person alone, clears its \"@\", and tells their pages once", async (context) => {
-  const { chats, heard, anna, rooms, asAnna } = await waitingRooms(context, 3);
+  const { chats, heard, anna, homeId, rooms, asAnna } = await waitingRooms(context, 3);
   heard.length = 0;
   // A room already read is named too: it changes nothing and isn't told.
   await knex("chat_people").where({ conversation_id: rooms[2], user_id: anna }).update({ unread: false });
@@ -40,7 +40,8 @@ test("Mark all seen reads every room named for the person alone, clears its \"@\
   assert.deepEqual(await placesOf(rooms, anna), [[false, null], [false, null], [false, null]], "each read, the \"@\" gone");
   assert.deepEqual((await knex("chat_people").whereIn("conversation_id", rooms).whereNot({ user_id: anna }).pluck("unread")),
     [true, true, true], "Ben's places are his own: still unread");
-  assert.deepEqual(heard, [{ keys: [anna], type: "chat", chatIds: [rooms[0], rooms[1]].sort((a, b) => a - b), change: "read" }],
+  // The news names the rooms' home, as every chat's does: a page of another home of hers leaves it alone.
+  assert.deepEqual(heard, [{ keys: [anna], type: "chat", chatIds: [rooms[0], rooms[1]].sort((a, b) => a - b), change: "read", homeId }],
     "her pages hear once, of the rooms that changed");
 
   await chats.markReadMany(rooms, asAnna);

@@ -15,7 +15,7 @@ const components = [
 describe("JSKIT's avatars beside a name", () => {
   for (const file of components) {
     it(`have an empty text alternative in ${file.split("/").pop()}`, () => {
-      const images = readFileSync(file, "utf8").match(/<v-img\b[^>]*>/gu) || [];
+      const images = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8").match(/<v-img\b[^>]*>/gu) || [];
       expect(images.length).toBeGreaterThan(0);
       expect(images.filter((tag) => !/\salt=""/u.test(tag))).toEqual([]);
     });

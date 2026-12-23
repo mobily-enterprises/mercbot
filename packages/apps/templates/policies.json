@@ -384,7 +384,7 @@
           {
             "expect": {
               "shows": [
-                "Retired",
+                "No policies yet: add the ones you keep.",
                 "Fax use"
               ]
             }

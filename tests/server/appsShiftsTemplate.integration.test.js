@@ -8,8 +8,6 @@ import { at, day, oldTemplateApp, templateBefore } from "../support/templateTest
 const BEFORE = await templateBefore("shiftsTemplateBefore.json");
 
 test("an app on the old Staff rota takes the new template and keeps every record where it belongs", async (context) => {
-  // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { home, ctx, takeUpdate, records, shown } = await oldTemplateApp(context, { key: "shifts", slug: "shifts-update", before: BEFORE });
   const { gate } = home.apps;
   await gate.create(ctx, "shifts", { who: "Sam", role: "Kitchen", starts: at(1), ends: at(1.3), status: "Planned" });

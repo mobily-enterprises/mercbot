@@ -126,60 +126,76 @@ async function mailHome(context, provider, slug) {
   return { knex, app, scripts, press };
 }
 
-test("an app's scripts read the home's Gmail and Sedna in one shape, draft through approvals, and keep nothing", async (context) => {
+// One home made once, each behaviour a subtest of its own on it, so one failing never hides the others: each starts with
+// the stand-in's requests emptied, and none needs what another did.
+test("an app's scripts and the home's mail", async (context) => {
   const provider = mailApps();
   const { knex, app, scripts, press } = await mailHome(context, provider, "apps-script-mail");
   const tablesBefore = await knex("app_tables").count({ n: "*" }).first();
+  const behaviour = (title, check) => context.test(title, async () => {
+    provider.asked.length = 0;
+    await check();
+  });
 
-  const read = await press("check_mail");
-  assert.deepEqual(read.mailboxes, [
-    { provider: "Gmail", account: "pat@example.com", id: "INBOX", name: "INBOX" },
-    { provider: "Gmail", account: "pat@example.com", id: "Label_1", name: "Quotes" },
-    { provider: "Sedna", account: "", id: "11", name: "Chartering" }
-  ]);
-  assert.deepEqual(read.problems, [["Outlook", true], ["Email", true]]);
-  assert.deepEqual(read.gmail, {
-    messages: [{ id: "m1", threadId: "t1", from: "Kim <kim@example.com>", to: "", subject: "Quote", received: "2026-12-04T10:00:00.000Z", snippet: "Quote…", unread: true }],
-    position: "510",
-    more: false
+  await behaviour("reads the home's Gmail and Sedna in one shape, asking each provider as a button", async () => {
+    const read = await press("check_mail");
+    assert.deepEqual(read.mailboxes, [
+      { provider: "Gmail", account: "pat@example.com", id: "INBOX", name: "INBOX" },
+      { provider: "Gmail", account: "pat@example.com", id: "Label_1", name: "Quotes" },
+      { provider: "Sedna", account: "", id: "11", name: "Chartering" }
+    ]);
+    assert.deepEqual(read.problems, [["Outlook", true], ["Email", true]]);
+    assert.deepEqual(read.gmail, {
+      messages: [{ id: "m1", threadId: "t1", from: "Kim <kim@example.com>", to: "", subject: "Quote", received: "2026-12-04T10:00:00.000Z", snippet: "Quote…", unread: true }],
+      position: "510",
+      more: false
+    });
+    assert.deepEqual(read.sedna, {
+      messages: [{ id: "1001", threadId: "", from: "Kim Broker <kim@brokers.example>", to: "", subject: "Fixture recap", received: "2026-11-19T08:00:00Z", snippet: "Fixture…", unread: null }],
+      position: "{\"cursor\":\"c2\",\"seen\":[]}",
+      more: true
+    });
+    assert.deepEqual(read.opened, { id: "m1", from: "Kim <kim@example.com>", to: "pat@example.com", cc: "", subject: "Quote", date: "Thu, 4 Dec 2026 10:00:00 +0000", text: "Twelve boxes at 40 each." });
+    assert.deepEqual(provider.asked.map(({ app: id, action, input, account, mode }) => [id, action, input, account, mode]), [
+      ["gmail", "mail_account.labels", {}, "", "button"],
+      ["sedna", "sedna_lists.teams", {}, "", "button"],
+      ["gmail", "mail_account.arrived", { mailbox: "INBOX", position: "500" }, "pat@example.com", "button"],
+      ["sedna", "sedna_messages.since", { position: "", team: "11" }, "", "button"],
+      ["gmail", "read_email", { id: "m1" }, "pat@example.com", "button"]
+    ]);
   });
-  assert.deepEqual(read.sedna, {
-    messages: [{ id: "1001", threadId: "", from: "Kim Broker <kim@brokers.example>", to: "", subject: "Fixture recap", received: "2026-11-19T08:00:00Z", snippet: "Fixture…", unread: null }],
-    position: "{\"cursor\":\"c2\",\"seen\":[]}",
-    more: true
-  });
-  assert.deepEqual(read.opened, { id: "m1", from: "Kim <kim@example.com>", to: "pat@example.com", cc: "", subject: "Quote", date: "Thu, 4 Dec 2026 10:00:00 +0000", text: "Twelve boxes at 40 each." });
-  assert.deepEqual(provider.asked.map(({ app: id, action, input, account, mode }) => [id, action, input, account, mode]), [
-    ["gmail", "mail_account.labels", {}, "", "button"],
-    ["sedna", "sedna_lists.teams", {}, "", "button"],
-    ["gmail", "mail_account.arrived", { mailbox: "INBOX", position: "500" }, "pat@example.com", "button"],
-    ["sedna", "sedna_messages.since", { position: "", team: "11" }, "", "button"],
-    ["gmail", "read_email", { id: "m1" }, "pat@example.com", "button"]
-  ]);
 
   // A draft goes through the person's approval rules (the stand-in made it), and is never sent.
-  provider.asked.length = 0;
-  assert.deepEqual(await press("reply"), { status: "done", result: { id: "d1" } });
-  assert.deepEqual(provider.asked.map(({ action, input }) => [action, input]), [["mail_drafts.create", { to: ["kim@example.com"], cc: [], subject: "Re: Quote", text: "Thanks" }]]);
+  await behaviour("a button's draft goes through the person's approval rules", async () => {
+    assert.deepEqual(await press("reply"), { status: "done", result: { id: "d1" } });
+    assert.deepEqual(provider.asked.map(({ action, input }) => [action, input]), [["mail_drafts.create", { to: ["kim@example.com"], cc: [], subject: "Re: Quote", text: "Thanks" }]]);
+  });
 
-  // A mailbox names one of the providers, never anything else an object has.
-  provider.asked.length = 0;
-  await assert.rejects(press("odd_box"), { message: "Something went wrong in “Asks for the mail of a mailbox no provider has.”: a mailbox is one mail.mailboxes() gave: { provider: Gmail, Outlook, Email, Sedna, account, id }" });
-  assert.deepEqual(provider.asked, [], "nothing asked of any provider");
+  await behaviour("a mailbox of no provider is refused in words, asking no provider", async () => {
+    await assert.rejects(press("odd_box"), { message: "Something went wrong in “Asks for the mail of a mailbox no provider has.”: a mailbox is one mail.mailboxes() gave: { provider: Gmail, Outlook, Email, Sedna, account, id }" });
+    assert.deepEqual(provider.asked, [], "nothing asked of any provider");
+  });
 
-  // A run's mail has its own allowance of connected calls.
-  await assert.rejects(press("too_many"), { message: "Something went wrong in “Asks for new mail more often than a run may.”: at most 10 connected-account calls per run", code: "apps_script_failed" });
+  await behaviour("a run's mail has its own allowance of connected calls", async () => {
+    await assert.rejects(press("too_many"), { message: "Something went wrong in “Asks for new mail more often than a run may.”: at most 10 connected-account calls per run", code: "apps_script_failed" });
+    assert.equal(provider.asked.length, 10);
+  });
+
   // A job only reads (D-256): its mail is asked for as reading, so its draft is refused and nothing is saved.
-  provider.asked.length = 0;
-  await knex("app_scripts").where({ app_id: app.id, key: "nightly", draft: false }).update({ next_run_at: knex.raw("now() - interval '1 minute'") });
-  await earlierTransactionsEnded(knex);
-  await scripts.runDue({ matchChanges: async () => ({ matches: [], count: 0 }), max: 1 });
-  assert.deepEqual(provider.asked.map(({ action, mode }) => [action, mode]), [["mail_account.arrived", "read"], ["mail_drafts.create", "read"]]);
-  const nightly = await knex("app_script_runs").whereIn("script_id", knex("app_scripts").select("id").where({ app_id: app.id, key: "nightly" })).first("ok", "error");
-  assert.deepEqual(nightly, { ok: false, error: "Error: Only a button someone presses can change anything in a connected account; a job or a screen only reads." });
+  await behaviour("a job's mail is only read: its draft is refused", async () => {
+    await knex("app_scripts").where({ app_id: app.id, key: "nightly", draft: false }).update({ next_run_at: knex.raw("now() - interval '1 minute'") });
+    await earlierTransactionsEnded(knex);
+    await scripts.runDue({ matchChanges: async () => ({ matches: [], count: 0 }), max: 1 });
+    assert.deepEqual(provider.asked.map(({ action, mode }) => [action, mode]), [["mail_account.arrived", "read"], ["mail_drafts.create", "read"]]);
+    const nightly = await knex("app_script_runs").whereIn("script_id", knex("app_scripts").select("id").where({ app_id: app.id, key: "nightly" })).first("ok", "error");
+    assert.deepEqual(nightly, { ok: false, error: "Error: Only a button someone presses can change anything in a connected account; a job or a screen only reads." });
+  });
 
-  // Nothing of the mail became the home's: no table was made.
-  assert.deepEqual(await knex("app_tables").count({ n: "*" }).first(), tablesBefore);
+  // Nothing of the mail became the home's, whatever the runs above read: no table was made.
+  await behaviour("nothing of the mail is kept", async () => {
+    await press("check_mail");
+    assert.deepEqual(await knex("app_tables").count({ n: "*" }).first(), tablesBefore);
+  });
 });
 
 // Listing the mailboxes asks each provider once, and the database the same few times, however many mailboxes the home's

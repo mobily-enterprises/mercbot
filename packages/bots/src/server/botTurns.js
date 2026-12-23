@@ -2,7 +2,7 @@ import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { buildTools, sharedStartTools } from "./botTools.js";
 import { vaultBlanking } from "./vaultLogins.js";
 import { describeRun, validTimeZone } from "./routineSchedule.js";
-import { PICTURE_LIMIT, instructionsFor, knowSharedStarts, pictureType, toolPrints } from "./botAgent.js";
+import { PICTURE_LIMIT, instructionsFor, pictureType, toolPrints } from "./botAgent.js";
 import { planningNotes } from "@jskit-ai/agent-runtime/server";
 import { accountTitle, turnPerson } from "./connectedApps.js";
 import { blankPasswords } from "./replyChecks.js";
@@ -860,10 +860,10 @@ export function createBotTurns({
         seen
       })
     });
-    // Which tools each route's warm-up sends first, word for word, so a reply's calls are recorded as sending the shared
-    // start only when they begin with all of them (botAgent.js).
-    knowSharedStarts(startPrints());
-    return { run, builds, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown: seen };
+    // Which tools each route's warm-up sends first on this copy, word for word, so the turn's reply records its calls as
+    // sending the shared start only when they begin with all of them (botAgent.js generateReply's sharedStarts).
+    const sharedStarts = startPrints();
+    return { run, builds, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown: seen, sharedStarts };
   }
 
   /**

@@ -40,7 +40,6 @@ test("no template's screen holds a toggle pair the Builder's save check refuses"
 test("each template is a valid app on its own tables", () => {
   const files = readdirSync(new URL("../../packages/apps/templates/", import.meta.url)).filter((name) => name.endsWith(".json"));
   assert.deepEqual(TEMPLATES.map((template) => template.key).sort(), files.map((name) => name.replace(/\.json$/u, "")).sort(), "one template per file");
-  assert.equal(TEMPLATES.length, 60);
   const AUDIENCES = ["corporate", "business", "family", "personal"];
   for (const template of TEMPLATES) {
     // Each wears a picture that fits it and says which kinds of use it serves, in the filter's order.
@@ -610,6 +609,25 @@ test("Publishing desk's buttons say what they do, copying has one name, and no s
   assert.deepEqual([...new Set(valuesOf(desk.definition, "hint").filter((hint) => /Queued|queue it/u.test(hint)))], ["Leave it empty to queue it now, or pick Draft to approve it later"]);
   assert.deepEqual(desk.definition.suggestions.queue, ["What goes out today?", "Why didn't this one go out?", "Which drafts are ready to approve?"]);
   assert.match(desk.scripts.find((script) => script.key === "newsletter_roundup").code, /notify: `Newsletter drafted from \$\{/u);
+});
+
+// Study's make_quiz_rest takes the lessons make_quiz had no room for, with make_quiz's own code: past their opening
+// comments the two are the same, so a fix to one is a fix to both.
+test("Study's make_quiz_rest runs make_quiz's code, past its opening comment", () => {
+  const study = templateNamed("study");
+  const body = (key) => study.scripts.find((script) => script.key === key).code.replace(/^(\/\/.*\n)+/u, "");
+  assert.equal(body("make_quiz_rest"), body("make_quiz"));
+});
+
+// The Test pass (Review readers' point): when several queued posts no longer fit their channel, the note says they keep
+// "their" old details, not "its".
+test("Publishing desk's note on posts that no longer fit says each keeps its own old details", () => {
+  const scripts = templateNamed("content_calendar").scripts.filter((script) => script.code.includes("no longer fit their channel"));
+  assert.deepEqual(scripts.map((script) => script.key), ["posts_follow_channel", "posts_follow_kind"], "both scripts that copy a channel's details onto its posts are read");
+  for (const script of scripts) {
+    assert.ok(script.code.includes("no longer fit their channel and keep their old details"), script.key);
+    assert.ok(script.code.includes("no longer fits its channel and keeps its old details"), script.key);
+  }
 });
 
 // A template whose work needs AI has it switched on when an owner or admin installs it (installTemplate's `allowAi`):

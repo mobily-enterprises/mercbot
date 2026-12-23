@@ -171,6 +171,30 @@ test("the page is checked anew each load, answered \"not modified\" while it is 
   assert.deepEqual([other.statusCode, other.body], [200, SENT_PAGE]);
 });
 
+test("the page skips an encoding its request refuses with q=0, by name or through *", async (context) => {
+  const app = await fallbackServer(context);
+  const sent = async (acceptEncoding) => {
+    const answer = await app.inject({ method: "GET", url: "/", headers: { "accept-encoding": acceptEncoding } });
+    const encoding = answer.headers["content-encoding"];
+    const text = encoding === "br" ? brotliDecompressSync(answer.rawPayload) : encoding === "gzip" ? gunzipSync(answer.rawPayload) : answer.rawPayload;
+    return [encoding, text.toString("utf8")];
+  };
+  assert.deepEqual(await sent("br;q=0, gzip"), ["gzip", SENT_PAGE]);
+  assert.deepEqual(await sent("br;q=0, gzip;q=0"), [undefined, SENT_PAGE]);
+  assert.deepEqual(await sent("*;q=0"), [undefined, SENT_PAGE]);
+  assert.deepEqual(await sent("*"), ["br", SENT_PAGE]);
+  assert.deepEqual(await sent("br;q=0, *"), ["gzip", SENT_PAGE]);
+});
+
+test("the page is \"not modified\" for If-None-Match * and for its tag anywhere in a list", async (context) => {
+  const app = await fallbackServer(context);
+  const { etag: tag } = (await app.inject({ method: "GET", url: "/" })).headers;
+  const status = async (ifNoneMatch) => (await app.inject({ method: "GET", url: "/", headers: { "if-none-match": ifNoneMatch } })).statusCode;
+  assert.equal(await status("*"), 304);
+  assert.equal(await status(`W/"other", ${tag}`), 304);
+  assert.equal(await status(`W/"other", W/"another"`), 200);
+});
+
 test("a file not named by its content is checked anew each load against its content, never its date", async (context) => {
   const { app, distRoot } = await builtServer(context);
   for (const url of ["/sw.js", "/robots.txt", "/assets/notes.txt"]) {

@@ -8,8 +8,6 @@ import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 const BEFORE = await templateBefore("plantsTemplateBefore.json");
 
 test("an app on the old Plant care takes the new one and keeps its plants, each in its list by when it's due", async (context) => {
-  // Today stands still while the test runs: the plants' dates and the screens' "today" are the same day.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { home, ctx, app, takeUpdate, records } = await oldTemplateApp(context, { key: "plants", slug: "plants-update", before: BEFORE });
   // Installed while the template was the old one, then published, with a plant on it.
   const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);

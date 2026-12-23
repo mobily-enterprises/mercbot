@@ -63,10 +63,19 @@ describe("the recurring tasks' words", () => {
     expect(whenWords(null, now)).toBe("");
   });
 
-  it("say a task's cost and runs, or that a job runs without AI, or nothing the person can't see", () => {
+  it("say a task's cost and runs", () => {
     expect(costWords(TASKS[0])).toBe("$0.08 · 30 runs");
+  });
+
+  it("say nothing of a cost the person can't see", () => {
     expect(costWords(TASKS[2])).toBe("");
+  });
+
+  it("say No cost yet for a task that has cost nothing", () => {
     expect(costWords(task({ cost: { nano: 0, runs: 0 } }))).toBe("No cost yet");
+  });
+
+  it("say an app's job runs without AI", () => {
     expect(costWords(TASKS[3])).toBe("Runs without AI");
   });
 
@@ -76,26 +85,46 @@ describe("the recurring tasks' words", () => {
     expect(spent).toBe("$0.30");
   });
 
-  it("count calls of unknown cost apart, never as $0 (D-272)", () => {
-    expect(costWords(task({ cost: { nano: 0, runs: 0, unknownCalls: 2 } }))).toBe("Unknown");
-    expect(costWords(task({ cost: { nano: 80e6, runs: 3, unknownCalls: 1 } }))).toBe("$0.08 + unknown · 3 runs");
-    expect(summaryParts({ tasks: TASKS, others: null, notListedNano: 0, notListedUnknownCalls: 4 }).spent).toBe("$0.28 + unknown");
-    expect(summaryParts({ tasks: TASKS, others: { count: 1, costNano: 0, unknownCalls: 1 }, notListedNano: 0 }).spent).toBe("$0.28 + unknown");
-    expect(summaryParts({ tasks: [], others: null, notListedNano: 0, notListedUnknownCalls: 0 }).spent).toBe("$0.00");
+  it("say a task's calls of unknown cost apart, never as $0 (D-272)", () => {
+    expect([
+      costWords(task({ cost: { nano: 0, runs: 0, unknownCalls: 2 } })),
+      costWords(task({ cost: { nano: 80e6, runs: 3, unknownCalls: 1 } }))
+    ]).toEqual(["Unknown", "$0.08 + unknown · 3 runs"]);
   });
 
-  it("group by bot, apps' jobs last; filter by kind or state; sort by cost", () => {
-    expect(groupsOf(TASKS, { filter: "all", bot: "", sort: "bot" }).map((group) => [group.title, group.tasks.map((entry) => entry.name)])).toEqual([
+  it("add calls of unknown cost to the total apart, never as $0, whether listed or not (D-272)", () => {
+    expect([
+      summaryParts({ tasks: TASKS, others: null, notListedNano: 0, notListedUnknownCalls: 4 }).spent,
+      summaryParts({ tasks: TASKS, others: { count: 1, costNano: 0, unknownCalls: 1 }, notListedNano: 0 }).spent,
+      summaryParts({ tasks: [], others: null, notListedNano: 0, notListedUnknownCalls: 0 }).spent
+    ]).toEqual(["$0.28 + unknown", "$0.28 + unknown", "$0.00"]);
+  });
+
+  /** Each group's title and its tasks' names. */
+  const grouped = (options) => groupsOf(TASKS, options).map((group) => [group.title, group.tasks.map((entry) => entry.name)]);
+
+  it("group by bot, apps' jobs last", () => {
+    expect(grouped({ filter: "all", bot: "", sort: "bot" })).toEqual([
       ["Ada", ["Digest"]],
       ["Scout", ["New deals", "Weather"]],
       ["Apps' jobs", ["Close stale deals"]]
     ]);
-    expect(groupsOf(TASKS, { filter: "all", bot: "1", sort: "bot" }).map((group) => group.title)).toEqual(["Scout"]);
+  });
+
+  it("show one bot's tasks alone when it's chosen", () => {
+    expect(grouped({ filter: "all", bot: "1", sort: "bot" })).toEqual([["Scout", ["New deals", "Weather"]]]);
+  });
+
+  it("filter by state", () => {
     expect(TASKS.filter((entry) => kept(entry, "failing")).map((entry) => entry.name)).toEqual(["New deals"]);
+  });
+
+  it("filter by kind", () => {
     expect(TASKS.filter((entry) => kept(entry, "job")).map((entry) => entry.name)).toEqual(["Close stale deals"]);
-    expect(groupsOf(TASKS, { filter: "all", bot: "", sort: "cost" }).map((group) => [group.title, group.tasks.map((entry) => entry.name)])).toEqual([
-      ["By cost, last 30 days", ["Digest", "Weather", "Close stale deals", "New deals"]]
-    ]);
+  });
+
+  it("sort by cost, in one group", () => {
+    expect(grouped({ filter: "all", bot: "", sort: "cost" })).toEqual([["By cost, last 30 days", ["Digest", "Weather", "Close stale deals", "New deals"]]]);
   });
 });
 

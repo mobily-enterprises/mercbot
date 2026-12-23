@@ -61,10 +61,13 @@ test("a discussion's tokens: every turn reads the chat and all said before it, a
 });
 
 test("a round's words and the wrap-up's name the question, the round and the others, and ask for something new or PASS", () => {
-  const words = roundPrompt({ question: "Tiles or wood?", round: 2, rounds: 3, others: "Bo, Cy", by: "Kim" });
-  assert.match(words, /^\(A discussion Kim started: "Tiles or wood\?"\. This is round 2 of 3, with Bo, Cy\. /u);
-  assert.match(words, /reply with exactly PASS\.\)$/u);
-  assert.match(wrapPrompt({ question: "Tiles or wood?" }), /^\(Wrap up the discussion of "Tiles or wood\?": /u);
+  assert.equal(roundPrompt({ question: "Tiles or wood?", round: 2, rounds: 3, others: "Bo, Cy", by: "Kim" }),
+    "(A discussion Kim started: \"Tiles or wood?\". This is round 2 of 3, with Bo, Cy. Add something new that hasn't been " +
+    "said in this discussion yet: a point, a fact, a risk, a disagreement or a question, in a few sentences. Don't repeat " +
+    "or sum up what the others said, and don't use tools. If you have nothing new to add, reply with exactly PASS.)");
+  assert.equal(wrapPrompt({ question: "Tiles or wood?" }),
+    "(Wrap up the discussion of \"Tiles or wood?\": in a few short lines, say where the bots agreed, where they differed, " +
+    "and what is left to decide. Add no new points, and don't use tools.)");
 });
 
 test("a discussion's card shows in the chat list as its question", () => {

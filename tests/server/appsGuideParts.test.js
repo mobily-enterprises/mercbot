@@ -17,7 +17,8 @@ const lines = guide.split("\n");
 test("the parts list names every part the save check knows", () => {
   const [{ message }] = checkApp({ home: "a", screens: { a: { content: [{ type: "nope" }] } } }, []);
   const known = /Parts: (.+)\.$/u.exec(message)?.[1].replace(/ \([^)]*\)/gu, "").split(", ") ?? [];
-  assert.ok(known.length > 20, message);
+  // Every part the save check names (records and the 38 of its catalog), so a list the line above failed to read fails here.
+  assert.equal(known.length, 39, message);
   const parts = lines.find((line) => line.startsWith("- Parts ("));
   assert.deepEqual(known.filter((name) => !new RegExp(`(?:^|[\\s(:,])${name}(?:[\\s(,:.]|$)`, "u").test(parts)), []);
 });

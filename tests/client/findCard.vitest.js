@@ -1,5 +1,5 @@
 import { computed, nextTick, ref } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 
@@ -45,6 +45,22 @@ const HOME = {
 // The made files the server found for "sto".
 const STOCK_FILES = [{ path: "stock.pdf", name: "Stock list.pdf", kind: "file", botName: "Penny", chatId: "3", botId: "11" }];
 const titles = (groups) => groups.map((group) => [group.id, group.entries.map((entry) => entry.title)]);
+
+// Each test starts with no search asked of the stand-in server and no files found, and leaves the shell's mode as it
+// found it, with whatever it mounted taken away.
+let host;
+let modeBefore;
+beforeEach(() => {
+  server.searched = [];
+  server.narrowed = [];
+  server.files = [];
+  modeBefore = shellPreferences.mode;
+});
+afterEach(() => {
+  host?.unmount();
+  host = null;
+  shellPreferences.mode = modeBefore;
+});
 
 describe("what the Find card finds", () => {
   it("shows the person's recent places before anything is typed, never one put away or only visited", () => {
@@ -130,12 +146,6 @@ describe("the ways to the Find card", () => {
 });
 
 describe("the Find card in the shell", () => {
-  let host;
-  afterEach(() => {
-    host?.unmount();
-    shellPreferences.mode = "classic";
-  });
-
   function mountShell() {
     const calls = [];
     const draft = ref("");
@@ -217,10 +227,10 @@ describe("the Find card", () => {
       vi.useRealTimers();
     }
   });
+
   it("asks the server for files alone: routines and messages, which it never shows, aren't searched", async () => {
     vi.useFakeTimers();
     try {
-      server.narrowed.length = 0;
       const mounted = bareMount(MercbotFindCard, { ...PROPS, query: "" });
       host = mounted;
       mounted.setup.typed = "acme";
@@ -231,6 +241,4 @@ describe("the Find card", () => {
       vi.useRealTimers();
     }
   });
-  let host;
-  afterEach(() => host?.unmount());
 });

@@ -7,18 +7,16 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { seal, vaultKey } from "../../../packages/account/src/server/vaultCrypto.js";
 import { toolsDir } from "../../../packages/files/src/server/gvisor.js";
-import { createFilesRuntime } from "../../../packages/files/src/server/filesRuntime.js";
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { createRemoteMounts } from "../../../packages/files/src/server/remoteMounts.js";
 import { createStorageSettings } from "../../../packages/files/src/server/storageSettings.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { sealedValuesFor } from "../../support/sealedValues.mjs";
 
-// A copy built on Mercbot can turn WebDAV storage off (D-208, `webdavStorage` in config/extensions.js): saving a home's
-// own WebDAV storage is then refused before Mercbot reaches the address, while Mercbot's own copy checks it and moves
-// the home's files there. A home already on WebDAV keeps its files there until it chooses another place. The WebDAV
+// A copy built on Mercbot can turn WebDAV storage off (D-208, `webdavStorage` in config/extensions.js; with it off, the
+// refusal, the home kept on WebDAV and the configuration are tests/server/webdavStorageOff.test.js's, which need no
+// toolbox): Mercbot's own copy checks a home's own WebDAV storage and moves the home's files there. The WebDAV
 // storage is a stand-in on this machine that answers what rclone's check asks (no folder there, made) and keeps what it was
 // asked; the check runs the toolbox's rclone (npm run tools:install).
 const ENV = { PATH: process.env.PATH, MERCBOT_TOOLS_DIR: toolsDir(process.env), MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
@@ -77,42 +75,6 @@ test("with WebDAV storage on, a home's own WebDAV storage is checked and its fil
   assert.deepEqual(started, [{ homeId: "7", target: { kind: "webdav", url: dav.url, user: "pat", password: "pw", vendor: "other" } }]);
   assert.deepEqual(dav.asked, ["PROPFIND /Mercbot", "MKCOL /Mercbot/"]);
   assert.deepEqual(chosen, { kind: "mercbot", driveAccounts: [], move: null, webdav: true });
-});
-
-test("with WebDAV storage off, saving a home's own WebDAV storage is refused before its address is reached", async (context) => {
-  const dav = await standInWebdav(context);
-  const { storage, started } = storageSettings({ webdav: false });
-
-  await assert.rejects(storage.choose("7", { kind: "webdav", url: dav.url, user: "pat", password: "pw" }, OPTIONS), {
-    status: 403,
-    code: "files_storage_webdav_off",
-    message: "This copy of Mercbot doesn't keep files in a home's own storage. Choose Mercbot's storage or Google Drive."
-  });
-  assert.deepEqual(started, []);
-  assert.deepEqual(dav.asked, []);
-});
-
-test("with WebDAV storage off, a home already on WebDAV keeps its files there and is told it's no longer offered", async () => {
-  const settings = { url: "https://nas.example.com/dav/", user: "pat", password: "pw", vendor: "other" };
-  const row = { kind: "webdav", settings: seal(settings, vaultKey(ENV)) };
-  const { storage } = storageSettings({ webdav: false, row });
-
-  assert.equal(await storage.folder("7"), "/mounts/7/webdav");
-  assert.deepEqual(await storage.describe(OPTIONS), {
-    kind: "webdav", url: settings.url, user: "pat", vendor: "other", driveAccounts: [], move: null, webdav: false
-  });
-});
-
-test("the app's configuration turning WebDAV storage off reaches the files' storage settings", async (context) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-webdav-off-"));
-  const config = { webdavStorage: { enabled: false } };
-  const files = createFilesRuntime({ resources: {}, systemContext: () => ({}), env: { ...ENV, MERCBOT_DATA_DIR: dir }, integrations: {}, mediaCheck: null, records: null, notices: null, config, sealed: sealedValuesFor({ ...ENV, MERCBOT_DATA_DIR: dir }) });
-  context.after(async () => {
-    await files.mounts.closeAll();
-    await fs.rm(dir, { recursive: true, force: true });
-  });
-
-  await assert.rejects(files.storage.choose("7", { kind: "webdav", url: "https://nas.example.com/dav/" }, OPTIONS), { code: "files_storage_webdav_off" });
 });
 
 // Where private addresses are off (D-208, amended), the address is checked when it's saved, and rclone resolves the name

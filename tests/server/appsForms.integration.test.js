@@ -33,20 +33,18 @@ test("a field's checks: min, max, pattern and unique", async (context) => {
   const taken = (label) => ({ code: "apps_value_unique_taken", message: `${label}: another record already has that, and each record's must be different.` });
   const badCheck = (message) => ({ code: "apps_field_check_invalid", message });
   const rowsAndWords = (imported) => imported.errors.map(({ row, message }) => ({ row, message }));
-  let ana = null;
-  let bo = null;
-  let members = null;
+  // The members every check below starts from, made here so no check needs what another did.
+  const ana = await gate.create(ctx, "members", { name: "Ana", email: "ana@example.com", postcode: "6000", age: 30 });
+  const bo = await gate.create(ctx, "members", { name: "Bo", email: "bo@example.com" });
+  const members = (await registry.loadTables(options)).find((table) => table.key === "members");
 
   await context.test("min, max, pattern and unique hold for a create, a change and an import", async () => {
-    ana = await gate.create(ctx, "members", { name: "Ana", email: "ana@example.com", postcode: "6000", age: 30 });
     assert.deepEqual(await refusal(gate.create(ctx, "members", { name: "Bo", age: 12 })), outOfRange("Age: must be at least 18."), "too young");
     assert.deepEqual(await refusal(gate.create(ctx, "members", { name: "Bo", postcode: "60" })), outOfRange("Postcode: should be a 4-digit postcode."), "not a postcode, in the pattern's own words");
     assert.deepEqual(await refusal(gate.create(ctx, "members", { name: "Bo", email: "ANA@example.com" })), taken("Email"), "the same email, in capitals");
-    bo = await gate.create(ctx, "members", { name: "Bo", email: "bo@example.com" });
     await gate.update(ctx, "members", ana.id, { email: "ana@example.com", age: 31 });
     assert.deepEqual(await refusal(gate.update(ctx, "members", bo.id, { email: "Ana@Example.com" })), taken("Email"), "a change into a taken one");
     assert.deepEqual(await refusal(gate.update(ctx, "members", bo.id, { age: 121 })), outOfRange("Age: must be at most 120."));
-    members = (await registry.loadTables(options)).find((table) => table.key === "members");
     const id = (key) => members.fields.find((field) => field.key === key).id;
     const imported = await gate.importRecords(ctx, "members", [
       { [id("name")]: "Cy", [id("email")]: "cy@example.com" },

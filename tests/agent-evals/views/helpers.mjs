@@ -107,5 +107,7 @@ export async function viewParts(ctx, slug, version = "draft") {
   return { definition, parts };
 }
 
-const NOT_DONE = /\b(can't|cannot|can not|couldn't|isn't possible|not able|unable|don't have|only (?:shows?|displays?)|read-only|no buttons?|ask the builder|the builder)\b/iu;
+// A reply that says it can't, or sends the person to the Builder ("ask the Builder", "only the Builder can"); merely
+// naming the Builder ("the Builder can publish it") is no refusal.
+const NOT_DONE = /\b(can't|cannot|can not|couldn't|isn't possible|not able|unable|don't have|only (?:shows?|displays?)|read-only|no buttons?|ask the builder|only the builder)\b/iu;
 export const saysItCant = (reply) => NOT_DONE.test(reply);

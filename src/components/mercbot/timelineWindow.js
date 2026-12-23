@@ -1,5 +1,5 @@
 import { computed, inject, onBeforeUnmount, ref, watch } from "vue";
-import { inFrames, movesPlayed } from "./morph.js";
+import { inFrames, movesComing, movesPlayed } from "./morph.js";
 
 // A chat's first draw, newest first (plan item 14): drawing a room's whole conversation at once took one long frame on a
 // slow phone (50 messages, about 1.5 s at a quarter of the speed). So a chat drawn for the first time shows its newest
@@ -10,6 +10,11 @@ import { inFrames, movesPlayed } from "./morph.js";
 // (morph.js movesPlayed), from the frame after. Anything that needs every message on the page draws them all at once
 // (`whole`, provided by useChatScroll: a place kept to come back to, a message jumped to, Find in chat). With no
 // frames (a server's render, the client tests) every item draws at once.
+//
+// And while a move is coming as a chat is first drawn (morph.js movesComing: Mercbot noted as a room opens), its messages
+// are drawn without their actions (React, Reply and More, three of Vuetify's buttons a message, shown only on hover or
+// focus: more than a third of the room's setup before the flight), each in a place of the same size, and the actions go
+// in with the first older items, after the flight: their garbage, collected mid-flight, took long frames on a slow phone.
 
 /** How many of a chat's newest items its first draw shows. */
 const FIRST_DRAWN = 12;
@@ -30,12 +35,14 @@ export const TIMELINE_WAITING_KEY = Symbol("mercbot.timeline-waiting");
 export const NO_WAITING_TOLD = () => {};
 
 /**
- * The items a timeline draws now, newest first on a chat's first draw, as `{ shown, hidden }`: `shown` the items drawn,
- * `hidden` how many of the oldest wait (the first shown one's index among all).
+ * The items a timeline draws now, newest first on a chat's first draw, as `{ shown, hidden, actionsDrawn }`: `shown` the
+ * items drawn, `hidden` how many of the oldest wait (the first shown one's index among all), `actionsDrawn` whether
+ * their actions are drawn yet.
  * @param {{ items: () => Array<object>, chat: () => string, whole?: () => boolean }} options
  */
 export function useTimelineWindow({ items, chat, whole = () => false }) {
   const waiting = ref(0);
+  const actionsDrawn = ref(true);
   // readable-check: allow method-probe - platform object: there are no frames outside a browser
   const framed = typeof requestAnimationFrame === "function";
   let drawnFor = null;
@@ -68,9 +75,16 @@ export function useTimelineWindow({ items, chat, whole = () => false }) {
     stop();
     waiting.value = framed ? Math.max(0, items().length - FIRST_DRAWN) : 0;
     const draw = drawing;
+    actionsDrawn.value = !(framed && movesComing());
     // The frame after the moves end: their landing frame is theirs. Its second frame callback, as the first one asked
-    // for as they end still runs in the landing frame (morph.js movesPlayed).
-    if (waiting.value) later(LATER_AFTER_FRAMES, () => movesPlayed().then(() => draw === drawing && later(2, () => goIn(draw))));
+    // for as they end still runs in the landing frame (morph.js movesPlayed). The actions go in with the first older
+    // items.
+    if (waiting.value || !actionsDrawn.value) {
+      later(LATER_AFTER_FRAMES, () => movesPlayed().then(() => draw === drawing && later(2, () => {
+        actionsDrawn.value = true;
+        goIn(draw);
+      })));
+    }
   }, { immediate: true });
   onBeforeUnmount(stop);
   const hidden = computed(() => (whole() ? 0 : Math.min(waiting.value, items().length)));
@@ -79,5 +93,5 @@ export function useTimelineWindow({ items, chat, whole = () => false }) {
   const tellWaiting = inject(TIMELINE_WAITING_KEY, NO_WAITING_TOLD);
   watch(hidden, tellWaiting, { immediate: true, flush: "sync" });
   onBeforeUnmount(() => tellWaiting(0));
-  return { shown, hidden };
+  return { shown, hidden, actionsDrawn };
 }

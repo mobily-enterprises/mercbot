@@ -13,7 +13,7 @@ import { FADED, answered, cleanupAfterEach, connectTestDb, expect, expectRefusal
 // 1280 by 800, a home of 8 people, 10 rooms and 20 bots, with its 3 starter apps in Apps for everyone (D-35,
 // 2026-12-07), shows most of itself on one screen, and folded sections show only what needs the person; screenshots of both are the output, with the rows counted in the test's annotations.
 // Each test deletes the home and the people it makes.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/rooms-people-bots.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/rooms-people-bots.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

@@ -82,7 +82,9 @@ async function setup(context, slug, { rule = false } = {}) {
   const fieldId = (key) => pushTable.fields.find((entry) => entry.key === key).id;
   // A push as `{ key: value }` by field key, without its id and the gate's own fields.
   const valuesOf = (record) => Object.fromEntries(pushFields.map(({ key }) => [key, record[fieldId(key)]]));
-  const calls = async () => (await knex("app_webhook_calls").select("dedupe_key", "received_at").orderBy("id"))
+  // This home's webhooks and their calls alone: other tests' homes share the tables.
+  const ownWebhooks = () => knex("app_webhooks").where({ workspace_id: workspaceId });
+  const calls = async () => (await knex("app_webhook_calls").where({ workspace_id: workspaceId }).select("dedupe_key", "received_at").orderBy("id"))
     .map((row) => ({ key: row.dedupe_key, at: row.received_at.toISOString() }));
   // Calls an address took before, as its own calls leave them, on the database's clock: `count` of them, the newest `ago`
   // ms before its now and each `spacing` ms before the next.
@@ -93,7 +95,7 @@ async function setup(context, slug, { rule = false } = {}) {
       [workspaceId, webhookId, ago, spacing, count]
     );
   /** The call kept as `key` moved `ms` back: as if it had come that much earlier. */
-  const earlier = (key, ms) => knex("app_webhook_calls").where({ dedupe_key: key })
+  const earlier = (key, ms) => knex("app_webhook_calls").where({ workspace_id: workspaceId, dedupe_key: key })
     .update({ received_at: knex.raw("received_at - make_interval(secs => ? / 1000.0)", [ms]) });
   /** The database's clock now, as ISO text. */
   const databaseNow = async () => (await knex.raw("select now() as now")).rows[0].now.toISOString();
@@ -104,15 +106,15 @@ async function setup(context, slug, { rule = false } = {}) {
   const manager = { actor: owner, canManage: true };
   const remove = () => removal.remove(manager, "hooks", options);
   const bringBack = () => removal.bringBack(manager, "hooks", options);
-  return { knex, scripts, webhooks, press, pushes, valuesOf, calls, seed, earlier, databaseNow, clock, watches, appId, pushTable, registry, owner, options, home, resources, systemContext, gate, remove, bringBack };
+  return { knex, ownWebhooks, scripts, webhooks, press, pushes, valuesOf, calls, seed, earlier, databaseNow, clock, watches, appId, pushTable, registry, owner, options, home, resources, systemContext, gate, remove, bringBack };
 }
 
 test("a call becomes one record of the named table: its body, its headers but a cookie or authorization, and when it came, written as the webhook", async (context) => {
-  const { knex, webhooks, press, pushes, valuesOf, calls, databaseNow, appId, pushTable } = await setup(context, "apps-webhooks-call");
+  const { ownWebhooks, knex, webhooks, press, pushes, valuesOf, calls, databaseNow, appId, pushTable } = await setup(context, "apps-webhooks-call");
   const address = await press("open");
   assert.match(address, /^https:\/\/copy\.test\/api\/hooks\/\d+\.[\w-]{43}$/u);
   assert.equal(await press("open"), address, "opening it again answers the same address");
-  const [row] = await knex("app_webhooks").select("*");
+  const [row] = await ownWebhooks().select("*");
   assert.ok(!JSON.stringify(row).includes(tokenOf(address).split(".")[1]), "its seal is never stored");
 
   // A body naming the table's own fields sets none of them: a call is only its body, headers and when it came.
@@ -228,13 +230,13 @@ test("an address opens only on a table anyone may add to: never a private one or
 });
 
 test("a draft's preview never opens an address: webhooks are the live app's", async (context) => {
-  const { knex, scripts, appId, options } = await setup(context, "apps-webhooks-practice");
+  const { ownWebhooks, scripts, appId, options } = await setup(context, "apps-webhooks-practice");
   const practice = { changes: [], simulated: [] };
   await assert.rejects(
     scripts.runNamed("action", appId, "open", {}, { kind: "button" }, { practice }, options),
     { message: "Something went wrong in “The open button”: webhooks open only in the live app, never on practice data" }
   );
-  assert.deepEqual(await knex("app_webhooks").select("id"), []);
+  assert.deepEqual(await ownWebhooks().select("id"), []);
 });
 
 test("a call the table refuses is kept nowhere, so its service's retry is taken once the table allows it", async (context) => {
@@ -250,9 +252,9 @@ test("a call the table refuses is kept nowhere, so its service's retry is taken 
 });
 
 test("an address takes 60 calls a minute on the database's clock: the 61st is refused and kept nowhere, and a call out of the minute frees its place", async (context) => {
-  const { webhooks, press, pushes, calls, seed, earlier, knex } = await setup(context, "apps-webhooks-minute");
+  const { ownWebhooks, webhooks, press, pushes, calls, seed, earlier } = await setup(context, "apps-webhooks-minute");
   const token = tokenOf(await press("open"));
-  const [{ id: webhookId }] = await knex("app_webhooks").select("id");
+  const [{ id: webhookId }] = await ownWebhooks().select("id");
   // 59 calls in the half minute before, two a second.
   await seed(webhookId, WEBHOOK_LIMITS.minute - 1, 500);
   const call = (n) => webhooks.receive({ token, headers: { "x-request-id": `flood-${n}` }, body: { n } });
@@ -266,9 +268,9 @@ test("an address takes 60 calls a minute on the database's clock: the 61st is re
 });
 
 test("calls that come at once past the minute's 60, as on several servers, are counted one after another: one is taken, the rest refused", async (context) => {
-  const { webhooks, press, pushes, calls, seed, knex } = await setup(context, "apps-webhooks-together");
+  const { ownWebhooks, webhooks, press, pushes, calls, seed } = await setup(context, "apps-webhooks-together");
   const token = tokenOf(await press("open"));
-  const [{ id: webhookId }] = await knex("app_webhooks").select("id");
+  const [{ id: webhookId }] = await ownWebhooks().select("id");
   await seed(webhookId, WEBHOOK_LIMITS.minute - 1, 1000);
   // Four calls at once, each on its own connection, as four servers would take them.
   const answers = await Promise.allSettled([1, 2, 3, 4].map((n) => webhooks.receive({ token, headers: { "x-request-id": `together-${n}` }, body: { n } })));
@@ -277,9 +279,9 @@ test("calls that come at once past the minute's 60, as on several servers, are c
 });
 
 test("an address takes 2,000 calls a day on the database's clock, each read the same few times however many came before, and a call out of the day frees its place", async (context) => {
-  const { webhooks, press, calls, seed, earlier, knex, home } = await setup(context, "apps-webhooks-day");
+  const { ownWebhooks, webhooks, press, calls, seed, earlier, home } = await setup(context, "apps-webhooks-day");
   const token = tokenOf(await press("open"));
-  const [{ id: webhookId }] = await knex("app_webhooks").select("id");
+  const [{ id: webhookId }] = await ownWebhooks().select("id");
   const call = (n) => webhooks.receive({ token, headers: { "x-request-id": `day-${n}` }, body: { n } });
   const { answer: { statusCode: first }, queries: statementsOfFirst } = await queriesAndAnswer(home.knex, () => call(1));
   assert.equal(first, 202);
@@ -296,9 +298,9 @@ test("an address takes 2,000 calls a day on the database's clock, each read the 
 });
 
 test("calls are kept 30 days on the database's clock: old scripts' runs' prune removes those older", async (context) => {
-  const { scripts, press, calls, seed, knex } = await setup(context, "apps-webhooks-prune");
+  const { ownWebhooks, scripts, press, calls, seed } = await setup(context, "apps-webhooks-prune");
   await press("open");
-  const [{ id: webhookId }] = await knex("app_webhooks").select("id");
+  const [{ id: webhookId }] = await ownWebhooks().select("id");
   // One call a minute short of 30 days ago, one a minute past them.
   await seed(webhookId, 2, 120_000, 30 * DAY - 60_000);
   await scripts.prune();

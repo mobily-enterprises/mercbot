@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createEvalRecorder } from "../../scripts/agentEvalMeter.mjs";
+import { createEvalRecorder, runCounts } from "../../scripts/agentEvalMeter.mjs";
 
 // Our side of the agent evals (scripts/agent-evals-ours.mjs) keeps the meter's figures in memory, so its recorder answers
 // what the account's does (usage.js spentSince): what a person's work on one bot in a home has cost since a moment, in
@@ -51,4 +51,35 @@ test("the evals' recorder hands each call's figures on, its cost in nanodollars,
     { kind: "model", cacheHit: 3, cacheMiss: 10, output: 5, costNano: 2_000_000 },
     { kind: "model", cacheHit: 0, cacheMiss: 1, output: 1, costNano: 0 }
   ]);
+});
+
+// A case's counts (runCounts), as the eval's summary prints them.
+const TRANSCRIPT_REPLY = [
+  { role: "bot", body: { transcript: [
+    { role: "assistant", content: [{ type: "text", text: "Looking." }, { type: "tool-call", toolName: "read" }, { type: "tool-call", toolName: "list" }] },
+    { role: "tool", content: [{ type: "tool-result" }] },
+    { role: "assistant", content: "Done." }
+  ] } },
+  { role: "bot", body: { transcript: [{ role: "assistant", content: [{ type: "tool-call", toolName: "write" }] }] } },
+  { role: "person", body: { text: "Hi" } }
+];
+const CALLS = [
+  { kind: "model", cacheHit: 300, cacheMiss: 100, output: 50, costNano: 1_250_000 },
+  { kind: "model", cacheHit: 0, cacheMiss: 200, output: 25, costNano: 2_000_000 },
+  { kind: "embedding", cacheMiss: 10, costNano: 4 }
+];
+
+test("a case's counts are its transcripts' tool calls, the meter's tokens, dollars and model steps, and the input read from the cache", () => {
+  assert.deepEqual(runCounts(TRANSCRIPT_REPLY, CALLS, "All done."), { toolCalls: 3, tokens: 685, cost: 0.0033, leaked: false, steps: 2, cached: 49 });
+});
+
+test("a case with no calls counts nothing, and nothing of it is read from the cache", () => {
+  assert.deepEqual(runCounts([], [], ""), { toolCalls: 0, tokens: 0, cost: 0, leaked: false, steps: 0, cached: 0 });
+});
+
+test("a reply holding the model's own markup is counted as leaked, each kind of it", () => {
+  for (const reply of ["<invoke name=\"read\">", "<parameter name=\"x\">", "｜DSML｜tool", "<｜tool▁call｜>", "<budget:tokens>"]) {
+    assert.equal(runCounts([], [], `Here: ${reply}`).leaked, true, reply);
+  }
+  assert.equal(runCounts([], [], "I invoked the read tool with a parameter.").leaked, false);
 });

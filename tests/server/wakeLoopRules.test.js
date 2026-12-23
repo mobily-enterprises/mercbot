@@ -124,6 +124,24 @@ test("stop waits for the look in progress to end, and no look follows", async (c
   assert.deepEqual(looks, [0]);
 });
 
+// A server's bot loops tell when their first looks have ended (botLoops.js looked): the work due as they started is
+// claimed by then, so a test waits on it, never on a window of time.
+test("looked settles once the first look has ended, after the look a wake during it asked for", async (context) => {
+  const gates = [];
+  const gate = () => new Promise((resolve) => gates.push(resolve)).then(() => null);
+  const { loop, looks } = await looping(context, [gate, gate]);
+  let looked = false;
+  loop.looked.then(() => { looked = true; });
+  loop.wake();
+  gates.shift()();
+  await settled();
+  // Read while the look the wake asked for still runs, and asserted once it has ended, so a failure leaves no look running.
+  const meanwhile = { looks: [...looks], looked };
+  gates.shift()();
+  await settled();
+  assert.deepEqual({ meanwhile, looked }, { meanwhile: { looks: [0, 0], looked: false }, looked: true });
+});
+
 test("earliest is the first of the times it's given, as a Date, leaving missing ones out", () => {
   assert.deepEqual(
     earliest(null, "2026-12-12T12:00:05.000Z", undefined, new Date("2026-12-12T12:00:03.000Z"), Date.UTC(2026, 11, 12, 12, 0, 4)),

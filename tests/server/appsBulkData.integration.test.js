@@ -18,8 +18,9 @@ import { botGateCtx, commandDataHandler, createBulkData } from "../../packages/b
 // and changes many records from a CSV with an id column, through the data gate as the bot: the person's access, every
 // row checked before any is written, and each change audited.
 
-// One home, its bot, its chat and its tables for the file, made as it loads, and its steps in order, each its own test
-// going on from what the one before left. Each test stays far from JSKIT's 10 s a test: once a test passes its limit,
+// One home, its bot, its chat and its suppliers table for the file, made as it loads. The suppliers' steps (import,
+// export, change many, the command's routes) are in order, each its own test going on from what the one before left;
+// every other test (a filter refused, access, formulas, sizes and statement counts) makes its own table and runs alone. Each test stays far from JSKIT's 10 s a test: once a test passes its limit,
 // its cleanup runs beside its work still going on, and a statement count of that work counts the cleanup's deletes
 // too (one test of every step here reached 10.3 s on a loaded machine while counting a change of 1,100 records, and
 // counted 11 more statements than for 600 where 9 are).
@@ -66,9 +67,10 @@ const owner = { type: "person", id: String(userId), name: "Pat" };
 const { registry } = apps;
 await registry.createTable(owner, { key: "suppliers", fields: [{ key: "name", type: "text", required: true }, { key: "status", type: "choice", choices: ["Active", "Paused"] }, { key: "spend", type: "money" }] }, call);
 const tools = turn(call);
-// A command's mercbot-data as the bot: it reads the bot's name at its first call (the command test's), so the
-// statements counted later are their calls' own.
+// A command's mercbot-data as the bot: it reads the bot's name at its first call, made here as the file loads, so the
+// statements any test counts are its calls' own, whichever tests run.
 const command = createBulkData({ apps, ctx: botGateCtx({ directory: records.directory, call, botId }).ctx, call });
+await command.exportCsv({ table: "suppliers" });
 const live = async () => (await apps.gate.read(home.ctx(owner), "suppliers", { page: { size: 200 } })).records;
 /** The suppliers as they're kept, by field name and without their ids, by name. */
 const suppliers = async () => {
@@ -78,8 +80,28 @@ const suppliers = async () => {
     .map(({ id: _id, ...record }) => Object.fromEntries(Object.entries(record).map(([key, value]) => [named.get(key) ?? key, value])))
     .sort((one, other) => one.name.localeCompare(other.name));
 };
-// The staff's record ids, by the number in their names, which the refused change of them finds and the costed one uses.
-let staffIds = [];
+/**
+ * A table of `count` people ("Person 0" on) made for one test, imported and exported by the bot's tools, and their
+ * record ids in the order of their numbers: the tests of sizes and statements each have their own, so each runs alone.
+ */
+async function peopleTable(key, count) {
+  await registry.createTable(owner, { key, fields: [{ key: "name", type: "text", required: true }] }, call);
+  await put(`${key}.csv`, [["name"], ...Array.from({ length: count }, (_value, index) => [`Person ${index}`])]);
+  const added = await run(tools.dataImport, { table: key, path: `/files/chat/${key}.csv` });
+  assert.equal(added.imported, count, JSON.stringify(added));
+  const exported = await run(tools.dataExport, { table: key, path: `/files/chat/${key}-ids.csv` });
+  return (await sheet(exported.path)).slice(1).map(([id, name]) => [id, Number(name.split(" ")[1])])
+    .sort((a, b) => a[1] - b[1]).map(([id]) => id);
+}
+
+/** A staff table of `count` people, each with an email no other may have, through the command; their ids in order. */
+async function staffTable(key, count) {
+  await registry.createTable(owner, { key, fields: [{ key: "name", type: "text", required: true }, { key: "email", type: "email", unique: true }] }, call);
+  const added = await command.importCsv({ table: key, csv: ["name,email", ...Array.from({ length: count }, (_value, index) => `Staff ${index},old${index}@example.com`)].join("\n") });
+  assert.equal(added.imported, count, JSON.stringify(added));
+  return parse((await command.exportCsv({ table: key })).csv).slice(1).map(([id, name]) => [id, Number(name.split(" ")[1])])
+    .sort((a, b) => a[1] - b[1]).map(([id]) => id);
+}
 
 test("an import checks every row first, and adds nothing when one fails", async () => {
   await put("bad.csv", [["Name", "status", "spend"], ["Acme", "Active", "1250.50"], ["", "Paused", "10"], ["Bolt", "Nope", "3"]]);
@@ -113,7 +135,7 @@ test("an import adds every row of a good file, audited as the bot", async () => 
     { obsolete: false, name: "Bolt", status: "Paused", spend: 1000 },
     { obsolete: false, name: "Cog", status: "Active", spend: null }
   ]);
-  const audit = await knex("audit_events").where({ workspace_id: homeId, action: "create" }).first();
+  const audit = await knex("audit_events").where({ workspace_id: homeId, action: "create" }).orderBy("id").first();
   assert.deepEqual([audit.actor.type, audit.actor.name, audit.via.kind, audit.via.file], ["bot", "Tess", "import", "good.csv"]);
 });
 
@@ -228,17 +250,13 @@ test("a file of 1,200 rows goes in at once", async () => {
 });
 
 test("an export's statements follow its pages, not its rows", async () => {
-  for (const [key, count] of [["few", 100], ["pair", 200]]) {
-    await registry.createTable(owner, { key, fields: [{ key: "name", type: "text", required: true }] }, call);
-    await put(`${key}.csv`, [["name"], ...Array.from({ length: count }, (_value, index) => [`Person ${index}`])]);
-    await run(tools.dataImport, { table: key, path: `/files/chat/${key}.csv` });
-  }
+  for (const [key, count] of [["few", 100], ["pair", 200], ["pages", 1200]]) await peopleTable(key, count);
   // Pages of 200, read until one comes short: 100 records take one read, 200 two (the second empty), 1,200 seven. Each
   // read past the first costs what the second did, however many records the table holds.
   const small = await queriesDuring(knex, () => run(tools.dataExport, { table: "few", path: "/files/chat/few-out.csv" }));
   const two = await queriesDuring(knex, () => run(tools.dataExport, { table: "pair", path: "/files/chat/pair-out.csv" }));
   let big = null;
-  const many = await queriesDuring(knex, async () => (big = await run(tools.dataExport, { table: "contacts", path: "/files/chat/many-out.csv" })));
+  const many = await queriesDuring(knex, async () => (big = await run(tools.dataExport, { table: "pages", path: "/files/chat/pages-out.csv" })));
   assert.equal(big.rows, 1200);
   assert.equal(many - small, 6 * (two - small), `${many} statements for 1,200 records, ${two} for 200, ${small} for 100`);
 });
@@ -246,11 +264,11 @@ test("an export's statements follow its pages, not its rows", async () => {
 test("change many sends the same statements for 1 changed row as for 100, in a table of 1,200", async () => {
   // A change reads the records it names, their links and checks once, and writes them together: the same statements
   // for 1 changed row as for 100, whatever the table holds (1,200 here).
-  const rows = (await sheet("/files/chat/many-out.csv")).slice(1);
+  const ids = await peopleTable("renamed", 1200);
   const changeOf = async (count, name) => {
-    await put(name, [["id", "name"], ...rows.slice(0, count).map(([id], index) => [id, `Changed ${name} ${index}`])]);
+    await put(name, [["id", "name"], ...ids.slice(0, count).map((id, index) => [id, `Changed ${name} ${index}`])]);
     let result = null;
-    const statements = await queriesDuring(knex, async () => (result = await run(tools.dataChangeMany, { table: "contacts", path: `/files/chat/${name}` })));
+    const statements = await queriesDuring(knex, async () => (result = await run(tools.dataChangeMany, { table: "renamed", path: `/files/chat/${name}` })));
     assert.equal(result.changed, count, JSON.stringify(result));
     return statements;
   };
@@ -299,12 +317,8 @@ test("an import of 1,100 rows costs 3 statements more than one of 600: a file is
 });
 
 test("a change of more than 500 rows goes in whole: a row refused as it's written, past the first 1,000, changes no record", async () => {
-  await registry.createTable(owner, { key: "staff", fields: [{ key: "name", type: "text", required: true }, { key: "email", type: "email", unique: true }] }, call);
   const csv = (header, lines) => [header, ...lines].join("\n");
-  const added = await command.importCsv({ table: "staff", csv: csv("name,email", Array.from({ length: 1200 }, (_value, index) => `Staff ${index},old${index}@example.com`)) });
-  assert.equal(added.imported, 1200, JSON.stringify(added));
-  staffIds = parse((await command.exportCsv({ table: "staff" })).csv).slice(1).map(([id, name]) => [id, Number(name.split(" ")[1])])
-    .sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  const staffIds = await staffTable("staff", 1200);
   // Someone takes row 1,151's new email just as the file is written (after any check before it).
   let taken = false;
   const gate = Object.freeze({
@@ -328,10 +342,11 @@ test("a change of 1,100 records costs 9 statements more than one of 600, in page
   // A file is one call to the gate: changing 1,100 records costs 9 statements more than 600, all in pages of the rows:
   // 3 more reads of the records by id and 3 more of their unique values (200 at a time), one more of AnyAPI's check of
   // the ids (1,000 at a time), and one more update and one more insert of audit entries (500 at a time).
+  const ids = await staffTable("crew", 1200);
   const changing = async (size, round) => {
     let result = null;
-    const lines = staffIds.slice(0, size).map((id, index) => `${id},Staff ${index} ${round}`);
-    const count = await queriesDuring(knex, async () => (result = await command.changeCsv({ table: "staff", csv: ["id,name", ...lines].join("\n"), file: `${round}.csv` })));
+    const lines = ids.slice(0, size).map((id, index) => `${id},Staff ${index} ${round}`);
+    const count = await queriesDuring(knex, async () => (result = await command.changeCsv({ table: "crew", csv: ["id,name", ...lines].join("\n"), file: `${round}.csv` })));
     assert.deepEqual([result.changed, result.errors], [size, []], JSON.stringify(result));
     return count;
   };

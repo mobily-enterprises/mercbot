@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { asOwner, day, holdToday, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
+import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Customer feedback, remade on the ready-made pieces: an app made from the old template takes the new version with Has
 // updates and keeps every record exactly as it was, each in its place on the new screens.
@@ -36,12 +35,7 @@ test("an app on the old Customer feedback takes the update, and its visitors no 
 // The review, 2026-12-12: feedback marked followed up left the inbox and Wants a reply for no screen at all; it waits
 // under Followed up, the latest received first, as Assets' Retired.
 test("Feedback followed up leaves the inbox and waits under Followed up", async (context) => {
-  holdToday(context);
-  const home = await appsHome(cleanupStack(context), { slug: "feedback-followed" });
-  const ctx = await asOwner(home);
-  const { app, errors } = await home.apps.installTemplate(ctx, "feedback");
-  assert.deepEqual(errors, []);
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { home, ctx, app } = await freshTemplateApp(context, "feedback", "feedback-followed");
   const { gate, runtime } = home.apps;
   await gate.create(ctx, "feedback", { rating: 2, comments: "Late", wants_reply: true, status: "New", received: day(-1) });
   await gate.create(ctx, "feedback", { rating: 4, comments: "Fine", status: "Followed up", received: day(-20) });

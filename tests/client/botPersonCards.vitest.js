@@ -141,7 +141,7 @@ describe("a bot's card", () => {
 
   it("is the dialog where the chat has no place for cards", async () => {
     const { dialog, here, card } = await rendered(MercbotBotCard, props);
-    expect([dialog, here.startsWith("Chef's card member"), card]).toEqual([true, true, ""]);
+    expect([dialog, here, card]).toEqual([true, 'Chef\'s card member {"kind":"bot","bot":{"id":"7","name":"Chef"}} chat null', ""]);
   });
 
   it("says a bot the home's team hasn't isn't in the home any more", async () => {
@@ -191,7 +191,7 @@ describe("the dialogs a bot's card opens", () => {
     knowledge.editor = ref({ id: null, kind: "text", title: "", text: "", original: "", loading: false, saving: false, problem: "" });
     const { dialog, card } = await rendered(MercbotKnowledgeSection, { bot: CHEF, tab: "details" }, "#cards");
     expect(dialog).toBe(false);
-    expect(card).toMatch(/^Add text to Chef's knowledge Name .*0 characters\. Up to 40,000 in all are always in mind; longer text is searched first\. Cancel Add$/u);
+    expect(card).toBe("Add text to Chef's knowledge Name Text 0 characters. Up to 40,000 in all are always in mind; longer text is searched first. Cancel Add");
   });
 
   it("Knowledge's editor and Change template hold their Close while they save, as their Classic dialogs did", async () => {
@@ -233,6 +233,6 @@ describe("the dialogs a bot's card opens", () => {
   it("Knowledge's editor is the dialog where the chat has no place for cards", async () => {
     knowledge.editor = ref({ id: "4", kind: "text", title: "Prices", text: "Tea £2", original: "Tea £2", loading: false, saving: false, problem: "" });
     const { dialog, here, card } = await rendered(MercbotKnowledgeSection, { bot: CHEF, tab: "details" });
-    expect([dialog, here.includes("Prices"), card]).toEqual([true, true, ""]);
+    expect([dialog, here, card]).toEqual([true, "Knowledge Nothing yet. Add a price list, a manual or a book. Add text Add file Prices Name Text Tea £2 6 characters. Up to 40,000 in all are always in mind; longer text is searched first. Cancel Save", ""]);
   });
 });

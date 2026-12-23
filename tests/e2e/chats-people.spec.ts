@@ -18,7 +18,7 @@ import { FADED, answered, cleanupAfterEach, connectTestDb, expect, expectRefusal
 // Screenshots light, dark and phone (390 by 844) are the output: the list with the everyone chat, New room, a private
 // room of people and a bot with their messages under their names, its header and composer, Chat details' three tabs,
 // People and Bots, a member's card and the empty list. Each test deletes the home and the people it makes.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/chats-people.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/chats-people.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

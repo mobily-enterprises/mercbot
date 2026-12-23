@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { waitingOn } from "../support/lockWaits.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 
 // The Builder's data tools on the tables it has just made (a cheap model's run, 30 Nov): it made five tables at once,
@@ -21,16 +22,6 @@ function builderIn(home) {
   return { tools, run: (tool, input) => tool.execute(input, {}) };
 }
 
-/** Until another connection of the test database waits for a lock (the table's making, on the held key). */
-async function untilWaitingOnALock(knex) {
-  for (let tries = 0; tries < 500; tries += 1) {
-    const { rows } = await knex.raw("select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'");
-    if (rows[0].waiting > 0) return;
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  throw new Error("The table's making never waited on the held key.");
-}
-
 /**
  * Makes `key` while one of the Builder's other calls is refused and a read rebuilds the home's instance, as the cheap
  * model's parallel calls did; answers what table_create said.
@@ -40,7 +31,7 @@ async function makeDuringARebuild(home, { tools, run }, input) {
   try {
     await holder("app_tables").insert({ id: `t_held_${input.key}`.slice(0, 24), workspace_id: home.workspaceId, key: input.key, label: "Held" });
     const making = run(tools.tableCreate, input);
-    await untilWaitingOnALock(home.knex);
+    await waitingOn(home.knex, { what: "The table's making never waited on the held key." });
     const refused = await run(tools.tableCreate, { key: "trip_notes", fields: [{ key: "trip", type: "link" }] });
     assert.deepEqual(refused, { error: "A link field needs an existing table to point to (got \"\")." });
     assert.equal((await run(tools.dataQuery, { table: "trip_units" })).total, 0);

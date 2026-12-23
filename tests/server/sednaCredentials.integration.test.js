@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
 import { z } from "zod";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { lockWaiters } from "../support/lockWaits.mjs";
 import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -106,38 +107,69 @@ async function setup(context) {
   return { knex, sedna, connections, accounts, integrations, serviceWith, botOf, account, homeId, people: { pat, lee, sam, kim, ari }, as, good };
 }
 
-test("credentials are checked with Sedna before they're saved, sealed, and match the home's people by email", async (context) => {
-  const { knex, sedna, connections, account, people: { pat, lee, sam, kim, ari }, as, good } = await setup(context);
-  const row = () => knex("plugin_accounts").where({ id: account.id }).first();
+/** The account's row as kept. */
+const rowOf = (account) => knex("plugin_accounts").where({ id: account.id }).first();
 
+test("only an owner or admin saves a home's Sedna credentials", async (context) => {
+  const { connections, account, people: { sam }, as, good } = await setup(context);
   await assert.rejects(connections.saveCredentials(account.id, good, as(sam)), { statusCode: 403, code: "integrations_account_manage_forbidden" });
+});
+
+test("credentials Sedna refuses aren't saved, and say where to check them", async (context) => {
+  const { connections, account, people: { pat }, as, good } = await setup(context);
   await assert.rejects(connections.saveCredentials(account.id, { ...good, clientSecret: "wrong" }, as(pat, true)), {
     statusCode: 400,
     code: "integrations_credentials_refused",
     message: "Sedna didn't accept that client ID and secret for acme.sednanetwork.com. Check them in Sedna's API credential management."
   });
-  await assert.rejects(connections.saveCredentials(account.id, { ...good, tenant: "acme.example.com" }, as(pat, true)), { code: "integrations_sedna_tenant_invalid" });
-  await assert.rejects(connections.saveCredentials(account.id, { ...good, tenant: "other" }, as(pat, true)), { code: "integrations_sedna_tenant_unknown" });
-  await assert.rejects(connections.saveCredentials(account.id, { ...good, clientId: " " }, as(pat, true)), { code: "integrations_credentials_field_missing", message: "Fill in Client ID." });
-  assert.deepEqual([(await row()).status, (await row()).tokens], ["needs-auth", null], "nothing is saved until Sedna takes them");
-  assert.equal(sedna.requests.filter((entry) => entry.tenant !== "acme").length, 1, "a tenant typed as another host never leaves acme's label");
+  const row = await rowOf(account);
+  assert.deepEqual([row.status, row.tokens], ["needs-auth", null]);
+});
 
-  const saveFrom = sedna.requests.length;
+test("a tenant typed as another host is refused, and never leaves acme's label", async (context) => {
+  const { sedna, connections, account, people: { pat }, as, good } = await setup(context);
+  await assert.rejects(connections.saveCredentials(account.id, { ...good, tenant: "acme.example.com" }, as(pat, true)), { code: "integrations_sedna_tenant_invalid" });
+  assert.equal(sedna.requests.filter((entry) => entry.tenant !== "acme").length, 0);
+});
+
+test("a tenant Sedna doesn't know is refused", async (context) => {
+  const { connections, account, people: { pat }, as, good } = await setup(context);
+  await assert.rejects(connections.saveCredentials(account.id, { ...good, tenant: "other" }, as(pat, true)), { code: "integrations_sedna_tenant_unknown" });
+});
+
+test("credentials with a field left blank name it", async (context) => {
+  const { connections, account, people: { pat }, as, good } = await setup(context);
+  await assert.rejects(connections.saveCredentials(account.id, { ...good, clientId: " " }, as(pat, true)), { code: "integrations_credentials_field_missing", message: "Fill in Client ID." });
+});
+
+test("credentials Sedna takes are saved under the company's name, once Sedna names it and the people it has", async (context) => {
+  const { sedna, connections, account, people: { pat }, as, good } = await setup(context);
   const saved = await connections.saveCredentials(account.id, good, as(pat, true));
-  assert.equal(saved.label, "Acme Shipping");
+  const stored = await rowOf(account);
+  assert.deepEqual([saved.label, stored.status, stored.label], ["Acme Shipping", "connected", "Acme Shipping"]);
+  assert.deepEqual(sedna.requests.map((entry) => entry.route), ["/oauth/token", "/2019-01-01/company/me", "/2019-01-01/user"]);
+});
+
+test("saved credentials match the home's people to Sedna's users by email", async (context) => {
+  const { connections, account, people: { pat, lee, sam, kim, ari }, as, good } = await setup(context);
+  const saved = await connections.saveCredentials(account.id, good, as(pat, true));
   assert.deepEqual(saved.matched.map((entry) => [entry.id, entry.sednaName]).sort(), [[lee, "Lee Roe"], [pat, "Pat Doe"]].sort());
   assert.deepEqual(saved.unmatched.map((entry) => entry.id).sort(), [sam, kim, ari].sort());
-  const stored = await row();
-  assert.deepEqual([stored.status, stored.label], ["connected", "Acme Shipping"]);
-  assert.doesNotMatch(JSON.stringify(stored.tokens), /acme-secret|acme-client/u, "the credentials are sealed");
+});
+
+test("saved credentials are sealed", async (context) => {
+  const { sedna, connections, account, people: { pat }, as, good } = await setup(context);
+  await connections.saveCredentials(account.id, good, as(pat, true));
+  const stored = await rowOf(account);
+  assert.doesNotMatch(JSON.stringify(stored.tokens), /acme-secret|acme-client/u);
   const opened = await sealedValuesFor({ MERCBOT_VAULT_KEY: VAULT }).open(stored.tokens, "plugin_accounts:tokens", String(stored.id));
   assert.deepEqual(opened.values, { tenant: "acme", clientId: sedna.clientId, clientSecret: sedna.clientSecret });
-  assert.deepEqual(
-    sedna.requests.slice(saveFrom).map((entry) => entry.route),
-    ["/oauth/token", "/2019-01-01/company/me", "/2019-01-01/user"],
-    "saved once Sedna names the company, with the people it matches"
-  );
-  // The home's account is the home's: another home's admin can't reach it, and the hub never lends it.
+});
+
+test("a home's Sedna account is connected only by its credentials: never signed in to, bridged or lent by the hub", async (context) => {
+  const { connections, account, people: { pat }, as, good } = await setup(context);
+  await connections.saveCredentials(account.id, good, as(pat, true));
+  const stored = await rowOf(account);
   await assert.rejects(connections.connect(account.id, as(pat, true)), { statusCode: 409, code: "integrations_credentials_only" });
   await assert.rejects(connections.startBridgedSignIn("sedna", { connectionFor: async () => "1", lentTo: "1" }, as(pat)), { statusCode: 409, code: "integrations_credentials_only" });
   await assert.rejects(connections.bridgedToken("1", "sedna", stored.tokens, async () => {}, as(pat)), { code: "integrations_credentials_only" });
@@ -152,9 +184,8 @@ test("the hourly key is made again under the account's row lock, once for two ca
   // Sedna's answer is held until the other call waits for the account's row lock (or, without the lock, asks Sedna too).
   const held = sedna.holdTokens();
   const both = Promise.all([connections.accessToken(account.id, as(sam)), connections.accessToken(account.id, as(pat))]);
-  const lockWaits = async () => Number((await knex.raw("select count(*) as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].waiting);
-  for (const limit = Date.now() + 10000; !(held.waiting() === 2 || (held.waiting() === 1 && (await lockWaits()) === 1));) {
-    if (Date.now() > limit) throw new Error(`The two calls didn't overlap: ${held.waiting()} key requests held`);
+  for (const limit = performance.now() + 10000; !(held.waiting() === 2 || (held.waiting() === 1 && (await lockWaiters(knex)) === 1));) {
+    if (performance.now() > limit) throw new Error(`The two calls didn't overlap: ${held.waiting()} key requests held`);
     await new Promise((resolve) => setImmediate(resolve));
   }
   held.release();

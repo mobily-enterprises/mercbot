@@ -104,6 +104,21 @@ test("Room bookings refuses a booking of a room at a time it's already booked, m
   await assert.rejects(gate.update(ctx, "room_bookings", after.id, { starts: "2026-12-01T10:45:00.000Z" }), refused);
 });
 
+// The table holds a room booked once at a time and each booking ending after it starts (its checks and noOverlap,
+// D-334), kept by the gate whatever the rules do: here on a gate with no rules, so the table alone refuses.
+test("Room bookings' table refuses an overlapping booking and one ending before it starts, with no rule to do it", async () => {
+  const { home, gate, ctx } = homes.room_bookings;
+  const ruleless = appsParts(home).gate;
+  const vega = await gate.create(ctx, "rooms", { name: "Vega", seats: 6 });
+  await ruleless.create(ctx, "room_bookings", { room: vega.id, title: "Planning", starts: "2026-12-01T10:00:00.000Z", ends: "2026-12-01T11:00:00.000Z" });
+  await assert.rejects(ruleless.create(ctx, "room_bookings", { room: vega.id, title: "Interview", starts: "2026-12-01T10:30:00.000Z", ends: "2026-12-01T11:30:00.000Z" }),
+    { status: 409, code: "apps_overlap_taken", message: "Vega is already booked 10:00–11:00." });
+  await assert.rejects(ruleless.create(ctx, "room_bookings", { room: vega.id, title: "Backwards", starts: "2026-12-01T15:00:00.000Z", ends: "2026-12-01T14:00:00.000Z" }),
+    { status: 422, code: "apps_table_check_failed", message: "A booking ends after it starts: check its start and end times." });
+  const vegas = (await valuesOf(home, ctx, "room_bookings", ["room", "title"])).filter(([room]) => String(room?.id) === String(vega.id));
+  assert.deepEqual(vegas.map(([, title]) => title), ["Planning"], "nothing else saved");
+});
+
 test("Room bookings refuses a booking brought back at a time its room has been booked since, and brings back one that's free", async () => {
   const { gate, ctx } = homes.room_bookings;
   // A room of its own: a room's name is the home's one of it (Atlas is the test above's).

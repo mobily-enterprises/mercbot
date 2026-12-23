@@ -53,41 +53,71 @@ describe("telling the others while typing", () => {
     return { chatId, draft, scope };
   }
 
-  it("says so at the first word, again every 3 seconds while typing goes on, and stops on a pause, an empty box or another chat", async () => {
-    const { chatId, draft, scope } = typing();
+  it("says so once at the first word, not again at the next", async () => {
+    const { draft, scope } = typing();
     draft.value = "H";
     await nextTick();
     draft.value = "Hi";
     await nextTick();
     expect(said).toEqual([["5", true]]);
+    scope.stop();
+  });
+
+  it("says so again once 3 seconds have passed while typing goes on", async () => {
+    const { draft, scope } = typing();
+    draft.value = "Hi";
+    await nextTick();
     vi.advanceTimersByTime(3000);
     draft.value = "Hi t";
     await nextTick();
     expect(said).toEqual([["5", true], ["5", true]]);
+    scope.stop();
+  });
+
+  it("says it stopped after a pause of 5 seconds", async () => {
+    const { draft, scope } = typing();
+    draft.value = "Hi";
+    await nextTick();
     vi.advanceTimersByTime(5000);
-    expect(said.at(-1), "a pause").toEqual(["5", false]);
-    draft.value = "Hi th";
+    expect(said).toEqual([["5", true], ["5", false]]);
+    scope.stop();
+  });
+
+  it("says it stopped once the box is emptied, as when the message is sent", async () => {
+    const { draft, scope } = typing();
+    draft.value = "Hi";
     await nextTick();
     draft.value = "";
     await nextTick();
-    expect(said.slice(-2), "sent, or emptied").toEqual([["5", true], ["5", false]]);
+    expect(said).toEqual([["5", true], ["5", false]]);
+    scope.stop();
+  });
+
+  it("says it stopped in a chat left for another, and not that it types in the other for the draft kept there", async () => {
+    const { chatId, draft, scope } = typing();
     draft.value = "x";
     await nextTick();
     chatId.value = "6";
     draft.value = "a draft kept there";
     await nextTick();
-    expect(said.slice(-2), "another chat with a draft isn't typing there").toEqual([["5", true], ["5", false]]);
-    draft.value = "a draft kept there!";
+    expect(said).toEqual([["5", true], ["5", false]]);
+    scope.stop();
+  });
+
+  it("says it stopped when the chat closes while typing", async () => {
+    const { draft, scope } = typing();
+    draft.value = "Hi";
     await nextTick();
     scope.stop();
-    expect(said.slice(-2), "typing there, then the chat closed").toEqual([["6", true], ["6", false]]);
+    expect(said).toEqual([["5", true], ["5", false]]);
   });
 
   it("tells nobody in a chat with nobody else", async () => {
-    const { draft } = typing({ alone: true });
+    const { draft, scope } = typing({ alone: true });
     draft.value = "Just me";
     await nextTick();
     vi.advanceTimersByTime(6000);
+    scope.stop();
     expect(said).toEqual([]);
   });
 });

@@ -58,8 +58,11 @@ describe("a person's card", () => {
     expect(await card({ kind: "person", person: BEN })).toContain('data-added-for="5"');
   });
 
-  it("never shows it on the person's own card or on a bot's", async () => {
+  it("never shows it on the person's own card", async () => {
     expect(await card({ kind: "person", person: ANNA })).not.toContain("data-added-for");
+  });
+
+  it("never shows it on a bot's card", async () => {
     expect(await card({ kind: "bot", bot: CHEF })).not.toContain("data-added-for");
   });
 });
@@ -72,8 +75,11 @@ describe("blocking from a person's card", () => {
     expect(buttonWords(await card({ kind: "person", person: BEN }))).toBe("Unblock");
   });
 
-  it("offers neither on the person's own card or on a bot's", async () => {
+  it("offers neither on the person's own card", async () => {
     expect(await card({ kind: "person", person: ANNA })).not.toContain("mb-card__block");
+  });
+
+  it("offers neither on a bot's card", async () => {
     expect(await card({ kind: "bot", bot: CHEF })).not.toContain("mb-card__block");
   });
 });

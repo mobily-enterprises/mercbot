@@ -92,6 +92,20 @@ test("a bot is deleted only by its maker and the home's owners and admins: anyon
   assert.equal(await knex("bots").where({ id: pulse }).first(), undefined, "Ben made Pulse, so he deletes it");
 });
 
+test("a deleted bot's direct chats go, each one's person hearing it, its home named", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, anna, ben, as, bot } = await seedHome(knex, context);
+  const chef = await bot("Chef");
+  const annas = await seedChat(knex, { homeId, direct: { userId: anna, botId: chef } });
+  const bens = await seedChat(knex, { homeId, direct: { userId: ben, botId: chef } });
+  await kit.settings.deleteBot(chef, as("anna"));
+  // A page of another home of theirs leaves the news alone: its routes read only its own home's chats.
+  assert.deepEqual(kit.calls.told.filter((notice) => notice.event.type === "chat"), [
+    { topic: "bots", keys: [anna], event: { type: "chat", chatId: annas.id, change: "deleted", homeId } },
+    { topic: "bots", keys: [ben], event: { type: "chat", chatId: bens.id, change: "deleted", homeId } }
+  ]);
+});
+
 test("archiving pauses its work in every chat it's in, private ones too, once, and leaves the chats' computers as they are", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { homeId, anna, ben, as, bot } = await seedHome(knex, context);
@@ -136,8 +150,11 @@ test("a bot archived or deleted where it leads passes the lead to the next bot, 
   // and Kitchen's people hear of the change and its lines.
   kit.calls.told.length = 0;
   await kit.archive.archiveBot(chef, as("anna"));
-  const toldKitchen = kit.calls.told.filter((notice) => notice.topic === "bots" && notice.event.chatId === kitchen.id).map((notice) => notice.event.type);
-  assert.deepEqual([...new Set(toldKitchen)].sort(), ["chat", "messages"]);
+  // The chat's news names its home: a page of another home of Anna's leaves it alone.
+  assert.deepEqual(kit.calls.told.filter((notice) => notice.event.chatId === kitchen.id), [
+    { topic: "bots", keys: [anna], event: { type: "chat", chatId: kitchen.id, change: "members", homeId } },
+    { topic: "bots", keys: [anna], event: { type: "messages", chatId: kitchen.id } }
+  ]);
   assert.equal(await lead(kitchen), kitchen.chatBotIds.get(pulse));
   assert.equal(await whoseIs("Prices"), pulse, "it runs on, as the new leader's");
   assert.deepEqual(await lines(kitchen), [

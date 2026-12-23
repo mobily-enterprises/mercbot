@@ -48,7 +48,7 @@ function twoWatches() {
   const repository = {
     watchesWithNews: async (horizon) => [...rows.values()].filter((row) => row.enabled && row.cursor !== horizon).map((row) => row.id),
     changesBetween: async ({ after }) => (after ? [] : [EVENT]),
-    waitingTasks: async () => 0
+    countedInHour: async () => 0
   };
   const gate = { getMany: async (_reader, tableId) => (tableId === "t_bad" ? Promise.reject(new TypeError("broken")) : new Map([["5", { id: "5", f1: "B" }]])) };
   const watches = createWatches({

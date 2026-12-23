@@ -49,34 +49,39 @@ async function setup(context) {
 
 const peopleOf = (chat) => chat.people.map((person) => person.userId).sort((a, b) => a - b);
 
-test("a room needs a name and starts with its maker and their start line, which no bot answers or judges", async (context) => {
-  const { kit, calls, news, pat, kim, lee, ada, as, everyone } = await setup(context);
-
+test("a room needs a name: without one it is refused and nothing is made", async (context) => {
+  const { kit, pat, ada, as } = await setup(context);
   for (const title of [undefined, "", "   "]) {
     await assert.rejects(kit.chats.create({ title, bots: [ada] }, as(pat)), { statusCode: 400, code: "bots_chat_needs_title", message: "Give the room a name." });
   }
-  assert.equal(Number((await kit.knex("conversations").where({ made_by: pat }).count("id as n").first()).n), 0, "nothing made");
+  assert.equal(Number((await kit.knex("conversations").where({ made_by: pat }).count("id as n").first()).n), 0);
+});
 
-  // A private room of its maker alone is a room too.
+test("a private room of its maker alone is a room, its name trimmed, and only its maker hears of it", async (context) => {
+  const { kit, news, homeId, pat, as } = await setup(context);
+  news.length = 0;
   const { chat: plans } = await kit.chats.create({ kind: "private", title: " Plans " }, as(pat));
-  assert.equal(plans.kind, "private");
-  assert.equal(plans.title, "Plans");
-  assert.deepEqual(peopleOf(plans), [pat]);
-  assert.deepEqual(news.pop(), { type: "chat", chatId: plans.id, change: "created", people: [pat] }, "a private room's people hear");
+  assert.deepEqual([plans.kind, plans.title, peopleOf(plans)], ["private", "Plans", [pat]]);
+  assert.deepEqual(news, [{ type: "chat", chatId: plans.id, change: "created", homeId, people: [pat] }]);
+});
 
-  // A public room with Kim and Ada: its start line is Pat's, one event line, and everyone in the home hears.
+test("a public room starts with its maker's start line, everyone in the home hears of it, and only its people are in it", async (context) => {
+  const { kit, news, homeId, pat, kim, lee, ada, as, everyone } = await setup(context);
+  news.length = 0;
   const { chat: garden } = await kit.chats.create({ title: "Garden", people: [kim], bots: [ada] }, as(pat));
-  assert.deepEqual(news.pop(), { type: "chat", chatId: garden.id, change: "created", people: everyone }, "Lee hears too: it's public");
+  assert.deepEqual(news, [{ type: "chat", chatId: garden.id, change: "created", homeId, people: everyone }], "Lee hears too: it's public");
   const lines = await kit.knex("messages").where({ conversation_id: garden.id }).orderBy("id");
-  assert.equal(lines.length, 1);
   assert.deepEqual(
-    { kind: lines[0].kind, role: lines[0].role, author: String(lines[0].author_user_id), event: lines[0].body.event, text: lines[0].body.text },
-    { kind: "event", role: "user", author: pat, event: "room_started", text: "Pat started this room." }
+    lines.map((line) => ({ kind: line.kind, role: line.role, author: String(line.author_user_id), event: line.body.event, text: line.body.text })),
+    [{ kind: "event", role: "user", author: pat, event: "room_started", text: "Pat started this room." }]
   );
   assert.equal((await kit.chats.get(garden.id, as(lee))).chat.place, null, "Lee isn't in it");
+});
 
-  // A new room starts with its bots joining in when useful (D-129); asked for a reply, no bot answers the start line,
-  // and the model isn't called.
+test("a new room's bots join in when useful, and no bot answers or judges its start line", async (context) => {
+  const { kit, calls, pat, kim, ada, as } = await setup(context);
+  const { chat: garden } = await kit.chats.create({ title: "Garden", people: [kim], bots: [ada] }, as(pat));
+  // D-129: asked for a reply, no bot answers the start line, and the model isn't called.
   assert.equal(garden.botsJoinIn, true);
   const answer = await kit.turns.chat.reply(garden.id, {}, undefined, as(pat));
   await kit.drain();
@@ -85,7 +90,7 @@ test("a room needs a name and starts with its maker and their start line, which 
 });
 
 test("writing in a public room joins it: the writer is seated once, named on the message, and everyone in it hears", async (context) => {
-  const { kit, news, pat, lee, as } = await setup(context);
+  const { kit, news, homeId, pat, lee, as } = await setup(context);
   const { chat: garden } = await kit.chats.create({ title: "Garden" }, as(pat));
 
   // Lee writes in Garden without joining: seated by the message itself, named on it, and everyone in it hears.
@@ -101,7 +106,7 @@ test("writing in a public room joins it: the writer is seated once, named on the
   );
   const inGarden = [pat, lee].sort((a, b) => a - b);
   assert.deepEqual(news, [
-    { type: "chat", chatId: garden.id, change: "members", people: inGarden },
+    { type: "chat", chatId: garden.id, change: "members", homeId, people: inGarden },
     { type: "messages", chatId: garden.id, people: inGarden }
   ], "everyone in it, Lee too, hears he joined and what he said");
   await kit.turns.chat.sendMessage(garden.id, { text: "And beans." }, as(lee));
@@ -115,19 +120,22 @@ test("a private room stays its people's: someone else writing there is answered 
   assert.deepEqual(peopleOf((await kit.chats.get(plans.id, as(pat))).chat), [pat, kim].sort((a, b) => a - b), "and isn't seated in it");
 });
 
-test("leaving keeps a public room for everyone in the home, and the last to leave a private one deletes it", async (context) => {
-  const { kit, homeId, pat, kim, lee, as } = await setup(context);
+test("a public room everyone left stays, listed and opened by everyone in the home, and its maker still manages it", async (context) => {
+  const { kit, pat, kim, lee, as } = await setup(context);
   const { chat: garden } = await kit.chats.create({ title: "Garden", people: [lee] }, as(pat));
-  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans", people: [kim] }, as(pat));
-
-  // Everyone leaves Garden: it stays, for everyone in the home to open and list. The last of Plans deletes it.
   await kit.chats.leave(garden.id, as(lee));
   await kit.chats.leave(garden.id, as(pat));
   const kept = await kit.chats.get(garden.id, as(kim));
-  assert.deepEqual([kept.chat.id, kept.chat.people, kept.chat.place], [garden.id, [], null], "an empty public room stays");
-  assert.deepEqual((await kit.chats.publicRooms({}, as(pat))).chats.map((chat) => chat.id), [garden.id], "and is listed for its maker too");
-  assert.equal((await kit.chats.rename(garden.id, "Garden 2", as(pat))).chat.title, "Garden 2", "its maker still manages it");
+  assert.deepEqual([kept.chat.id, kept.chat.people, kept.chat.place], [garden.id, [], null]);
+  assert.deepEqual((await kit.chats.publicRooms({}, as(pat))).chats.map((chat) => chat.id), [garden.id], "listed for its maker too");
+  assert.equal((await kit.chats.rename(garden.id, "Garden 2", as(pat))).chat.title, "Garden 2");
+});
+
+test("the last to leave a private room deletes it", async (context) => {
+  const { kit, homeId, pat, kim, as } = await setup(context);
+  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans", people: [kim] }, as(pat));
   await kit.chats.leave(plans.id, as(kim));
+  assert.notEqual(await kit.knex("conversations").where({ id: plans.id, workspace_id: homeId }).first("id"), undefined, "kept while Pat is in it");
   assert.deepEqual(await kit.chats.leave(plans.id, as(pat)), { deleted: true });
   assert.equal(await kit.knex("conversations").where({ id: plans.id, workspace_id: homeId }).first("id"), undefined);
 });
@@ -154,7 +162,7 @@ test("bots are invited into a public room by anyone in the home, into a private 
 });
 
 test("inviting people and bots writes one line in the room, by whoever invited them, naming those added", async (context) => {
-  const { kit, news, pat, kim, lee, ada, bo, as } = await setup(context);
+  const { kit, news, homeId, pat, kim, lee, ada, bo, as } = await setup(context);
   const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans" }, as(pat));
   const lines = async () => (await kit.knex("messages").where({ conversation_id: plans.id, kind: "event" }).orderBy("id"))
     .map((row) => ({ role: row.role, author: String(row.author_user_id), event: row.body.event, text: row.body.text }));
@@ -163,7 +171,7 @@ test("inviting people and bots writes one line in the room, by whoever invited t
   await kit.chats.addMembers(plans.id, { people: [kim] }, as(pat));
   assert.deepEqual((await lines()).slice(1), [{ role: "user", author: pat, event: "members_added", text: "Pat added Kim." }]);
   assert.deepEqual(news, [
-    { type: "chat", chatId: plans.id, change: "members", people: [pat, kim].sort((a, b) => a - b) },
+    { type: "chat", chatId: plans.id, change: "members", homeId, people: [pat, kim].sort((a, b) => a - b) },
     { type: "messages", chatId: plans.id, people: [pat, kim].sort((a, b) => a - b) }
   ], "its people's open pages hear who joined and read the line");
 
@@ -276,7 +284,7 @@ test("a person's chat with another person is private, made once for the pair in 
   assert.deepEqual(chat.directPerson, { userId: kim, name: "Kim" });
   assert.deepEqual(fromKim.chat.directPerson, { userId: pat, name: "Pat" });
   assert.equal(chat.directBotId, null);
-  const pair = { type: "chat", chatId: chat.id, change: "members", people: [pat, kim].sort((a, b) => a - b) };
+  const pair = { type: "chat", chatId: chat.id, change: "members", homeId, people: [pat, kim].sort((a, b) => a - b) };
   assert.deepEqual(news, [pair, pair, pair], "both hear of each opening");
   assert.equal(Number((await kit.knex("conversations").where({ workspace_id: homeId }).whereNotNull("direct_person_id").count("id as n").first()).n), 1);
   // Made by one of them, both are in it at once: Pat opens a chat with Lee, who hasn't opened it.

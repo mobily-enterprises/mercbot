@@ -72,8 +72,12 @@ describe("a table's cells", () => {
       return original.call(this, "en-GB", options);
     });
     const table = { type: "table", rows: "=data.all", columns: [{ label: "Item", value: "=row.name" }, { label: "Due", value: "=row.qty" }] };
-    const html = await render(AppNode, { node: table, path: "content/0" }, null, [{ id: "1", name: "Milk", qty: "2026-12-03" }, { id: "2", name: "Bread", qty: "2 loaves" }]);
-    spy.mockRestore();
+    let html;
+    try {
+      html = await render(AppNode, { node: table, path: "content/0" }, null, [{ id: "1", name: "Milk", qty: "2026-12-03" }, { id: "2", name: "Bread", qty: "2 loaves" }]);
+    } finally {
+      spy.mockRestore();
+    }
     expect(text(html)).toBe("Item Due Milk 3 Dec 2026 Bread 2 loaves");
   });
 });

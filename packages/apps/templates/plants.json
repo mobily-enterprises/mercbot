@@ -194,6 +194,43 @@
               "next_water": null
             }
           }
+        },
+        {
+          "name": "how often it's watered changed by hand: the next watering follows the new pace",
+          "input": {
+            "action": "update",
+            "record": {
+              "water_every_days": 3,
+              "last_watered": "2026-06-06",
+              "next_water": "2026-06-13"
+            },
+            "previous": {
+              "water_every_days": 7,
+              "last_watered": "2026-06-06",
+              "next_water": "2026-06-13"
+            }
+          },
+          "expect": {
+            "set": {
+              "next_water": "2026-06-09"
+            }
+          }
+        },
+        {
+          "name": "the pace it's really watered at goes before how often it's set to be",
+          "input": {
+            "action": "create",
+            "record": {
+              "water_every_days": 7,
+              "pace_days": 5,
+              "last_watered": "2026-06-06"
+            }
+          },
+          "expect": {
+            "set": {
+              "next_water": "2026-06-11"
+            }
+          }
         }
       ]
     },

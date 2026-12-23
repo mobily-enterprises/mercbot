@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // The shell (MercbotShell.vue) inside a phone app, mounted whole with its children stood in: its shortcuts (a long press
 // on the app's icon) are the home the person is in, its Files and its Apps (phoneShortcuts.js), and a tapped one opens
@@ -101,7 +102,8 @@ describe("the shell inside a phone app", () => {
   it("sets the home's shortcuts, and a tapped one opens its page once", async () => {
     const phone = phoneShortcuts();
     shell = bareMount(MercbotShell, { initialChats: [] });
-    await vi.waitFor(() => expect(phone.shown).toEqual([["/w/rossi", "/w/rossi/files", "/w/rossi/apps"]]));
+    await nextTurn();
+    expect(phone.shown).toEqual([["/w/rossi", "/w/rossi/files", "/w/rossi/apps"]]);
     phone.tap("files");
     expect(world.pushed).toEqual(["/w/rossi/files"]);
   });

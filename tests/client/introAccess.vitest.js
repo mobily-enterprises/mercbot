@@ -1,5 +1,5 @@
 import { nextTick } from "vue";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { rendered } from "./ssrRendered.js";
 
@@ -47,6 +47,10 @@ describe("the intro by keyboard", () => {
 });
 
 describe("the intro for a screen reader", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const said = (html) => /<p class="[^"]*" aria-live="polite">([^<]*)<\/p>/u.exec(html)?.[1];
 
   it("says which slide of three comes, as it comes", async () => {
@@ -55,6 +59,5 @@ describe("the intro for a screen reader", () => {
     expect(said((await rendered(MercbotIntro)).html)).toBe("Slide 1 of 3: Meet your bot");
     expect(said((await rendered(MercbotIntro, {}, (setup) => { setup.slide = 1; })).html)).toBe("Slide 2 of 3: Its own computer");
     expect(said((await rendered(MercbotIntro, {}, (setup) => { setup.slide = 2; })).html)).toBe("Slide 3 of 3: Give each bot a job");
-    vi.useRealTimers();
   });
 });

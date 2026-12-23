@@ -1,17 +1,16 @@
 // jskit-test: by-name - runs the bots' real sandboxes (gVisor, rclone, office apps), so only test:toolbox runs it
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { xvfbArgs } from "../../../packages/computer/src/server/computerManager.js";
 import { program } from "../../../packages/computer/src/server/desktop.js";
 import { openOnScreen } from "../../../packages/computer/src/server/helperProcess.js";
 import { startDesktopSandbox } from "../../../packages/computer/src/server/desktopSandbox.js";
 import { craftCommand, openAppsIn, reopenCommand } from "../../../packages/computer/src/server/openApps.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
+import { xvfbDisplay } from "../../support/xvfbDisplay.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 
 // D-181 with real gVisor and the real office apps: what a computer's desktop has open is read from its sandbox, each app
@@ -21,20 +20,7 @@ const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb");
 const SKIP = toolboxSkip(["gvisor", "apps"]) || (XVFB ? false : "Xvfb isn't installed");
 
 /** A display of the test's own on Xvfb, stopped after it. */
-async function display(context) {
-  let number = 0;
-  for (let tries = 0; tries < 50 && !number; tries += 1) {
-    const candidate = 300 + Math.floor(Math.random() * 150);
-    if (!existsSync(`/tmp/.X11-unix/X${candidate}`) && !existsSync(`/tmp/.X${candidate}-lock`)) number = candidate;
-  }
-  const xvfb = spawn(XVFB, xvfbArgs(number), { stdio: "ignore" });
-  context.after(() => xvfb.kill("SIGTERM"));
-  for (const deadline = Date.now() + 10000; !existsSync(`/tmp/.X11-unix/X${number}`);) {
-    if (Date.now() > deadline || xvfb.exitCode !== null) throw new Error("Xvfb didn't start.");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return number;
-}
+const display = (context) => xvfbDisplay(context, XVFB);
 
 /** `box`'s open apps once there are `count` (each app takes a moment to start), or as they are after 30 seconds. */
 async function openApps(box, count) {

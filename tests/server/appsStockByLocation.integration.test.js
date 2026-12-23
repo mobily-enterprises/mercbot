@@ -26,5 +26,5 @@ test("By location adds up the quantity kept in each place", async (context) => {
     await gate.create(ctx, "items", { name, quantity, location });
   }
   const { totals } = await read("where", "byPlace");
-  assert.deepEqual(totals.map((group) => [group.key, group.total]).sort(), [[null, 4], ["Shop floor", 7], ["Store room", 15]]);
+  assert.deepEqual(totals.map((group) => [group.key, group.total]), [["Store room", 15], ["Shop floor", 7], [null, 4]], "the largest first");
 });

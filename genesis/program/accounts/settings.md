@@ -75,3 +75,15 @@ email choices. The account email is visible but
 cannot be edited as profile data. Loading preserves the settings layout,
 validation remains beside the relevant field, and command failures use shared
 feedback without shifting the form.
+
+## Proved by
+
+- `tests/client/accountPage.vitest.js` (the sections as their own pages, the list beside the open one or alone on a
+  phone, and the page's look)
+- `tests/client/accountSections.vitest.js` (a section placed among them, drawn and saying what it did in the snackbar)
+- `tests/client/accountHomes.vitest.js` (Your homes from one read, Open, Make a new home, none yet, and a read that
+  failed)
+- `tests/client/accountCountry.vitest.js` (the country saved first, and nothing else saved when it is refused)
+- `tests/client/accountPreferencesSection.vitest.js`, `tests/client/accountProfileSection.vitest.js` (Preferences and
+  Profile flat on the page; the avatar's accessible name)
+- `tests/client/accountLook.vitest.js`, `tests/client/accountSettingsForms.vitest.js`

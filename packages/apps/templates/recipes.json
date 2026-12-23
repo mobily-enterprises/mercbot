@@ -316,8 +316,10 @@
               "shows": [
                 "Tomato sauce",
                 "Main",
-                "60 minutes · serves 6",
-                "Favourite"
+                "60 minutes · serves 6"
+              ],
+              "hides": [
+                "Mark a recipe a favourite and it shows here."
               ]
             }
           }

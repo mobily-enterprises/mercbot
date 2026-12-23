@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createDatabase } from "@jskit-ai/database-runtime/server/database";
 import { createKnexMigrationConfig } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
@@ -24,8 +25,28 @@ test("a test file, and the servers it starts, open its own copy and never the de
   assert.throws(() => createKnexMigrationConfig({ client: "pg", environment: development }), refused);
 });
 
-// Test files no longer check DB_NAME themselves: every connection through tests/support (connectTestDatabase and the
-// helpers on it) goes through testDatabaseConfig(), which refuses first. These two tests are that check, once.
+test("a server a test starts opens its own database only on the file's own copy, in this process or its own", async (context) => {
+  const guard = process.env.JSKIT_TEST_DATABASE_GUARD;
+  context.after(() => {
+    if (guard === undefined) delete process.env.JSKIT_TEST_DATABASE_GUARD;
+    else process.env.JSKIT_TEST_DATABASE_GUARD = guard;
+  });
+  // The database every feature of a server shares (createServer() in this process, or bin/server.js a test spawns on
+  // testServerEnv()), which a test file that only starts servers reaches through and nothing else.
+  const open = (env) => createDatabase({ driver: { DIALECT_ID: "pg" }, env: { ...env, DB_CLIENT: "pg" } });
+  const development = { ...testServerEnv({ APP_ENV: "test" }), DB_NAME: "mercbot_development" };
+  const refused = /DB_NAME names mercbot_development, which is not one of the test databases this test file was given by `jskit test --databases`/u;
+  assert.throws(() => open(development), refused);
+  const { knex } = open(testServerEnv());
+  context.after(() => knex.destroy());
+  assert.equal(knex.client.config.connection.database, process.env.TEST_DB_NAME);
+  delete process.env.JSKIT_TEST_DATABASE_GUARD;
+  assert.throws(() => open(development), refused);
+});
+
+// Test files no longer check DB_NAME themselves: a server they start refuses first (above), and every connection through
+// tests/support (connectTestDatabase and the helpers on it) goes through testDatabaseConfig(), which refuses first. These
+// tests are that check, once.
 /** Runs `check` with `settings` in this process's environment, then puts the environment back. */
 async function withSettings(context, settings, check) {
   const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));

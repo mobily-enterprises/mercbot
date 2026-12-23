@@ -10,8 +10,6 @@ import { at, oldTemplateApp, templateBefore } from "../support/templateTests.mjs
 const BEFORE = await templateBefore("appointmentsTemplateBefore.json");
 
 test("an app on the old Appointments takes the new one, keeps its appointments, and lets visitors see only their own", async (context) => {
-  // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { home, ctx, app, takeUpdate, records, shown } = await oldTemplateApp(context, { key: "appointments", slug: "appts-update", before: BEFORE });
   const { gate } = home.apps;
   const cut = await gate.create(ctx, "services", { name: "Trim", minutes: 30, price: 2500, bookable: true });

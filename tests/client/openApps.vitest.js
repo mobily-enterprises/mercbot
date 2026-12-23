@@ -92,6 +92,12 @@ describe("open apps the home no longer has (D-202)", () => {
     expect(knownOnly(state, [app("trips")])).toEqual({ apps: [state.apps[2]], active: "", beside: "" });
     expect(knownOnly(state, ["crm", "todos", "trips", "other"].map(app))).toEqual(state);
   });
+
+  // A read that started at `since` may not know an app opened or shown since then (made while it ran).
+  it("keep one missing from a read that started before it was opened or shown, and drop one opened before the read", () => {
+    const state = openAll(["crm", "todos", "trips"]);
+    expect(knownOnly(state, [app("crm")], 3).apps.map((each) => each.slug)).toEqual(["crm", "trips"]);
+  });
 });
 
 describe("open apps changed since they were opened (bug 61)", () => {

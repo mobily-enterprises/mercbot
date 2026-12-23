@@ -43,3 +43,29 @@ export function createEvalRecorder({ onCall = () => {}, now = () => new Date() }
 
   return Object.freeze({ open, finish, spentSince });
 }
+
+/** Model markup that leaked into a reply's words: DeepSeek's DSML, tool-call tags, a budget tag. */
+const LEAKED = /｜DSML｜|<parameter|<｜|<invoke|<budget:/u;
+
+/**
+ * A case's counts once it has run: its tool calls (in the messages' transcripts), the meter's tokens, dollars and model
+ * steps from `usage` (each call's figures as the recorder handed them), the percentage of input read from the cache, and
+ * whether `reply` leaked the model's own markup.
+ * @param {Array<{ body?: { transcript?: Array<{ content?: unknown }> } }>} messages
+ * @param {Array<{ kind?: string, cacheHit?: number, cacheMiss?: number, output?: number, costNano: number }>} usage
+ * @param {string} reply
+ */
+export function runCounts(messages, usage, reply) {
+  const toolCalls = messages.flatMap((message) => message.body?.transcript || [])
+    .flatMap((message) => (Array.isArray(message.content) ? message.content.filter((part) => part.type === "tool-call") : [])).length;
+  const sum = (of) => usage.reduce((total, event) => total + of(event), 0);
+  const input = sum((event) => (event.cacheHit || 0) + (event.cacheMiss || 0));
+  return {
+    toolCalls,
+    tokens: sum((event) => (event.cacheHit || 0) + (event.cacheMiss || 0) + (event.output || 0)),
+    cost: Number((sum((event) => event.costNano) / 1e9).toFixed(4)),
+    leaked: LEAKED.test(reply),
+    steps: usage.filter((event) => event.kind === "model").length,
+    cached: Math.round(100 * sum((event) => event.cacheHit || 0) / Math.max(1, input))
+  };
+}

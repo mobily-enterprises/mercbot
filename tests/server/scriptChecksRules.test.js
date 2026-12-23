@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { createScriptChecks, titlesAsked, toolInputProblems, whereFor } from "../../packages/apps/src/server/scriptChecks.js";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 
@@ -129,12 +129,14 @@ test("a read's where can't filter on a field the table doesn't have", () => {
   assert.equal(thrown(() => whereFor(DEALS, "=colour == 'red'", {})), "where: names a field this table doesn't have");
 });
 
+// The saved tests below run in one sandbox pool, the file's.
+const pool = createScriptPool({ warm: 1, size: 1 });
+after(() => pool.close());
+const { runTests } = createScriptChecks({ pool, ready: null });
+
 // A saved test's records stand-ins make, change and put away many records as the data gate does (manyRecords.js): at most
 // 100 a call, and each record once a call. A script sees each refusal thrown, as a live run's.
-test("a saved test's many-record writes take at most 100 records a call, and change each record once", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
-  const { runTests } = createScriptChecks({ pool, ready: null });
+test("a saved test's many-record writes take at most 100 records a call, and change each record once", async () => {
   const code = `async function main() {
   const said = [];
   const tries = [
@@ -166,10 +168,7 @@ test("a saved test's many-record writes take at most 100 records a call, and cha
   assert.deepEqual(results, [{ name: "many", passed: true }]);
 });
 
-test("a saved test with no web answer for an address a script fetches fails, naming the address", async (context) => {
-  const pool = createScriptPool({ warm: 1, size: 1 });
-  context.after(() => pool.close());
-  const { runTests } = createScriptChecks({ pool, ready: null });
+test("a saved test with no web answer for an address a script fetches fails, naming the address", async () => {
   const code = "async function main() { return (await web.fetch('https://example.com/rates')).json }";
   const results = await runTests({ kind: "action", code, tests: [
     { name: "answered", input: {}, web: { "https://example.com/rates": { eur: 1 } }, expect: { eur: 1 } },

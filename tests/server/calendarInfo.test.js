@@ -350,8 +350,10 @@ test("a repeating event's dates are read page after page, and a read that stops 
   const fromOutlook = await microsoft.eventOccurrences(KEY, week);
   assert.deepEqual([fromOutlook.events.map((event) => event.id), fromOutlook.incomplete], [["o5", "o6"], undefined]);
   const always = { eventId: "r1", from: "2026-12-01", to: "2027-12-01", timeZone: "Australia/Perth" };
-  assert.deepEqual([(await google.eventOccurrences(KEY, always)).events.length, (await google.eventOccurrences(KEY, always)).incomplete], [10, true]);
-  assert.deepEqual([(await microsoft.eventOccurrences(KEY, always)).events.length, (await microsoft.eventOccurrences(KEY, always)).incomplete], [10, true]);
+  const googleAlways = await google.eventOccurrences(KEY, always);
+  assert.deepEqual([googleAlways.events.length, googleAlways.incomplete], [10, true]);
+  const outlookAlways = await microsoft.eventOccurrences(KEY, always);
+  assert.deepEqual([outlookAlways.events.length, outlookAlways.incomplete], [10, true]);
   const tools = calendarTools();
   const said = await tools.calendarInfo.execute({ action: "occurrences", eventId: "r1", from: "2026-12-01T00:00", to: "2027-12-01T00:00", timezone: "Australia/Perth" });
   assert.equal(said.howToAnswer, INCOMPLETE);

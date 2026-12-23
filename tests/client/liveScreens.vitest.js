@@ -28,9 +28,7 @@ async function render(props) {
   vi.stubGlobal("EventSource", class { addEventListener() {} close() {} });
   const app = createSSRApp({ render: () => h(MercbotHandoverCard, { chatId: "17", me: "1", ...props }) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  const html = await renderToString(app);
-  vi.unstubAllGlobals();
-  return html;
+  return renderToString(app);
 }
 
 describe("a 'Your turn' card", () => {

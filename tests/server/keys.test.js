@@ -4,7 +4,7 @@ import { KEYS, keysOf, missingKeyLines } from "../../packages/account/src/server
 import { vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
 import { vaultEntry } from "../../packages/account/src/server/vaultEntry.js";
 import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/oauth.js";
-import { withoutCredentials } from "../../tools/previewAi.mjs";
+import { aiKeysOf, startPreviewAi, withoutCredentials } from "../../tools/previewAi.mjs";
 
 // Every key a copy of Mercbot can be given is optional: without one, its feature is off and the server says so at
 // start, one line a missing key, naming the setting and what's off (keys.js, startServer).
@@ -180,5 +180,30 @@ test("a Preview empties an empty or unrelated credential as before", () => {
     MISSING_API_KEY: "",
     PAYMENTS_WEBHOOK_SECRET: "whsec_kept",
     APP_PUBLIC_URL: "http://localhost:3001"
+  });
+});
+
+// What a Preview keeps of its AI (D-118): each kind with a key that isn't blank, with its provider setting beside it, a
+// missing provider kept as "", so the server says that kind's provider is missing; a blank key keeps nothing, not even
+// a provider set without one.
+test("a Preview keeps each AI kind with a key, with its provider, and no kind whose key is blank", () => {
+  const kept = aiKeysOf({ AI_PREMIUM_API_KEY: "k", AI_PREMIUM_PROVIDER: "p", AI_ECONOMY_API_KEY: "  ", AI_ECONOMY_PROVIDER: "deepinfra", AI_IMAGES_PROVIDER: "q" });
+  assert.deepEqual(kept, { AI_PREMIUM_API_KEY: "k", AI_PREMIUM_PROVIDER: "p" });
+  assert.deepEqual(aiKeysOf({ AI_IMAGES_API_KEY: "img" }), { AI_IMAGES_API_KEY: "img", AI_IMAGES_PROVIDER: "" });
+});
+
+// A kind the Preview kept uses its own key and provider; every other kind names its first provider with no key, so
+// its requests go to the stand-in model (D-118, D-83).
+test("a Preview's kept AI kind keeps its key and provider, and every other kind gets the stand-in", async (context) => {
+  const ai = await startPreviewAi({ AI_PREMIUM_API_KEY: "k", AI_PREMIUM_PROVIDER: "p" });
+  context.after(() => ai.stop());
+  assert.deepEqual(ai.env, {
+    MERCBOT_TEST_AI_URL: ai.standIn.url,
+    AI_PREMIUM_API_KEY: "k",
+    AI_PREMIUM_PROVIDER: "p",
+    AI_ECONOMY_PROVIDER: "deepinfra",
+    AI_ECONOMY_API_KEY: "",
+    AI_IMAGES_PROVIDER: "gemini",
+    AI_IMAGES_API_KEY: ""
   });
 });

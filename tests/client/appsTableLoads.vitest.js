@@ -3,7 +3,7 @@ import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { VLayout } from "vuetify/components/VLayout";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
@@ -43,10 +43,17 @@ vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
 
 const { default: AppsTable } = await import("../../src/components/apps/AppsTable.vue");
 
+// Each test starts with no reads and every route answering, so a test that stops part-way leaves nothing to the next.
+beforeEach(() => {
+  calls.reads.length = 0;
+  calls.histories.length = 0;
+  calls.historyDown = false;
+  calls.tablesRefusal = null;
+});
+
 describe("the Data tab moved on to another table", () => {
   it("shows the table it's at, even when the one it left answers last", async () => {
     calls.route = reactive({ params: { table: "contacts" } });
-    calls.reads.length = 0;
     const page = bareMount(AppsTable);
     calls.route.params.table = "todos";
     await promiseSteps();
@@ -65,7 +72,6 @@ describe("the Data tab moved on to another table", () => {
 
   it("starts the next table at its first page, in its own order", async () => {
     calls.route = reactive({ params: { table: "contacts" } });
-    calls.reads.length = 0;
     const page = bareMount(AppsTable);
     page.setup.onOptions({ page: 3, itemsPerPage: 25, sortBy: [{ key: "f_contacts_name", order: "desc" }] });
     await promiseSteps();
@@ -79,7 +85,6 @@ describe("the Data tab moved on to another table", () => {
 describe("a record's history", () => {
   it("shows its older changes, down to its creation, when asked", async () => {
     calls.route = reactive({ params: { table: "contacts" } });
-    calls.histories.length = 0;
     const page = bareMount(AppsTable);
     await page.setup.openHistory({ id: "7" });
     expect([page.setup.history.events.map((event) => event.id), page.setup.history.more]).toEqual([["3", "2"], true]);
@@ -93,7 +98,6 @@ describe("a record's history", () => {
 describe("the Data tab when a read fails or finds nothing", () => {
   it("says the server's own words when it refused the table, and reads it again on Try again", async () => {
     calls.route = reactive({ params: { table: "salaries" } });
-    calls.reads.length = 0;
     const page = bareMount(AppsTable);
     page.setup.load();
     calls.reads[0].refuse(Object.assign(new Error("Only the people this table's owners chose can see its records."), { status: 403 }));
@@ -108,7 +112,6 @@ describe("the Data tab when a read fails or finds nothing", () => {
 
   it("says the table couldn't load, never the words of a failure on the server's side", async () => {
     calls.route = reactive({ params: { table: "salaries" } });
-    calls.reads.length = 0;
     const page = bareMount(AppsTable);
     page.setup.load();
     calls.reads[0].refuse(Object.assign(new Error("Server error"), { status: 500 }));
@@ -148,7 +151,6 @@ describe("the Data tab when a read fails or finds nothing", () => {
     calls.tablesRefusal = Object.assign(new Error("Server error"), { status: 500 });
     const page = bareMount(AppsTable);
     await promiseSteps();
-    calls.tablesRefusal = null;
     expect(page.setup.tablesProblem).toBe("The home's tables and people couldn't load, so links, who can see this table and people to pick are missing. Something went wrong on Mercbot's side. Try again.");
     page.unmount();
   });

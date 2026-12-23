@@ -6,12 +6,13 @@ import { installFetch } from "../support/routeFetch.mjs";
 
 // show_draft's reply to an email (draftTools.js): To is the email's reply-to address, else its sender's. An email with
 // neither (a sender Gmail shows as a name alone) has no one to reply to: the bot is told so, and no card goes to no one.
-// Gmail is a stand-in answering the email `from`.
+// Gmail is a stand-in answering the email `from`, with a Reply-To header when it has `replyTo`.
 
-function draftTools(context, from) {
+function draftTools(context, from, replyTo = null) {
+  const headers = [{ name: "From", value: from }, ...(replyTo ? [{ name: "Reply-To", value: replyTo }] : []), { name: "Subject", value: "Your parcel" }];
   installFetch(context, async () => new Response(JSON.stringify({
     threadId: "t1",
-    payload: { headers: [{ name: "From", value: from }, { name: "Subject", value: "Your parcel" }], mimeType: "text/plain", body: { data: "" } }
+    payload: { headers, mimeType: "text/plain", body: { data: "" } }
   }), { status: 200, headers: { "content-type": "application/json" } }));
   const rows = [{ id: 8, pluginId: "gmail", name: "", label: "pat@example.com", status: "connected" }];
   const integrations = { reachableAccounts: async () => rows, namesOf: async () => new Map(), connections: { accessToken: async () => accessOf("key-8") } };
@@ -34,4 +35,10 @@ test("a reply to an email from an address goes to that address", async (context)
   const { tools, after } = draftTools(context, "Parcel Desk <desk@parcels.example>");
   assert.equal((await tools.showDraft.execute({ replyTo: { emailId: "m1" }, text: "Hi,\n\nThanks.\n\nPat" })).to, "desk@parcels.example");
   assert.deepEqual([after[0].body.to, after[0].body.subject], ["desk@parcels.example", "Re: Your parcel"]);
+});
+
+test("a reply to an email with a reply-to address goes to that address, not its sender's", async (context) => {
+  const { tools, after } = draftTools(context, "Parcel Desk <desk@parcels.example>", "Parcel Help <help@parcels.example>");
+  assert.equal((await tools.showDraft.execute({ replyTo: { emailId: "m1" }, text: "Hi,\n\nThanks.\n\nPat" })).to, "help@parcels.example");
+  assert.deepEqual([after[0].body.to, after[0].body.subject], ["help@parcels.example", "Re: Your parcel"]);
 });

@@ -17,7 +17,7 @@ import { createAccounts } from "../../packages/integrations/src/server/accounts.
 import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { PROVIDERS } from "../../packages/integrations/src/server/oauth.js";
-import { GIVE_UP_DAYS, createRevocations } from "../../packages/integrations/src/server/revocations.js";
+import { GIVE_UP_DAYS, ROUND_MOST, createRevocations } from "../../packages/integrations/src/server/revocations.js";
 
 // A key Google refused or didn't answer withdrawing is tried again, never only logged (D-315), on the disposable test
 // database: kept sealed in plugin_revocations, tried by the hourly round when due, waiting longer after each failure,
@@ -207,6 +207,16 @@ test("a round sends as many statements for 300 due keys as for 3, and reads only
   const many = await queriesDuring(knex, () => revocations.retryDue());
   assert.equal(many, few);
   assert.deepEqual((await kept()).map((row) => row.token), ["later-1", "later-2"], "the keys not due yet stay as they were");
+});
+
+test("a round tries at most 500 due keys, the longest due first; the next is left due for the next round", async (context) => {
+  const { google, revocations, keep, kept } = await setup(context);
+  await keep(Array.from({ length: ROUND_MOST }, (_, index) => `refresh-due-${index}`), { due: 2 });
+  await keep(["refresh-next"], { due: 1 });
+  assert.equal(ROUND_MOST, 500);
+  assert.deepEqual(await revocations.retryDue(), { withdrawn: 500, kept: 0, givenUp: 0 });
+  assert.deepEqual([google.sent.length, google.sent.includes("refresh-next")], [500, false]);
+  assert.deepEqual(await kept(), [{ token: "refresh-next", attempts: 1, waitHours: 0 }], "still due");
 });
 
 test("deleting an account keeps the keys Google didn't answer: of the accounts its person added in any home, and of every account of the homes they owned", async (context) => {

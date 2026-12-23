@@ -14,7 +14,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 for (const name of ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "TEST_DB_NAME"]) {
   assert.ok(process.env[name]?.trim(), `${name} must explicitly identify a disposable test database.`);
 }
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const runtimeEnv = {
   ...testServerEnv(),

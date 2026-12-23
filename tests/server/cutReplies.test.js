@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { chatModel, createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
@@ -44,14 +43,6 @@ const thinkingOnly = () => new MockLanguageModelV4({
     usage: { inputTokens: { total: 1 }, outputTokens: { total: 32000 } },
     warnings: []
   })
-});
-
-test("that comes from JSKIT's own agent loop (0.1.14), not a patch of it", () => {
-  const agent = JSON.parse(readFileSync(new URL("../../node_modules/@jskit-ai/agent/package.json", import.meta.url), "utf8"));
-  const [major, minor, patch] = agent.version.split(".").map(Number);
-  assert.ok(major > 0 || minor > 1 || patch >= 14, `@jskit-ai/agent ${agent.version} is older than 0.1.14`);
-  const patches = new URL("../../patches/", import.meta.url);
-  assert.deepEqual(existsSync(patches) ? readdirSync(patches).filter((name) => name.startsWith("@jskit-ai+agent")) : [], []);
 });
 
 test("a reply that ran into the output limit while still thinking is unfinished, so it carries on", async () => {

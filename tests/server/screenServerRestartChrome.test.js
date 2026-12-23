@@ -58,11 +58,20 @@ async function computers(context) {
   const launcher = path.join(dir, "chrome.sh");
   await writeFile(launcher, `#!/bin/sh\nexec '${chromium.executablePath()}' --no-sandbox "$@"\n`);
   await chmod(launcher, 0o755);
+  // x11vnc starts once its gate (a file) is there, which it is until a test takes it away: a start held at the gate is
+  // one whose server isn't ready yet, its process already running with the socket in its arguments. It gives up once the
+  // test's folder is gone.
+  const gate = path.join(dir, "x11vnc-gate");
+  const x11vnc = path.join(dir, "x11vnc.sh");
+  const realX11vnc = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc");
+  await writeFile(gate, "");
+  await writeFile(x11vnc, `#!/bin/sh\nwhile [ ! -e '${gate}' ]; do [ -d '${dir}' ] || exit 1; sleep 0.02; done\nexec '${realX11vnc}' "$@"\n`);
+  await chmod(x11vnc, 0o755);
   const saves = [];
   const closes = [];
   const closing = { until: null };
   const manager = createComputerManager({
-    env: { ...testServerEnv(), MERCBOT_XVFB: process.env.MERCBOT_XVFB || program(process.env, "Xvfb"), MERCBOT_X11VNC: process.env.MERCBOT_X11VNC || program(process.env, "x11vnc"), MERCBOT_TOOLS_DIR: path.join(dir, "tools") },
+    env: { ...testServerEnv(), MERCBOT_XVFB: process.env.MERCBOT_XVFB || program(process.env, "Xvfb"), MERCBOT_X11VNC: x11vnc, MERCBOT_TOOLS_DIR: path.join(dir, "tools") },
     dataDir: path.join(dir, "data"),
     changed: () => {},
     store: async () => "shot",
@@ -109,7 +118,10 @@ async function computers(context) {
     await manager.shutdown();
     await rm(dir, { recursive: true, force: true });
   });
-  return { manager, saves, closes, closing, screenLines: () => logged.filter((line) => line.includes("screen-sharing server")) };
+  return {
+    manager, saves, closes, closing, screenLines: () => logged.filter((line) => line.includes("screen-sharing server")),
+    holdStarts: () => rm(gate), letStart: () => writeFile(gate, "")
+  };
 }
 
 test("a screen server that stops by itself while the computer is awake is logged once and starts again, the computer awake", { skip }, async (context) => {
@@ -123,6 +135,24 @@ test("a screen server that stops by itself while the computer is awake is logged
   await until(() => ![0, first].includes(x11vncOf(socketPath)), "Another x11vnc on the computer's socket");
   // Its words after how it stopped are x11vnc's own last lines.
   assert.deepEqual([screenLines().map((line) => line.slice(0, STOPPED.length)), manager.status(COMPUTER).state], [[STOPPED], "awake"]);
+});
+
+// The race the first test can lose: put away while its new server is starting, not yet ready. Its start keeps waiting on
+// its own socket, not on the computer's, which putting it away clears: nothing fails behind the test, and the new server,
+// let go once its display is gone, ends.
+test("a computer put to sleep while its screen server starts again is put away, its new server ending", { skip }, async (context) => {
+  const { manager, screenLines, holdStarts, letStart } = await computers(context);
+  await manager.wake(COMPUTER);
+  const { socketPath } = await manager.screen(COMPUTER);
+  const first = x11vncOf(socketPath);
+  assert.ok(first > 0, `an x11vnc serves ${socketPath}`);
+  await holdStarts();
+  process.kill(first, "SIGKILL");
+  await until(() => ![0, first].includes(x11vncOf(socketPath)), "Another x11vnc on the computer's socket");
+  await manager.sleep(COMPUTER);
+  await letStart();
+  await until(() => x11vncOf(socketPath) === 0, "The new x11vnc's end");
+  assert.deepEqual([screenLines().map((line) => line.slice(0, STOPPED.length)), manager.status(COMPUTER).state], [[STOPPED], "asleep"]);
 });
 
 // The server's exit while the computer is put away is logged before it would start again (startScreen): no line once it

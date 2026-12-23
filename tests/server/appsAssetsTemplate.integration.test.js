@@ -9,8 +9,6 @@ import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templat
 const BEFORE = await templateBefore("assetsTemplateBefore.json");
 
 test("an app on the old Asset register takes the new template and keeps every record where it belongs", async (context) => {
-  // Today stands still while the test runs: the records' dates and the screens' "today" are the same day.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { home, ctx, takeUpdate, records, shown } = await oldTemplateApp(context, { key: "assets", slug: "assets-update", before: BEFORE });
   const { gate } = home.apps;
   await gate.create(ctx, "assets", { name: "Laptop", kind: "Laptop", status: "In use", warranty_until: day(20) });

@@ -1,27 +1,21 @@
 // jskit-test: by-name - runs the bots' real sandboxes (gVisor, rclone, office apps), so only test:toolbox runs it
 import assert from "node:assert/strict";
-import { execFile, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import fs from "node:fs/promises";
 import https from "node:https";
-import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { promisify } from "node:util";
 import { githubEnv } from "../../../packages/bots/src/server/githubCommands.js";
 import { startGateway } from "../../../packages/files/src/server/gateway.js";
 import { __testables, createShell } from "../../../packages/files/src/server/shell.js";
 import { fileStoreIn } from "../../support/tempFolder.mjs";
+import { productionLengthTmpdir, runInputClosed, testCertificates } from "../../support/standInInternet.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 
-// Each with its input closed: a git that reads its input (a host's wrapper, say) would otherwise wait for it.
-const run = (...args) => {
-  const running = promisify(execFile)(...args);
-  running.child.stdin.end();
-  return running;
-};
+const run = runInputClosed;
 const { LIMITS } = __testables;
 
 // A bot's command signed in to GitHub (D-128), in real gVisor: git clones a private repository and pushes a branch with
@@ -35,27 +29,12 @@ const skip = toolboxSkip(["gvisor"])
   || (!has("git") || !has("openssl") ? "the stand-in GitHub needs git and openssl" : false);
 
 // A sandbox's gateway socket lives under TMPDIR, as long here as production's (commandInternet.toolbox.js).
-const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";
-const longTmp = await fs.mkdtemp(path.join(os.tmpdir(), "g".repeat(Math.max(1, PRODUCTION_TMPDIR.length - os.tmpdir().length - 7))));
-process.env.TMPDIR = longTmp;
+const longTmp = await productionLengthTmpdir("g");
 
 const KEY = `ghs_${randomBytes(18).toString("hex")}`;
 // The server's own GitHub App key, as production has one: no command may see it.
 process.env.GITHUB_APP_PRIVATE_KEY = "-----BEGIN PRIVATE KEY-----\nstand-in\n-----END PRIVATE KEY-----";
 const BASIC = Buffer.from(`x-access-token:${KEY}`).toString("base64");
-
-/** A test authority and a certificate for github.com signed by it, in `dir`. */
-async function certificates(dir) {
-  const file = (base) => path.join(dir, base);
-  const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
-  await run("openssl", ["req", "-x509", ...ec, "-keyout", file("ca.key"), "-out", file("ca.pem"), "-days", "2", "-subj", "/CN=Mercbot test authority",
-    "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign"]);
-  await run("openssl", ["req", ...ec, "-keyout", file("leaf.key"), "-out", file("leaf.csr"), "-subj", "/CN=github.com"]);
-  await fs.writeFile(file("leaf.ext"), "subjectAltName=DNS:github.com\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n");
-  await run("openssl", ["x509", "-req", "-in", file("leaf.csr"), "-CA", file("ca.pem"), "-CAkey", file("ca.key"), "-CAcreateserial",
-    "-out", file("leaf.pem"), "-days", "2", "-extfile", file("leaf.ext")]);
-  return { caFile: file("ca.pem"), key: await fs.readFile(file("leaf.key")), cert: await fs.readFile(file("leaf.pem")) };
-}
 
 /** ann/site, a private repository with one commit on main, in `root`, where the stand-in serves it. */
 async function privateRepository(root) {
@@ -111,7 +90,7 @@ before(async () => {
   if (skip) return;
   const dir = await fs.mkdtemp(path.join(longTmp, "stand-in-github-"));
   const root = path.join(dir, "repos");
-  const [{ caFile, key, cert }, bare] = await Promise.all([certificates(dir), privateRepository(root)]);
+  const [{ caFile, key, cert }, bare] = await Promise.all([testCertificates(dir, "github.com"), privateRepository(root)]);
   const seen = { refused: 0, signedIn: 0, other: 0 };
   // github.com: nothing without the command's key, in git's Basic form.
   const github = https.createServer({ key, cert }, async (request, response) => {

@@ -4,6 +4,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { nextTurn } from "./settle.js";
 import { CHAT_CARD_HOST_KEY } from "../../src/components/mercbot/chatCardHost.js";
 import { toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { nextWaiting, waitingRooms } from "../../src/components/mercbot/waitingMarks.js";
@@ -201,7 +202,7 @@ describe("keeping it live", () => {
     });
     return { away, placeRef, rooms, seen, preferences, later: (ms) => { now += ms; } };
   }
-  const settled = async () => { for (let turn = 0; turn < 5; turn += 1) await nextTick(); await new Promise((resolve) => setTimeout(resolve, 0)); };
+  const settled = nextTurn;
 
   it("opens in Mercbot's chat after 8 hours away, a part that didn't load left out, and notes the device seen now", async () => {
     const { away, preferences } = setUp({ awayFor: 9 * HOUR });

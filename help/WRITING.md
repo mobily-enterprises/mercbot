@@ -21,8 +21,8 @@ Brief for the writers of `help/*.md`. The page set, order and target lengths are
 ## Format (Markdown)
 - The first line is `# <the page title from help/index.json>`.
 - Then a one-paragraph introduction.
-- Then `## ` sections, 5–12 of them (they make the page's "on this page" outline), with `### ` inside
-  where useful. Use numbered steps when the reader follows an order, bullet lists for options, and
+- Then `## ` sections (they make the page's "on this page" outline), as few as the page's subject needs, with `### `
+  inside where useful. Use numbered steps when the reader follows an order, bullet lists for options, and
   tables for limits and states.
 - Most pages end with `## Questions` (each question a `### ` heading with a short answer), then
   `## Related pages`, a bullet list of links like `[Bots](/help/bots)` using slugs from `help/index.json`.
@@ -56,5 +56,7 @@ that has a file. `tests/server/helpPages.test.js` checks that each listed page i
 title and every page in `help/` is listed, every link between pages, and the Format rules above that can be read off
 a page (heading levels, menu paths, example addresses, `## Related pages`, retired names and claims), with the apps'
 action counts on `help/computer-and-apps.md`; `tests/server/helpTemplateCounts.test.js` checks the ready-made apps page's counts
-against the catalogue. Run both after changing a page (on Vibe64 through the host's check runner, README's "Check
-changes"): `npm test -- tests/server/helpPages.test.js tests/server/helpTemplateCounts.test.js`
+against the catalogue, `tests/server/helpCatalogue.test.js` the ready-made sets on `help/homes.md` and the apps' bots on
+`help/apps-templates.md`, and `tests/server/helpLimits.test.js` the tables of limits against the modules that keep them.
+Run them after changing a page (on Vibe64 through the host's check runner, README's "Check changes"):
+`npm test -- tests/server/helpPages.test.js tests/server/helpTemplateCounts.test.js tests/server/helpCatalogue.test.js tests/server/helpLimits.test.js`

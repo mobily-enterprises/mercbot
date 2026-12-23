@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
-import { testBot, testHome } from "../support/homes.mjs";
+import { botIn, newHome } from "../support/homes.mjs";
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
@@ -30,26 +31,24 @@ const withoutTags = (text) => text.replace(/\n\nTags already taken, which the ne
 /** A tag no other test's template has: a letter, then letters and digits. */
 const freshTag = (letter = "g") => `${letter}${Math.random().toString(36).slice(2, 8)}`;
 
+// One connection and the bots' parts for the file, stopped after every test's own cleanup has run; each test has a home
+// of its own, owned by Pat (the snapshot's first person), with the bots, templates and people it makes.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const parts = await startBotParts(knex, fileCleanup);
+const pat = String((await knex("users").orderBy("id").first()).id);
+
 async function setup(context, { answers = null } = {}) {
-  const knex = await connectTestDatabase();
-  const pat = (await knex("users").orderBy("id").first()).id;
-  const homeId = await testHome(knex, pat);
-  const made = [];
-  const templates = [];
+  const { homeId } = await newHome({ knex }, pat, { name: "Drafts test", slug: "drafts", settings: true });
   const people = [];
-  const homes = [];
+  const homes = [homeId];
   context.after(async () => {
-    // The templates this test made, and the ones its bots point at; another test's in the same home stay.
-    templates.push(...(await knex("bots").whereIn("id", made).pluck("home_template_id")).filter(Boolean));
-    await knex("bots").whereIn("id", made).del();
-    await knex("home_templates").whereIn("id", templates).whereNotExists(knex("bots").whereRaw("bots.home_template_id = home_templates.id")).del();
-    await knex("conversations").whereIn("direct_user_id", people).del();
-    await knex("workspace_memberships").whereIn("user_id", people).del();
+    // Its bots first: a bot keeps the home template it's on (ON DELETE RESTRICT), and the home takes the rest with it.
+    await knex("bots").whereIn("workspace_id", homes).del();
     await knex("workspaces").whereIn("id", homes).del();
     await knex("users").whereIn("id", people).del();
-    await knex.destroy();
   });
-  const parts = await startBotParts(knex, context);
   // Each drafting call's system prompt and messages, answered from `answers` in turn, else with a valid draft.
   const writes = [];
   const queue = [...(answers || [])];
@@ -81,16 +80,11 @@ async function setup(context, { answers = null } = {}) {
     return { id: user.id, homeId: home.id, options: memberOptions({ userId: user.id, homeId: home.id, role: "owner", permissions: ["workspace.settings.update"] }) };
   };
   /** A bot of the home, removed when the test ends. */
-  const bot = async (fields) => {
-    const row = await testBot(knex, pat, fields);
-    made.push(row.id);
-    return row;
-  };
+  const bot = (fields) => botIn(knex, homeId, pat, fields);
   /** One of the home's templates, made straight in the database. */
   const homeTemplate = async (tag = freshTag("h"), workspaceId = homeId) => {
     const draft = draftOf(tag);
     const [template] = await knex("home_templates").insert({ workspace_id: workspaceId, ...draft, skills: JSON.stringify(draft.skills), created_by: pat }).returning("*");
-    templates.push(template.id);
     return template;
   };
   const count = async (table, where) => Number((await knex(table).where(where).count("* as n").first()).n);
@@ -98,7 +92,7 @@ async function setup(context, { answers = null } = {}) {
   const patsChatWith = async (botId) => (await bots.chat.messages((await bots.chats.direct(botId, as(pat))).chat.id, {}, as(pat))).messages;
   /** The onboarding step of Pat's direct chat with a bot, where a new bot introduces itself or greets with its template's words. */
   const onboardingWith = async (botId) => (await bots.chats.direct(botId, as(pat))).chat.onboardingStep;
-  return { knex, parts, bots, as, pat, homeId, made, someone, bot, homeTemplate, count, writes, tracked, patsChatWith, onboardingWith };
+  return { knex, parts, bots, as, pat, homeId, someone, bot, homeTemplate, count, writes, tracked, patsChatWith, onboardingWith };
 }
 
 test("a new template is drafted in one call, metered to the person and home like a reply, and nothing is kept", async (context) => {
@@ -257,15 +251,15 @@ test("a member doesn't edit or delete the home's templates: 403, and nothing cha
   assert.equal((await knex("home_templates").where({ id: ours.id }).first()).instructions, draftOf(ours.tag).instructions, "nothing changed");
 });
 
+// A body a client claims is one of Mercbot's library: it's only ever a new home template.
+const claimedOf = (tag) => ({ ...draftOf(tag), slug: "weekly-meal-planner", source: "library", creator: "the Mercbot team", tested: "2026-11-20", routines: [] });
+
 test("Save and use: New bot makes the template and the bot on it, from the draft's five parts only", async (context) => {
-  const { knex, bots, as, pat, made, count, homeId, patsChatWith, onboardingWith } = await setup(context);
+  const { knex, bots, as, pat } = await setup(context);
   const tag = freshTag();
-  // A body a client claims is one of Mercbot's library: it's only ever a new home template.
-  const claimed = { ...draftOf(tag), slug: "weekly-meal-planner", source: "library", creator: "the Mercbot team", tested: "2026-11-20", routines: [] };
+  const claimed = claimedOf(tag);
   const gardener = await bots.createBot({ name: "Gardener", color: "#1E86FC", template: { draft: claimed } }, as(pat));
-  made.push(gardener.id);
   assert.deepEqual(gardener.template, { tag, source: "home", description: "Keeps the garden watered." });
-  assert.equal(await onboardingWith(gardener.id), null, "it greets with its template's greeting instead of the general introduction");
   const row = await knex("bots").where({ id: gardener.id }).first();
   const kept = await knex("home_templates").where({ id: row.home_template_id }).first();
   assert.equal(row.library_template, null);
@@ -273,23 +267,44 @@ test("Save and use: New bot makes the template and the bot on it, from the draft
     [kept.workspace_id, kept.tag, kept.description, kept.greeting, kept.instructions, kept.skills, String(kept.created_by)],
     [row.workspace_id, tag, claimed.description, claimed.greeting, claimed.instructions, claimed.skills, String(pat)]
   );
-  assert.equal(bots.templateGallery().templates.some((entry) => entry.tag === tag), false, "never in Mercbot's library");
-  assert.equal((await bots.templateDetails("weekly-meal-planner", as(pat))).instructions, LIBRARY.get("weekly-meal-planner").instructions, "the library's template is its file's");
-  assert.equal((await patsChatWith(gardener.id)).at(-1).body.text, "Hi Test, I'll keep your garden watered.");
+});
 
-  // A library choice and a draft at once is refused; the library's own and Mercbot's general one still work.
+test("Save and use: a bot made from a draft greets with its template's greeting instead of the general introduction", async (context) => {
+  const { bots, as, pat, patsChatWith, onboardingWith } = await setup(context);
+  const gardener = await bots.createBot({ name: "Gardener", color: "#1E86FC", template: { draft: claimedOf(freshTag()) } }, as(pat));
+  assert.deepEqual([await onboardingWith(gardener.id), (await patsChatWith(gardener.id)).at(-1).body.text], [null, "Hi Test, I'll keep your garden watered."]);
+});
+
+test("Save and use: a draft claiming to be the library's is never in Mercbot's library, which keeps its file's template", async (context) => {
+  const { bots, as, pat } = await setup(context);
+  const tag = freshTag();
+  await bots.createBot({ name: "Gardener", color: "#1E86FC", template: { draft: claimedOf(tag) } }, as(pat));
+  assert.equal(bots.templateGallery().templates.some((entry) => entry.tag === tag), false);
+  assert.equal((await bots.templateDetails("weekly-meal-planner", as(pat))).instructions, LIBRARY.get("weekly-meal-planner").instructions);
+});
+
+test("New bot refuses a library choice and a draft at once", async (context) => {
+  const { bots, as, pat } = await setup(context);
   await assert.rejects(bots.createBot({ name: "Both", color: "#1E86FC", template: { library: "weekly-meal-planner", draft: draftOf(freshTag()) } }, as(pat)), {
     statusCode: 400, code: "bots_template_two_choices"
   });
-  const pantry = await bots.createBot({ name: "Larder", color: "#1E86FC", template: { library: "weekly-meal-planner", instructions: "Mine." } }, as(pat));
-  made.push(pantry.id);
-  assert.deepEqual([pantry.template.tag, pantry.template.source], ["meals", "library"]);
-  assert.equal((await patsChatWith(pantry.id)).at(-1).body.text, LIBRARY.get("weekly-meal-planner").greeting.replace("{firstName}", "Test").replace("I'm Pantry.", "I'm Larder."), "the template's greeting, as the bot");
-  const plain = await bots.createBot({ name: "Plain", color: "#1E86FC", template: { library: "general" } }, as(pat));
-  made.push(plain.id);
-  assert.deepEqual([plain.template.tag, await onboardingWith(plain.id)], ["general", "intro-greet"]);
+});
 
-  // A draft with problems makes nothing, and says what's wrong at each part.
+test("New bot on a library template greets with the template's greeting, as the bot", async (context) => {
+  const { bots, as, pat, patsChatWith } = await setup(context);
+  const pantry = await bots.createBot({ name: "Larder", color: "#1E86FC", template: { library: "weekly-meal-planner", instructions: "Mine." } }, as(pat));
+  assert.deepEqual([pantry.template.tag, pantry.template.source], ["meals", "library"]);
+  assert.equal((await patsChatWith(pantry.id)).at(-1).body.text, LIBRARY.get("weekly-meal-planner").greeting.replace("{firstName}", "Test").replace("I'm Pantry.", "I'm Larder."));
+});
+
+test("New bot on Mercbot's general template starts with the general introduction", async (context) => {
+  const { bots, as, pat, onboardingWith } = await setup(context);
+  const plain = await bots.createBot({ name: "Plain", color: "#1E86FC", template: { library: "general" } }, as(pat));
+  assert.deepEqual([plain.template.tag, await onboardingWith(plain.id)], ["general", "intro-greet"]);
+});
+
+test("Save and use: a draft with problems makes nothing, and says what's wrong at each part", async (context) => {
+  const { bots, as, pat, count, homeId } = await setup(context);
   const templates = await count("home_templates", { workspace_id: homeId });
   const bad = draftOf(freshTag(), { greeting: "Hello.", skills: [] });
   await assert.rejects(bots.createBot({ name: "Broken", color: "#1E86FC", template: { draft: bad } }, as(pat)), (error) => {
@@ -297,8 +312,7 @@ test("Save and use: New bot makes the template and the bot on it, from the draft
     assert.deepEqual(error.params.problems.map((problem) => problem.field), ["greeting", "skills", "setup"]);
     return true;
   });
-  assert.equal(await count("home_templates", { workspace_id: homeId }), templates);
-  assert.equal(await count("bots", { name: "Broken", workspace_id: homeId }), 0);
+  assert.deepEqual([await count("home_templates", { workspace_id: homeId }), await count("bots", { name: "Broken", workspace_id: homeId })], [templates, 0]);
 });
 
 test("Save and use in Change template points the bot at the new template; folding in empties its additions only when ticked", async (context) => {
@@ -323,35 +337,68 @@ test("Save and use in Change template points the bot at the new template; foldin
   assert.equal((await patsChatWith(kept.id)).at(-2).body.text, `Now on the ${first} template`);
 });
 
-test("an edit records its change line and how many bots it reaches; a stale updatedAt gets 409", async (context) => {
-  const { knex, bots, as, bot, someone, homeTemplate, count } = await setup(context);
-  const template = await homeTemplate();
+/** A home template two bots took a minute ago, opened by Ada, an admin, and her edit of its instructions and first skill. */
+async function withTemplateInUse(context) {
+  const f = await setup(context);
+  const template = await f.homeTemplate();
   const since = new Date(Date.now() - 60000);
-  const users = [await bot({ name: "Uses one", home_template_id: template.id, template_since: since }), await bot({ name: "Uses two", home_template_id: template.id, template_since: since })];
-  const ada = await someone("Ada");
-  const admin = as(ada.id, { manages: true });
-  const opened = await bots.homeTemplate(String(template.id), admin);
-  assert.deepEqual([opened.greeting, opened.skills[0].instructions, opened.usedBy], [draftOf(template.tag).greeting, "1. Ask which plants they have.", 2]);
+  const users = [await f.bot({ name: "Uses one", home_template_id: template.id, template_since: since }), await f.bot({ name: "Uses two", home_template_id: template.id, template_since: since })];
+  const ada = await f.someone("Ada");
+  const admin = f.as(ada.id, { manages: true });
+  const opened = await f.bots.homeTemplate(String(template.id), admin);
   const { id: _id, usedBy: _usedBy, updatedAt: _updatedAt, ...current } = opened;
-
   const draft = { ...current, instructions: "You keep the garden and the pond watered.", skills: [{ ...current.skills[0], instructions: "1. Ask which plants and fish they have." }] };
+  return { ...f, template, users, ada, admin, opened, draft };
+}
+
+test("a home template opens with its parts and how many bots use it", async (context) => {
+  const { template, opened } = await withTemplateInUse(context);
+  assert.deepEqual([opened.greeting, opened.skills[0].instructions, opened.usedBy], [draftOf(template.tag).greeting, "1. Ask which plants they have.", 2]);
+});
+
+test("an edit says how many bots it reaches and records its change line, by who", async (context) => {
+  const { knex, bots, template, ada, admin, opened, draft } = await withTemplateInUse(context);
   const saved = await bots.editHomeTemplate(String(template.id), { draft, updatedAt: opened.updatedAt }, admin);
-  assert.deepEqual([saved.template.usedBy, saved.changed], [2, ["instructions", "getting started"]], "the warning's count");
+  assert.deepEqual([saved.template.usedBy, saved.changed], [2, ["instructions", "getting started"]]);
   const [change] = await knex("home_template_changes").where({ home_template_id: template.id });
   assert.deepEqual([change.summary, String(change.changed_by)], ["Instructions and getting started changed by Ada", String(ada.id)]);
+});
+
+test("a bot on an edited template reads its new instructions and the change line", async (context) => {
+  const { bots, as, template, users, ada, admin, opened, draft } = await withTemplateInUse(context);
+  await bots.editHomeTemplate(String(template.id), { draft, updatedAt: opened.updatedAt }, admin);
   const read = await bots.instructionsOf(String(users[0].id), as(ada.id));
   assert.deepEqual([read.template.instructions, read.template.changed.text], ["You keep the garden and the pond watered.", "Instructions and getting started changed by Ada"]);
+});
 
-  // Someone saved since: the old updatedAt is refused, and nothing changes.
+test("a bot that switched to the template after its change has no change to read", async (context) => {
+  const { knex, bots, as, template, users, ada, admin, opened, draft } = await withTemplateInUse(context);
+  await bots.editHomeTemplate(String(template.id), { draft, updatedAt: opened.updatedAt }, admin);
+  const [change] = await knex("home_template_changes").where({ home_template_id: template.id });
+  await knex("bots").where({ id: users[1].id }).update({ template_since: new Date(new Date(change.changed_at).getTime() + 1000) });
+  assert.equal((await bots.instructionsOf(String(users[1].id), as(ada.id))).template.changed, null);
+});
+
+test("an edit with a stale updatedAt gets 409, and nothing changes", async (context) => {
+  const { knex, bots, template, admin, opened, draft } = await withTemplateInUse(context);
+  await bots.editHomeTemplate(String(template.id), { draft, updatedAt: opened.updatedAt }, admin);
   await assert.rejects(bots.editHomeTemplate(String(template.id), { draft: { ...draft, instructions: "Lost." }, updatedAt: opened.updatedAt }, admin), {
     statusCode: 409, code: "bots_template_stale"
   });
   assert.equal((await knex("home_templates").where({ id: template.id }).first()).instructions, "You keep the garden and the pond watered.");
-  // Saved with nothing changed: no line. A tag another template has: its problem, at the tag.
+});
+
+test("an edit saved with nothing changed records no line", async (context) => {
+  const { bots, count, template, admin, opened, draft } = await withTemplateInUse(context);
+  await bots.editHomeTemplate(String(template.id), { draft, updatedAt: opened.updatedAt }, admin);
   const again = await bots.homeTemplate(String(template.id), admin);
   assert.deepEqual((await bots.editHomeTemplate(String(template.id), { draft, updatedAt: again.updatedAt }, admin)).changed, []);
   assert.equal(await count("home_template_changes", { home_template_id: template.id }), 1);
-  await assert.rejects(bots.editHomeTemplate(String(template.id), { draft: { ...draft, tag: "meals" }, updatedAt: again.updatedAt }, admin), (error) => {
+});
+
+test("an edit giving a tag another template has is refused at the tag", async (context) => {
+  const { bots, template, admin, opened, draft } = await withTemplateInUse(context);
+  await assert.rejects(bots.editHomeTemplate(String(template.id), { draft: { ...draft, tag: "meals" }, updatedAt: opened.updatedAt }, admin), (error) => {
     assert.deepEqual([error.statusCode, error.params.problems], [422, [{ field: "tag", text: "Another template already has this tag." }]]);
     return true;
   });

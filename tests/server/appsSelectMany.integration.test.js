@@ -57,7 +57,7 @@ async function homeWith(context) {
   const press = (place, rows, action = 0) => runtime.action(ctx, { slug: app.slug, version: "live", screen: "main", path: `${PRESS}/${action}/${place}`, rows: rows.map((order) => order.id) });
   const shown = async () => (await runtime.query(ctx, { slug: app.slug, version: "live", screen: "main", query: "orders_shown" })).records.map((order) => order.title);
   const valuesOf = (key) => async (list) => Promise.all(list.map(async (order) => (await gate.get(ctx, "orders", order.id))[field(key)]));
-  return { home, orders, press, shown, statusOf: valuesOf("status"), countOf: valuesOf("count") };
+  return { home, registry, fieldId: field, orders, press, shown, statusOf: valuesOf("status"), countOf: valuesOf("count") };
 }
 
 /** A refusal as a person meets it: its status, code and the words they read. */
@@ -108,6 +108,27 @@ test("more than 200 rows picked at once are refused", async (context) => {
   const { press } = await homeWith(context);
   const ids = Array.from({ length: 201 }, (_, index) => ({ id: String(index + 1) }));
   assert.deepEqual(await refusal(press("do", ids)), { status: 400, code: "apps_select_too_many", message: "Pick at most 200 rows at a time." });
+});
+
+test("a press with no rows picked is refused, and no row changes", async (context) => {
+  const { orders, press, statusOf } = await homeWith(context);
+  const all = await orders(2, "Order");
+  assert.deepEqual(await refusal(press("do", [])), { status: 400, code: "apps_select_none", message: "Pick at least one row first." });
+  assert.deepEqual(await statusOf(all), ["Pending", "Pending"]);
+});
+
+test("a press on a list whose query uses a field since removed is refused as needing attention, and no row changes", async (context) => {
+  const { home, registry, fieldId, orders, press, countOf } = await homeWith(context);
+  const all = await orders(2, "Order");
+  // The list's where reads status: retired underneath the registry, then announced as the registry announces its own.
+  await home.knex("app_fields").where({ id: fieldId("status") }).update({ obsolete_at: home.knex.fn.now() });
+  await registry.changed(home.options);
+  assert.deepEqual(await refusal(press("do", all)), {
+    status: 409,
+    code: "apps_select_attention",
+    message: "This list needs attention: it uses a field that has been removed. Ask the Builder to tidy it."
+  });
+  assert.deepEqual(await countOf(all), [0, 0]);
 });
 
 test("an action on 5 rows and on 200 sends the same statements", async (context) => {

@@ -746,6 +746,51 @@
             }
           }
         ]
+      },
+      {
+        "name": "A goal with no status yet is marked off track",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective",
+              "shows": [
+                "Move to On track",
+                "Move to At risk",
+                "Move to Off track",
+                "Move to Done"
+              ]
+            }
+          },
+          {
+            "press": "Move to Off track",
+            "expect": {
+              "saved": [
+                {
+                  "table": "objectives",
+                  "action": "update",
+                  "values": {
+                    "status": "Off track"
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     ]
   },

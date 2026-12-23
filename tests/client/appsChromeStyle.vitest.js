@@ -3,49 +3,25 @@ import { describe, expect, it } from "vitest";
 import { stylesOf } from "./componentStyles.js";
 
 // What BotApp Center, My data's tables, App details and their dialogs (src/components/apps, the parts drawn in Mercbot's
-// own look rather than an app's) promise by docs/ui-style.md, read from the components themselves, as the client tests
-// draw no styles: weights of 400 and 600 (section 2), borders in outline-variant (section 1), filled buttons as the shared
-// pill and dialogs in the shared frame (section 6), the shared switch (section 6), no Material elevation (section 5) and
-// the one phone breakpoint (section 7).
+// own look rather than an app's) promise by docs/ui-style.md, read from the components' styles, as the client tests
+// draw none: weights of 400 and 600 (section 2), borders in outline-variant (section 1) and the one phone breakpoint
+// (section 7). What their templates promise (no weight class of 500 or 700, filled buttons as the shared pill, dialogs
+// in the shared frame, the shared switch) is the lint's (eslint.config.mjs, OWN_LOOK).
 const DIR = new URL("../../src/components/apps/", import.meta.url);
 const source = (file) => readFileSync(new URL(file, DIR), "utf8");
 const template = (file) => /<template>([\s\S]*)<\/template>/u.exec(source(file))?.[1] || "";
 const styles = (file) => stylesOf(`components/apps/${file}`);
 const VUE = readdirSync(DIR).filter((name) => name.endsWith(".vue"));
 
-// Drawn in Mercbot's look: the apps area around an app (BotApp Center and its tabs, My data's table, App details and the
-// dialogs these open) and the chat's cards about apps. An app's own screens are Material 3 in its own theme (section 6).
-const CHROME = ["AppsHome.vue", "AppsTable.vue", "AppsTemplates.vue", "AppsLook.vue", "AppsScripts.vue", "AppsActivity.vue", "AppDetailsPanel.vue",
-  "AppLogic.vue", "AppRenameDialog.vue", "AppUpdateDialog.vue", "AppIconPicker.vue", "RecordDialog.vue", "FieldRemoval.vue", "ViewActions.vue"];
-/** A template less what it draws in an app's own look: Look's preview of an app, in AppTheme. */
-const chrome = (file) => template(file).replace(/<AppTheme\b[\s\S]*?<\/AppTheme>/gu, "");
-
 describe("the apps area in Mercbot's look", () => {
-  it("writes weights of 400 and 600 only, never Vuetify's medium (500) or 700", () => {
-    const off = VUE.flatMap((file) => [
-      ...(/font-weight-(medium|bold)/u.test(template(file)) ? [`${file} template`] : []),
-      ...[...styles(file).matchAll(/font-weight:\s*(\d+)/gu)].filter(([, weight]) => !["400", "600"].includes(weight)).map(([, weight]) => `${file} ${weight}`)
-    ]);
+  it("writes weights of 400 and 600 only in its styles, never 500 or 700", () => {
+    const off = VUE.flatMap((file) => [...styles(file).matchAll(/font-weight:\s*(\d+)/gu)]
+      .filter(([, weight]) => !["400", "600"].includes(weight)).map(([, weight]) => `${file} ${weight}`));
     expect(off).toEqual([]);
   });
 
   it("draws its borders in outline-variant, not Vuetify's border colour", () => {
     expect(VUE.filter((file) => styles(file).includes("--v-border-color"))).toEqual([]);
-  });
-
-  it("has no flat, tonal or elevated button: a filled one is the shared pill", () => {
-    const off = CHROME.flatMap((file) => [...chrome(file).matchAll(/<v-btn\b[^>]*>/gu)]
-      .filter(([tag]) => /variant="(flat|tonal|elevated)"|:variant="[^"]*'(flat|tonal|elevated)'/u.test(tag)).map(() => file));
-    expect(off).toEqual([]);
-  });
-
-  it("builds no dialog of its own from a card: it is the shared frame or the shared confirmation", () => {
-    const off = CHROME.filter((file) => /<v-dialog\b(?:[^>]|=>)*>\s*<v-card\b/u.test(template(file)));
-    expect(off).toEqual([]);
-  });
-
-  it("turns a setting on and off with the shared switch, never Vuetify's", () => {
-    expect(CHROME.filter((file) => template(file).includes("<v-switch"))).toEqual([]);
   });
 
   it("writes the one phone breakpoint as the guide writes it, (max-width: 599px), and no width of its own", () => {
@@ -60,13 +36,12 @@ describe("the apps area in Mercbot's look", () => {
 // Material 3's (docs/ui-style.md, section 6, "App area (UI pass)"); a screen that couldn't open says so in a v-alert, and
 // the app's chat loads in its shape (section 9).
 describe("the platform over an app", () => {
-  const filledButtons = (file) => [...template(file).matchAll(/<v-btn\b[^>]*>/gu)].filter(([tag]) => /variant="(flat|tonal|elevated)"/u.test(tag)).length;
-
-  it("gives its notices over an app the shared pill, never a flat button", () => {
-    expect(["AppCopyUpdate.vue", "AppNeedsAi.vue", "AppFrame.vue"].map((file) => [file, filledButtons(file), template(file).includes("<MercbotPill")])).toEqual([
-      ["AppCopyUpdate.vue", 0, true],
-      ["AppNeedsAi.vue", 0, true],
-      ["AppFrame.vue", 0, true]
+  // A flat, tonal or elevated button there is the lint's to refuse (eslint.config.mjs, OWN_LOOK).
+  it("gives its notices over an app the shared pill", () => {
+    expect(["AppCopyUpdate.vue", "AppNeedsAi.vue", "AppFrame.vue"].map((file) => [file, template(file).includes("<MercbotPill")])).toEqual([
+      ["AppCopyUpdate.vue", true],
+      ["AppNeedsAi.vue", true],
+      ["AppFrame.vue", true]
     ]);
   });
 

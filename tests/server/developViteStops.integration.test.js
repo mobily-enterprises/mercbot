@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { freePort } from "../support/freePort.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
 
@@ -11,8 +12,6 @@ import { testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
 // it. Vite stopping on its own, not asked to by a signal, is the launcher failing: it says so, with Vite's exit, and
 // ends with exit status 1. Vite here is a stand-in `npm` first on the launcher's PATH, which writes down how it was
 // started and exits 3 at once.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -35,7 +34,9 @@ test("Vite stopping on its own is reported as the launcher failing, with its exi
     JSKIT_STORAGE_FS_BASE_PATH: path.join(folder, "storage")
   });
   withoutOutsideSettings(env, path.join(ROOT, ".env"));
-  Object.assign(env, { HOST: "127.0.0.1", PORT: "3999", PATH: `${bin}:${env.PATH}` });
+  // Vite's port, one the system gives, so no other run on the machine has it.
+  const port = await freePort();
+  Object.assign(env, { HOST: "127.0.0.1", PORT: String(port), PATH: `${bin}:${env.PATH}` });
   // Started as `npm run develop` starts it, not as one of this run's test files.
   delete env.NODE_TEST_CONTEXT;
 
@@ -45,7 +46,7 @@ test("Vite stopping on its own is reported as the launcher failing, with its exi
   launcher.stdout.resume();
   const status = await new Promise((resolve) => launcher.once("exit", (code, signal) => resolve(code ?? signal)));
 
-  assert.equal(await readFile(started, "utf8"), "run dev -- --host 127.0.0.1 --port 3999 --strictPort\n", "Vite was started after the API server");
+  assert.equal(await readFile(started, "utf8"), `run dev -- --host 127.0.0.1 --port ${port} --strictPort\n`, "Vite was started after the API server");
   assert.deepEqual(stderr.split("\n").filter((line) => line.startsWith("Failed to start")),
     ["Failed to start the development application: Error: Vite development server stopped unexpectedly (exit 3)."]);
   assert.equal(status, 1);

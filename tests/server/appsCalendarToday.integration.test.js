@@ -48,8 +48,7 @@ test("Calendar's Today shows 40 events, each with its calendar, in the statement
   const manySent = await queriesDuring(home.knex, async () => (many = await today()));
 
   assert.deepEqual(few.map((row) => [row.title, row.calendar, row.colour]), [1, 2, 3].map((n) => [`Few ${n}`, "Family", "teal"]));
-  assert.equal(many.length, 40);
-  assert.ok(many.every((row) => row.calendar === "Family" && row.colour === "teal"), "each with its calendar");
+  assert.deepEqual(many.map((row) => [row.calendar, row.colour]), Array.from({ length: 40 }, () => ["Family", "teal"]), "each of the 40 with its calendar");
   assert.equal(manySent, fewSent, `40 events took ${manySent} statements, 3 took ${fewSent}`);
 });
 

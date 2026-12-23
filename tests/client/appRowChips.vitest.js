@@ -87,12 +87,15 @@ describe("a named colour", () => {
     ]);
   });
 
-  it("is readable on itself, its words far in tone from its container, light and dark", () => {
-    const tone = (hex) => Hct.fromInt(argbFromHex(hex)).tone;
-    for (const dark of [false, true]) {
-      const orange = namedColour("Orange", dark);
-      expect(Math.abs(tone(orange.container) - tone(orange.on))).toBeGreaterThan(55);
-    }
+  // Readable on itself: for every colour a list may name, its words sit at tone 10 on a container at 90 in light, and at
+  // 90 on 30 in dark, Material 3's tonal pair.
+  it("is readable on itself for every colour a list may name, light and dark", () => {
+    const tone = (hex) => Math.round(Hct.fromInt(argbFromHex(hex)).tone);
+    const tones = COLOUR_NAMES.map((name) => [false, true].map((dark) => {
+      const { container, on } = namedColour(name, dark);
+      return [tone(container), tone(on)];
+    }));
+    expect(tones).toEqual(COLOUR_NAMES.map(() => [[90, 10], [30, 90]]));
   });
 
   it("is a pair for every colour a list may name", () => {

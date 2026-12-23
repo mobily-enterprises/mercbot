@@ -43,3 +43,11 @@ records in it (`chosen: true`); not choosing is the default. Without it, signing
 everything else of the person (`src/components/mercbot/signOutForgets.js`, D-284), and such a copy's sign-in page
 forgets one before JSKIT's screen offers it (`forgetAccountUnlessRemembered`). JSKIT's screen records no choice yet
 (its box is ticked by default), so until it does no account is remembered.
+
+## Proved by
+
+- `tests/server/singleUserGate.test.js` (the sign-in, registration, sign-out and password routes answer 404)
+- `tests/server/publicUrl.test.js` (in staging and production no email confirmation unless
+  `AUTH_LOCAL_EMAIL_CONFIRMATION` is set: `resolveRuntimeEnv`)
+- `tests/client/signOutForgets.vitest.js` (signing out forgets the remembered account unless Remember me was chosen,
+  D-284)

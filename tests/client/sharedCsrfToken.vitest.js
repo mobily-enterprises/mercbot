@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // takes its token, so the session is read once, not once per client and once per file. A token the server refuses is
 // read again and the file sent once more. The server is a stand-in: the session route answers a token, the upload
 // routes and the rest answer as the test says.
-const world = vi.hoisted(() => ({ calls: [], token: "t1", refuseFirstUpload: false }));
+const world = vi.hoisted(() => ({ calls: [], token: "t1", refuseFirstUpload: false, refusal: null }));
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const REFUSED = { error: "Invalid CSRF token.", code: "FST_CSRF_INVALID_TOKEN" };
 
@@ -37,7 +37,8 @@ function server() {
       world.calls.push({ method: this.method, address: this.address, token: this.headers["csrf-token"] });
       const refused = world.refuseFirstUpload;
       world.refuseFirstUpload = false;
-      Object.assign(this, { status: refused ? 403 : 200, responseText: JSON.stringify(refused ? REFUSED : {}) });
+      const refusal = refused ? world.refusal ?? { status: 403, body: REFUSED } : null;
+      Object.assign(this, { status: refusal ? refusal.status : 200, responseText: JSON.stringify(refusal ? refusal.body : {}) });
       this.onload();
     }
   });
@@ -48,6 +49,7 @@ afterEach(() => {
   world.calls = [];
   world.token = "t1";
   world.refuseFirstUpload = false;
+  world.refusal = null;
 });
 
 async function clients() {
@@ -99,5 +101,21 @@ describe("the page's CSRF token", () => {
     await uploadFile("/api/w/you/app-data/files/upload", file());
     expect(sessionReads()).toBe(2);
     expect(world.calls.filter((call) => call.address.includes("/upload")).map((call) => call.token)).toEqual(["t1", "t2"]);
+  });
+
+  it("is kept, and the file sent once, when the server refuses the file for another reason", async () => {
+    for (const refusal of [
+      { status: 403, body: { error: "You can't add files to this app.", code: "apps_forbidden" } },
+      { status: 409, body: { error: "Invalid CSRF token.", code: "FST_CSRF_INVALID_TOKEN" } }
+    ]) {
+      server();
+      const { uploadFile } = await clients();
+      world.calls = [];
+      world.refusal = refusal;
+      world.refuseFirstUpload = true;
+      await expect(uploadFile("/api/w/you/app-data/files/upload", file())).rejects.toMatchObject({ message: refusal.body.error, status: refusal.status, code: refusal.body.code });
+      expect([sessionReads(), world.calls.filter((call) => call.address.includes("/upload")).length]).toEqual([1, 1]);
+      vi.resetModules();
+    }
   });
 });

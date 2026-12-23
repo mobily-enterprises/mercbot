@@ -47,17 +47,18 @@ jobs:
     services:
       postgres:
         image: postgres:18
+        # The service's superuser only makes the tests' role and databases (the step below); the tests never connect as
+        # it.
         env:
-          POSTGRES_DB: account_app
-          POSTGRES_USER: account_app_test
-          POSTGRES_PASSWORD: account_app_test_password
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_admin_password
           # Text sorted byte by byte (collation C), as a developer's and the test machines' databases sort it: the image's
           # own en_US ignores punctuation and case, and the tests assert the order people see.
           POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U account_app_test -d account_app"
+          --health-cmd="pg_isready -U postgres"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
@@ -71,6 +72,9 @@ jobs:
       DB_NAME: account_app
       TEST_DB_NAME: account_app_test
       BROWSER_TEST_DB_NAME: account_app_browser
+      # A role of their own, as a deployment's server connects as its database's owner: it owns the databases below and
+      # makes the ones the tests copy from TEST_DB_NAME (CREATEDB). Never a superuser, which passes every privilege check
+      # and so would hide a revoked privilege or a missing grant that a deployment's role meets.
       DB_USER: account_app_test
       DB_PASSWORD: account_app_test_password
       AUTH_LOCAL_SESSION_SECRET: ci-only-session-secret-not-for-production
@@ -99,12 +103,34 @@ jobs:
           echo "$RCLONE_SHA  $RUNNER_TEMP/$deb" | sha256sum --check --strict
           sudo dpkg -i "$RUNNER_TEMP/$deb"
           rclone version
+      # OpenBao's bao, so the key keeper's test on a real OpenBao (tests/server/keyKeeperOpenBao.integration.test.js)
+      # runs here instead of skipping: the version scripts/install-tools.sh pins for the tests, kept only when its SHA-256
+      # is the pinned one, on PATH.
+      - name: OpenBao's bao, for the key keeper's test
+        run: |
+          set -euo pipefail
+          eval "$(grep -E '^OPENBAO_(VERSION|SHA)=' scripts/install-tools.sh)"
+          archive="openbao_${OPENBAO_VERSION}_linux_amd64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/openbao"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/openbao/openbao/releases/download/v$OPENBAO_VERSION/$archive"
+          echo "$OPENBAO_SHA  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/openbao" bao
+          "$RUNNER_TEMP/openbao/bao" version
+          echo "$RUNNER_TEMP/openbao" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm exec --no -- playwright install --with-deps chromium
       # No npm run db:prepare: nothing verify runs reads the development database. The migrations run three times: once
       # for JSKIT's snapshot of the node tests' database (TEST_DB_NAME), once for the browser tests' (BROWSER_TEST_DB_NAME),
       # and once in the migration history check, from empty.
-      - run: psql "postgresql://$DB_USER:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME" -c "CREATE DATABASE $TEST_DB_NAME"
+      - name: The tests' database role and databases
+        env:
+          PGPASSWORD: postgres_ci_admin_password
+        run: >-
+          psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U postgres -d postgres
+          -c "CREATE ROLE $DB_USER LOGIN CREATEDB NOSUPERUSER PASSWORD '$DB_PASSWORD'"
+          -c "CREATE DATABASE $DB_NAME OWNER $DB_USER"
+          -c "CREATE DATABASE $TEST_DB_NAME OWNER $DB_USER"
+          -c "CREATE DATABASE $BROWSER_TEST_DB_NAME OWNER $DB_USER"
       # This runner has no bots' toolbox (npm run tools:install), so the toolbox tests skip here, each saying what is
       # missing; Xvfb, x11vnc and rclone it has (the step above), so the node files driving a bot's real Chrome
       # (*Chrome.test.js) and the browser specs needing them run. A Vibe64 test machine, which

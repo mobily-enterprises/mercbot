@@ -18,7 +18,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // an app is never more playful than Neutral; every other chat, the Builder's too, follows the bot's own or the home's.
 // On a real server, through the routes, on the stand-in model, which keeps every request body (as
 // sharedStartAcrossHomes.integration.test.js does).
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),

@@ -110,3 +110,49 @@ test("a practice copy numbers on from the home's records without taking the home
   const again = await home.apps.gate.create({ ...ctx, practice: copy.practice() }, "invoices", { customer: "Dee" });
   assert.deepEqual(numbers([again]), ["INV-1003"], "an emptied copy numbers on from the home's records as they are now");
 });
+
+/** A new home's attempt to make a table whose only field is the sequence `field`, and nothing made. */
+async function refusedSequence(context, field) {
+  const home = await appsHome(context, { shared, slug: "apps-sequence" });
+  const attempt = home.apps.registry.createTable(person(home), { key: "bad", fields: [{ key: "number", type: "sequence", ...field }] }, home.options);
+  return { home, attempt };
+}
+
+test("a sequence field with a check of a typed field is refused: the app numbers each record itself", async (context) => {
+  for (const check of ["required", "unique"]) {
+    const { attempt } = await refusedSequence(context, { [check]: true });
+    await assert.rejects(attempt, { code: "apps_sequence_invalid", message: `A sequence field can't have ${check}: the app numbers each record itself.` });
+  }
+  for (const check of ["min", "max"]) {
+    const { attempt } = await refusedSequence(context, { [check]: 5 });
+    await assert.rejects(attempt, { code: "apps_sequence_invalid", message: `A sequence field can't have ${check}: the app numbers each record itself.` });
+  }
+  const { attempt } = await refusedSequence(context, { pattern: "^INV" });
+  await assert.rejects(attempt, { code: "apps_sequence_invalid", message: "A sequence field can't have pattern: the app numbers each record itself." });
+});
+
+test("a sequence field's prefix is at most 20 characters", async (context) => {
+  const { attempt } = await refusedSequence(context, { prefix: "x".repeat(21) });
+  await assert.rejects(attempt, { code: "apps_sequence_invalid", message: "A sequence field has a prefix of at most 20 characters." });
+});
+
+test("a sequence field's width is a whole number from 0 to 12", async (context) => {
+  for (const pad of [13, 2.5, -1]) {
+    const { attempt } = await refusedSequence(context, { pad });
+    await assert.rejects(attempt, { code: "apps_sequence_invalid", message: "A sequence field has a pad that is a whole number from 0 to 12." }, `pad ${pad}`);
+  }
+});
+
+test("a sequence field's start is a whole number from 0 to 1,000,000,000,000", async (context) => {
+  for (const start of [10 ** 12 + 1, "ten"]) {
+    const { attempt } = await refusedSequence(context, { start });
+    await assert.rejects(attempt, { code: "apps_sequence_invalid", message: "A sequence field has a start that is a whole number from 0 to 1,000,000,000,000." }, `start ${start}`);
+  }
+});
+
+test("a sequence field can't be calculated or a roll-up", async (context) => {
+  for (const workedOut of [{ formula: "=1" }, { options: { rollup: { link: "x", field: "y", fn: "sum" } } }]) {
+    const { attempt } = await refusedSequence(context, workedOut);
+    await assert.rejects(attempt, { code: "apps_sequence_worked_out", message: "A sequence field is numbered by the app, so it can't be calculated or a roll-up." });
+  }
+});

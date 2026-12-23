@@ -173,8 +173,9 @@ test("Learn to program's rewrite says which lessons it writes again", () => {
   assert.ok(buttonOf("learn_to_program", "course", "Write problem lessons again"), "the course page's button names the lessons");
 });
 
-// formatDate draws "d", "MMM", "yyyy" and "HH:mm" (formulas.js): any other letters are written out as they are, so Event
-// sign-ups' public page said "EEEE 15 DecM, 18:00" and its confirmation email "See you on 15 DecM." (UI pass, 3 Dec).
+// formatDate draws "d", "dd", "MM", "MMM", "MMMM", "yyyy", "EEE", "EEEE" and "HH:mm" (formulas.js); the ready-made apps
+// keep to "d", "MMM", "yyyy" and "HH:mm", and any other letters are written out as they are, so Event sign-ups' public
+// page once said "EEEE 15 DecM, 18:00" and its confirmation email "See you on 15 DecM." (UI pass, 3 Dec).
 test("every date a ready-made app writes uses the parts formatDate draws", () => {
   const patterns = TEMPLATES.flatMap((template) => [...JSON.stringify(template.definition).matchAll(/formatDate\([^"]*?\\"([^\\]*)\\"\)/gu)].map(([, pattern]) => [template.key, pattern]));
   const calls = TEMPLATES.reduce((sum, template) => sum + [...JSON.stringify(template.definition).matchAll(/formatDate\(/gu)].length, 0);

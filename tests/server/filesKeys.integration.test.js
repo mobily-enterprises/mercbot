@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { bucketId, createFilesVolume, databaseFilesKeys } from "../../packages/files/src/server/filesVolume.js";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Which files key a new files bucket keeps, decided in PostgreSQL (files_keys, D-91): two servers, each with its own
@@ -28,14 +29,14 @@ async function server(context, s3, offers) {
       return kept.keep(bucket, record);
     }
   };
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-files-keys-"));
+  const cleanups = cleanupStack(context);
+  const dir = await tempFolder(cleanups, "mercbot-files-keys-");
   const logs = [];
   const volume = createFilesVolume({ env: { ...s3.env, MERCBOT_FILES_DIR: dir }, folder: dir, keys, log: (line) => logs.push(line) });
   const store = createFileStore({ root: dir, fallback: dir, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
-  context.after(async () => {
+  cleanups.after(async () => {
     await volume.stop();
     await knex.destroy();
-    await rm(dir, { recursive: true, force: true });
   });
   return { knex, volume, store, logs };
 }

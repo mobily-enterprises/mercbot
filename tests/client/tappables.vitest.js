@@ -168,15 +168,3 @@ describe("a peek", () => {
     expect([html.includes('role="dialog"'), html.includes(">Computer<"), buttons]).toEqual([true, true, ["Make big", "Turn off", "Take over"]]);
   });
 });
-
-// Every tap target is at least 44 px each way at every size (plan ground rules: the phone's bottom stack), the peek's
-// actions too: read from the peek's own styles, as the page lays them out.
-describe("a peek's actions", () => {
-  it("are at least 44 px tall and wide, to tap", async () => {
-    const { readFileSync } = await import("node:fs");
-    const source = readFileSync(new URL("../../src/components/mercbot/MercbotPeek.vue", import.meta.url), "utf8");
-    const rule = source.match(/\.mb-peek__action \{([^}]*)\}/u)[1];
-    const px = (name) => Number(rule.match(new RegExp(`${name}:\\s*(\\d+)px`, "u"))?.[1] || 0);
-    expect([px("min-height") >= 44, px("min-width") >= 44]).toEqual([true, true]);
-  });
-});

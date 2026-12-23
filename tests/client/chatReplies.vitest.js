@@ -169,17 +169,23 @@ describe("sending", () => {
     }
   });
 
-  it("a card's answer asks for the reply that always follows it, unless the welcome chat carries on by itself", async () => {
+  it("a card's answer asks for the reply that always follows it", async () => {
     chatsApi.answer.mockResolvedValue({ messages: [] });
     const { actions, asked } = actionsFor(chatOf());
     await actions.answerChoice({ message: { id: "90" }, selected: ["Yes"] });
     await nextTurn();
-    expect(chatsApi.answer).toHaveBeenCalledWith("7", "90", ["Yes"], null);
-    expect(asked).toEqual([["7", { afterCard: true }]]);
-    // A GitHub card's answer names the other repository chosen on it (D-128).
-    await actions.answerChoice({ message: { id: "92" }, selected: ["Always for this bot"], repository: "ann/notes" });
-    expect(chatsApi.answer).toHaveBeenLastCalledWith("7", "92", ["Always for this bot"], "ann/notes");
+    expect([chatsApi.answer.mock.calls, asked]).toEqual([[["7", "90", ["Yes"], null]], [["7", { afterCard: true }]]]);
+  });
 
+  it("a GitHub card's answer names the other repository chosen on it (D-128)", async () => {
+    chatsApi.answer.mockResolvedValue({ messages: [] });
+    const { actions } = actionsFor(chatOf());
+    await actions.answerChoice({ message: { id: "92" }, selected: ["Always for this bot"], repository: "ann/notes" });
+    expect(chatsApi.answer.mock.calls).toEqual([["7", "92", ["Always for this bot"], "ann/notes"]]);
+  });
+
+  it("a card's answer in the welcome chat asks for no reply, as it carries on by itself", async () => {
+    chatsApi.answer.mockResolvedValue({ messages: [] });
     const welcome = actionsFor(chatOf({ onboardingStep: "name" }));
     await welcome.actions.answerChoice({ message: { id: "91" }, selected: ["Otto"] });
     await nextTurn();

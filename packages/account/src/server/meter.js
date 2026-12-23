@@ -426,9 +426,9 @@ export async function logAiFailure({ kind, provider, status, message }) {
 
 /**
  * fetch that keeps each failed answer (status 400 or more) and each request that never got one, unless the caller
- * stopped it (a request that ran out of its own time is kept) or its recorder refused it (refusalOf), through the meter's `recordError`: what kind of AI,
- * which provider, the status and the provider's words. It wraps the provider's own fetch, so a Flex call DeepInfra
- * refused and then answered at Standard is no failure.
+ * stopped it (a request that ran out of its own time is kept) or its recorder refused it (refusalOf), through the
+ * meter's `recordError`: what kind of AI, which provider, the status and the provider's words. It wraps the provider's
+ * own fetch, so a Flex call DeepInfra refused and then answered at Standard is no failure.
  * @param {typeof fetch} send
  * @param {{ kind: string, provider: string, secret: string }} where
  * @returns {typeof fetch}

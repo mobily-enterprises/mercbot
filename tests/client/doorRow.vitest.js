@@ -44,9 +44,7 @@ describe("which doors show, and in what order", () => {
 
   it("leaves out the room open, archived rooms and rooms put away", () => {
     const doors = doorsFor({ chats, marks: {}, me: ME, mainBotId: MAIN, openId: "5" });
-    expect(doors.map((door) => door.id)).not.toContain("5");
-    expect(doors.map((door) => door.id)).not.toContain("6");
-    expect(doors.map((door) => door.id)).not.toContain("8");
+    expect(doors.map((door) => door.title)).toEqual(["Accounts", "Launch party", "Rome trip"]);
   });
 
   it("names each door with its marks, as a screen reader says it", () => {
@@ -73,7 +71,6 @@ describe("which doors show, and in what order", () => {
 describe("tints", () => {
   it("tints a studio from its id, the same room always the same, one of six; other scenes keep their colours", () => {
     expect(["2", "3", "4", "5", "6", "9"].map(doorTint)).toEqual([95, 150, 210, 290, 0, 150]);
-    expect(doorTint("2")).toBe(doorTint("2"));
     const doors = doorsFor({ chats: [room("2", "Kitchen"), room("3", "Planning")], marks: {}, me: ME, mainBotId: MAIN, openId: "" });
     const [kitchen, studio] = ["2", "3"].map((id) => doors.find((door) => door.id === id));
     expect(kitchen.tint).toBe(0);

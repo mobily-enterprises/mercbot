@@ -1,8 +1,8 @@
 import type { Knex } from "knex";
 import type { BrowserContext, Locator } from "@playwright/test";
-import { COMPUTER, SIZES, amazingDevice, animatedCount, animatedWhereSince, card, seenInScene, tapCounter } from "./amazing";
+import { COMPUTER, OFF_DRAWN_ON, OFF_ON_GLASS, SIZES, amazingDevice, animatedCount, animatedWhereSince, card, seenInScene, tapCounter } from "./amazing";
 import { type Excuse, expectAxeContrast } from "./axe";
-import { connectTestDb, expect, homeApi, homeWithBen, makeChat, test, type Page } from "./harness";
+import { connectTestDb, expect, guardedSharedPage, homeApi, homeWithBen, makeChat, test, type Page } from "./harness";
 import { expectReadable } from "./readable";
 
 // Amazing mode's Milestone 4 walked in a real browser (plan item 32; amazing-journeys.md J11, J13's room actions and J10's
@@ -24,7 +24,7 @@ import { expectReadable } from "./readable";
 // room "Launch party" with Chef in it (its leader) and a file in its folder's Suppliers, made once for the file and
 // removed after it. The device is in amazing mode (shellPreferences.js, this device's localStorage) and past its first
 // visits (no glints, no "tap me", no While you were away), but for the reduced motion check's, which is a first visit.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/amazing-journeys-m4.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/amazing-journeys-m4.spec.ts
 
 /** The one tap a drawn thing's first use costs over J13's count: its peek (plan item 28). */
 const PEEK = 1;
@@ -105,6 +105,8 @@ async function dragIntoSight(page: Page, target: Locator) {
 
 type Shared = { knex: Knex; home: Awaited<ReturnType<typeof homeWithBen>>; roomId: string; title: string; page: Page };
 let shared: Shared;
+// The API guard on the shared page (harness.ts guardedSharedPage), checked after each test.
+let guard: Awaited<ReturnType<typeof guardedSharedPage>> | undefined;
 
 /** The room as the server has it. */
 const roomNow = async (page: Page) => (await (await homeApi(page, shared.home.path)).get(`/chats/${shared.roomId}`)).chat;
@@ -128,9 +130,14 @@ async function openRoom(page: Page, title: string) {
   await roomSettled(page);
 }
 
+// The API guard: on each test's own context (apiGuard) and on the shared page (guard.check), after each test.
+test.use({ apiGuard: true });
+test.afterEach(async () => guard?.check());
+
 test.beforeAll(async ({ browser }) => {
   const knex = connectTestDb();
-  const page = await browser.newPage({ viewport: PHONE });
+  guard = await guardedSharedPage(browser, { viewport: PHONE });
+  const page = guard.page;
   const home = await homeWithBen(page, knex, { people: 1, bots: 1 });
   const room = await makeChat(page, { title: ROOM, bots: [home.chef] }, home.path);
   const api = await homeApi(page, home.path);
@@ -150,7 +157,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   if (!shared) return;
-  await shared.page.close().catch(() => null);
+  await guard?.close().catch(() => null);
   await shared.home.remove();
   await shared.knex.destroy();
 });
@@ -355,8 +362,8 @@ test("the room's picture, a peek and the Room card read well in light and dark (
     await page.emulateMedia({ colorScheme });
     await expect(page.locator(".v-application").first()).toHaveClass(new RegExp(`\\bv-theme--(?:[a-z]+-)*${colorScheme}\\b`, "u"));
     await roomSettled(page);
-    await expectAxeContrast(page, `the room's picture, ${colorScheme}`, picture, await pictureExcuses(picture));
-    await expectReadable(page, `the room's picture, ${colorScheme}`, picture);
+    await expectAxeContrast(page, `the room's picture, ${colorScheme}`, picture, [...await pictureExcuses(picture), OFF_ON_GLASS]);
+    await expectReadable(page, `the room's picture, ${colorScheme}`, picture, [OFF_DRAWN_ON]);
     await page.clock.fastForward(PEEK_FORGOTTEN_MS);
     await tapCounter().touch(things.sign(page, shared.title));
     const signPeek = peek(page, shared.title);

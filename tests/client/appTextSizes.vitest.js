@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
 import { reactive } from "vue";
-import { parse } from "@vue/compiler-sfc";
 import { describe, expect, it } from "vitest";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppNode from "../../src/components/apps/AppNode.vue";
+import { rule as ruleIn, stylesOf } from "./componentStyles.js";
 import { renderedWithPresses } from "./ssrPresses.js";
 
 // A text part's sizes as Material 3's type scale draws them (AppNode.vue): "small" is body-small, 12/16 in the muted
@@ -11,11 +10,8 @@ import { renderedWithPresses } from "./ssrPresses.js";
 // looking as it did; and a title's icon sits plainly beside its words in the primary colour, never on a tinted tile.
 const runtime = { dialogs: reactive({}), loading: new Set(), evaluate: (setting) => setting };
 const draw = async (node) => (await renderedWithPresses(AppNode, { node, path: "content/0" }, { provide: { [APP_SCREEN_KEY]: runtime } })).html;
-const css = parse(readFileSync(new URL("../../src/components/apps/AppNode.vue", import.meta.url), "utf8")).descriptor.styles.map((style) => style.content).join("\n");
-const rule = (selector) => {
-  const body = css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.]/gu, "\\.")} \\{([^}]*)\\}`, "u"))?.[1];
-  return body ? Object.fromEntries(body.split(";").map((line) => line.trim()).filter(Boolean).map((line) => line.split(/:\s*/u))) : null;
-};
+const css = stylesOf("components/apps/AppNode.vue");
+const rule = (selector) => ruleIn(css, selector);
 
 describe("a text part's sizes", () => {
   it("draws small as Material 3's body-small, 12/16 in on-surface-variant", async () => {

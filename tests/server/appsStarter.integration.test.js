@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { waitingOn } from "../support/lockWaits.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createStarterApps } from "../../packages/apps/src/server/starterApps.js";
 
@@ -120,23 +121,12 @@ test("a home deleted while its starter apps are being added goes, and they stop:
     },
     apps: capability.apps
   });
-  const waitingOn = async (statement) => {
-    for (const until = Date.now() + 10_000; Date.now() < until;) {
-      const { rows: [row] } = await knex.raw(
-        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE ?",
-        [`${statement}%`]
-      );
-      if (row.n) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    assert.fail(`nothing waited on a lock running ${statement}`);
-  };
   const adding = starter.ensure(options);
   try {
-    await waitingOn('insert into "audit_events"');
+    await waitingOn(knex, { statement: 'insert into "audit_events"' });
     // Started now (a query runs once it's asked for its result), and settled either way, for the assertion below.
     const deleting = knex("workspaces").where({ id: workspaceId }).del().then((count) => ({ count }), (error) => ({ error: error.message }));
-    await waitingOn('delete from "workspaces"');
+    await waitingOn(knex, { statement: 'delete from "workspaces"' });
     await held.commit();
     assert.deepEqual(await deleting, { count: 1 }, "the home is deleted");
   } finally {

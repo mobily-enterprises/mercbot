@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
 // Settings → Main bot and Builder (D-119): the home's owners and admins choose the main bot and the Builder from the
@@ -37,6 +37,11 @@ const { default: MercbotSettingsMainBot } = await import("../../src/components/m
 const section = async (props) => (await rendered(MercbotSettingsMainBot, props)).html;
 const pickers = (html) => [...html.matchAll(/<button[^>]*class="mb-select"[^>]*aria-label="([^"]*)"/gu)].map(([, label]) => label);
 
+// Each test starts with the home's bots read as they are; one that makes the read fail says so itself.
+beforeEach(() => {
+  listing.fails = false;
+});
+
 describe("Settings' main bot and Builder", () => {
   it("lets the home's owners and admins pick the main bot and the Builder", async () => {
     canBuild.value = true;
@@ -60,7 +65,6 @@ describe("Settings' main bot and Builder when the home's bots can't be read", ()
   it("says the home's bots couldn't be read, with Try again, never that there's no main bot", async () => {
     listing.fails = true;
     const { html, text } = await rendered(MercbotSettingsMainBot, { manages: true, onFailure: () => {} });
-    listing.fails = false;
     expect(html).toMatch(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"/u);
     expect(text).toBe("The home's bots couldn't be read. Try again");
   });

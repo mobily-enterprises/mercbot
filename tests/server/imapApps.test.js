@@ -163,6 +163,18 @@ test("a label is a copy in its folder, and undoing it takes that copy out alone"
   assert.deepEqual(mailbox.folder("Quotes").messages.map((message) => message.envelope.subject), ["Kept 1", "Kept 2", "Kept 3", "Kept 4"]);
 });
 
+// A server's header search finds every Message-ID holding the one asked for; the undo still takes out only the copy whose
+// Message-ID is exactly the labelled message's.
+test("undoing a label leaves a copy whose Message-ID holds the labelled one's", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "Quote", messageId: "<q1@mail.example>" });
+  mailbox.put("Quotes", { subject: "Reply holding it", messageId: "<re-<q1@mail.example>>" });
+  mailbox.put("Quotes", { subject: "Same in capitals", messageId: "<Q1@MAIL.EXAMPLE>" });
+  await email.organiseEmail(key, "1@INBOX", { action: "label", label: "Quotes" });
+  await email.organiseEmail(key, "1@INBOX", { action: "label", label: "Quotes", undo: true });
+  assert.deepEqual(mailbox.folder("Quotes").messages.map((message) => message.envelope.subject), ["Reply holding it", "Same in capitals"]);
+});
+
 test("a move to a folder that isn't there is refused, saying so", async () => {
   const { key } = threeInTheInbox();
   await assert.rejects(email.organiseEmail(key, "1@INBOX", { action: "move", label: "Receipts" }), { message: "There's no folder called Receipts in this mailbox; its labels list shows them." });
@@ -484,6 +496,16 @@ test("a send the mail server didn't take says why; one it may have taken says no
   await assert.rejects(email.sendEmail(key, message), { message: PASSWORD("smtp.shop.example") });
   mailbox.smtpError = imapError("Connection timeout", { code: "ETIMEDOUT", timeoutType: "CONNECT_TIMEOUT", command: "CONN" });
   await assert.rejects(email.sendEmail(key, message), { message: UNREACHED("smtp.shop.example") });
+  // A connection turned away, or a name that didn't resolve, sent nothing: never "may have gone".
+  const neverSent = (error) => {
+    assert.equal(error.message, UNREACHED("smtp.shop.example"));
+    assert.equal(error.unsure, undefined);
+    return true;
+  };
+  mailbox.smtpError = imapError("connect ECONNREFUSED 203.0.113.9:465", { code: "ECONNECTION", originalCode: "ECONNREFUSED", command: "CONN" });
+  await assert.rejects(email.sendEmail(key, message), neverSent);
+  mailbox.smtpError = imapError("getaddrinfo ENOTFOUND smtp.shop.example", { code: "EDNS", command: "CONN" });
+  await assert.rejects(email.sendEmail(key, message), neverSent);
   mailbox.smtpError = imapError("Timeout", { code: "ETIMEDOUT", timeoutType: "SOCKET_TIMEOUT", command: "CONN" });
   await assert.rejects(email.sendEmail(key, message), {
     message: "smtp.shop.example stopped answering partway, so it isn't known whether the email went: don't send it again before " +

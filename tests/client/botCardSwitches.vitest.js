@@ -1,5 +1,5 @@
-import { computed, ref } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { computed, effectScope, ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useBotInstructions } from "../../src/components/mercbot/useBotInstructions.js";
 import { useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
@@ -36,6 +36,18 @@ function held(value) {
 const chef = { id: "7", name: "Chef" };
 const shopper = { id: "8", name: "Shopper" };
 
+// Each card's parts run in a scope of their own, stopped once the test is done, so none of their watchers reads for the next.
+const scopes = [];
+/** `open()` run in a scope of its own, as a card's setup runs it. */
+function inScope(open) {
+  const scope = effectScope();
+  scopes.push(scope);
+  return scope.run(open);
+}
+afterEach(() => {
+  for (const scope of scopes.splice(0)) scope.stop();
+});
+
 beforeEach(() => {
   calls.length = 0;
   answers.byUrl = new Map();
@@ -50,7 +62,7 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     answers.byUrl.set("GET /api/w/casa/apps/watches?bot=7", { watches: [] });
     answers.byUrl.set("GET /api/w/casa/apps/watches?bot=8", { watches: [] });
     const shown = ref(chef);
-    const card = useBotRecurringTasks({ bot: () => shown.value, chat: () => null, chatTitleOf: () => null, tab: computed(() => "details"), news: () => null });
+    const card = inScope(() => useBotRecurringTasks({ bot: () => shown.value, chat: () => null, chatTitleOf: () => null, tab: computed(() => "details"), news: () => null }));
     await nextTurn();
     shown.value = shopper;
     await nextTurn();
@@ -67,9 +79,9 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     answers.byUrl.set("PATCH /api/w/casa/bots/7", saved.answer);
     const shown = ref(chef);
     const changed = [];
-    const card = useBotInstructions({
+    const card = inScope(() => useBotInstructions({
       bot: () => shown.value, tab: computed(() => "details"), activity: () => null, onSaved: (bot) => changed.push(bot.id), onFailure: () => {}
-    });
+    }));
     await nextTurn();
     await card.editAdditions();
     card.additionsDraft.value = "Be very brief.";
@@ -90,7 +102,7 @@ describe("a bot's card switched to another bot before an answer arrives", () => 
     const pinned = held({ items: [item("menu.txt", { pinned: true })] });
     answers.byUrl.set("POST /api/w/casa/bots/7/library/pin", pinned.answer);
     const shown = ref(chef);
-    const card = useBotLibrary({ bot: () => shown.value, tab: computed(() => "library"), activity: () => null, onFailure: () => {}, onMessages: () => {} });
+    const card = inScope(() => useBotLibrary({ bot: () => shown.value, tab: computed(() => "library"), activity: () => null, onFailure: () => {}, onMessages: () => {} }));
     await nextTurn();
     const button = { getBoundingClientRect: () => ({ left: 0, bottom: 0 }) };
     card.openItemMenu({ type: "click", currentTarget: button }, card.libraryItems.value[0]);

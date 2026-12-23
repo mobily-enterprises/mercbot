@@ -7,7 +7,7 @@ import { theme } from "../../src/theme/index.js";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { hasSeveral } from "../../src/components/mercbot/messageAuthors.js";
-import { mentionParts } from "../../src/components/mercbot/mentions.js";
+import { mentionParts, namedText } from "../../src/components/mercbot/mentions.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { nextTurn } from "./settle.js";
 
@@ -54,6 +54,29 @@ describe("a person's mention in the text", () => {
       { person: people[0] }, { text: " and " }, { bot: mentions[0] }, { text: ", ask " }, { text: "@someone" }
     ]);
     expect(mentionParts("<@person:2>", mentions), "a person marker never reads as a bot of the same id").toEqual([{ text: "@someone" }]);
+  });
+});
+
+// The plain words of a message (a reply's quote, the chat list's preview, Copy, a call's caption and speech).
+describe("a message's text as plain words", () => {
+  const mentions = [{ id: "2", name: "Chef" }];
+  const people = [{ id: "5", name: "Ben Rossi" }];
+  const skills = [{ id: "s1", name: "summarise" }];
+
+  it("names a bot and a person as the message keeps them", () => {
+    expect(namedText("<@bot:2>, ask <@person:5>.", mentions, [], people)).toBe("@Chef, ask @Ben Rossi.");
+  });
+
+  it("names a bot or person the message doesn't keep as @someone", () => {
+    expect(namedText("<@bot:9> and <@person:8>", mentions, [], people)).toBe("@someone and @someone");
+  });
+
+  it("names a skill with its /, and one the message doesn't keep as /skill", () => {
+    expect(namedText("<@skill:s1> then <@skill:s2>", [], skills)).toBe("/summarise then /skill");
+  });
+
+  it("names an app by its slug, and everyone as @everyone", () => {
+    expect(namedText("<@app:shopping-list> for <@everyone>")).toBe("@shopping-list for @everyone");
   });
 });
 

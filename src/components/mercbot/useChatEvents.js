@@ -7,6 +7,7 @@ import { sharedRead } from "./useTeam.js";
 import { heardAppsNews } from "../apps/appsNotices.js";
 import { heardTyping } from "./useChatTyping.js";
 import { workRefusals } from "./accountApi.js";
+import { movesLanded } from "./morph.js";
 
 /**
  * News from any server about this person's chats and their home (D-15, D-112): a chat's new messages, someone in it
@@ -71,10 +72,13 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
   }
 
   // The whole list read again: news asking for it while a read is on its way shares one more read after it, however
-  // much of it comes (D-15).
+  // much of it comes (D-15). A whole list that answers while a move plays (Mercbot's flight into a room) goes in once
+  // it has landed (morph.js movesLanded): every row and door drawn from it is drawn again, a long frame mid-flight on a
+  // slow phone (plan item 14).
   const readList = sharedRead(async () => {
     const sentAt = performance.now();
     const { chats, startedAt, archivedCount } = await chatsApi.list({ hidden: true });
+    await movesLanded();
     store.mergeChats(chats, startedAt);
     archived.counted(archivedCount);
     work.chatFromServer(chats, { sentAt });
@@ -115,6 +119,8 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       ...Object.keys(store.messagesByChat.value).map(store.catchUp),
       team.load()
     ]);
+    // A connection opening as the person goes into a room: its list goes in once Mercbot has landed, as readList's.
+    await movesLanded();
     // A chat of the person's in use here that the list no longer has was archived, left or deleted while no stream was
     // open: read as its news would have been, before the list goes in, so the open one never goes for a moment and an
     // archived one stays, archived (2026-12-15).
@@ -175,8 +181,11 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
       // A chat made, renamed, archived, unarchived or deleted, or its members changed: told to its people and to anyone
       // just taken out of it, and a public room's to everyone in the home, whose faded rooms change with it. That one chat
       // is read (a new one too, which joins the list), never the person's whole list or every page of the public rooms.
+      // A person hears their chats' news in every home they have open: news naming another home (`homeId`) isn't this
+      // page's, whose routes read this home's chats alone.
       chat: (event) => {
-        const { chatId, chatIds, change } = JSON.parse(event.data);
+        const { chatId, chatIds, change, homeId = null } = JSON.parse(event.data);
+        if (homeId !== null && here.value && String(homeId) !== String(here.value.id)) return;
         // Mark all seen (one request for many rooms): their rows read again together; a failed read waits for the next news.
         if (Array.isArray(chatIds)) return readChats(chatIds.map(String).filter((id) => store.knowsChat(id))).catch(() => {});
         if (change !== "deleted") return readChat(String(chatId), change);

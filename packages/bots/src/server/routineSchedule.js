@@ -1,7 +1,7 @@
 import { Cron } from "croner";
 
 // A routine's schedule is a five-field cron pattern in the person's time zone.
-const MIN_INTERVAL_MINUTES = 10;
+export const MIN_INTERVAL_MINUTES = 10;
 
 export function validTimeZone(value) {
   try {

@@ -1,6 +1,6 @@
 import { isObject } from "./definitions.js";
 import { expandLines } from "./lines.js";
-import { buttonsOf, listNames, onList, pressNames } from "./presses.js";
+import { buttonsOf, listNames, onList, pressNames, shownLabels } from "./presses.js";
 
 // An app's own tests (D-175): `tests` in its definition, versioned, forked and published with it. A test is a short
 // replay of what a person does and sees, run with no AI and no browser on a fresh practice copy (server/appTests.js).
@@ -130,7 +130,7 @@ export function checkAppTests(definition, { report }) {
           report(`${path}.list`, `no list "${list}" with a button to press on the screen ${on}. Its lists, by their query, heading or tab: ${listOf(lists)}.`);
         } else if (!pressNames(buttons, step.press)) {
           const place = list === null ? `the screen ${on}` : `the list "${list}" of the screen ${on}`;
-          report(`${path}.press`, `no button "${step.press}" on ${place}. Buttons: ${listOf(buttons.map((button) => `"${button.label}"`))}. If a button was renamed, change the test's press to match.`);
+          report(`${path}.press`, `no button "${step.press}" on ${place}. Buttons: ${listOf(buttons.flatMap((button) => shownLabels(button.label)).map((label) => `"${label}"`))}. If a button was renamed, change the test's press to match.`);
         }
       } else if (on === null && !screenKeys.some((key) => pressNames(onIts(key), step.press))) {
         report(`${path}.press`, `no screen has a button "${step.press}"${list === null ? "" : ` on a list "${list}"`}.`);

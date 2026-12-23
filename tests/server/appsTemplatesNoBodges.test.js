@@ -245,7 +245,6 @@ const ALLOWED = [
 const allowed = (key, line) => ALLOWED.some(([template, where, bodge]) => template === key && line.startsWith(`${where}: ${bodge};`));
 
 test("no ready-made app improvises a part the platform has: each bodge is named with its template and the part to use", () => {
-  assert.equal(TEMPLATES.length, 60);
   const all = [...TEMPLATES].sort((a, b) => a.key.localeCompare(b.key)).map((template) => [template.key, bodgesOf(template)]);
   // Every allowance is still needed: one whose bodge is gone goes too.
   const unused = ALLOWED.filter(([template, where, bodge]) => !all.some(([key, lines]) => key === template && lines.some((line) => line.startsWith(`${where}: ${bodge};`))));

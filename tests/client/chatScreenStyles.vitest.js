@@ -141,17 +141,10 @@ describe("components: the shared pill, switch and icon button (section 6)", () =
       expect(classes.filter((name) => usesClass(template(file), name))).toEqual([]);
     });
   }
-  it("no filled or tonal v-btn: the main action is the dark pill", () => {
-    for (const file of ["MercbotChatPanel.vue", "MercbotVaultImport.vue"]) expect(template(file)).not.toMatch(/<v-btn[^>]*variant="(flat|tonal)"/u);
-  });
-  it("chat details' switches are Mercbot's switch, never Vuetify's", () => {
-    expect(template("MercbotChatDetails.vue")).not.toContain("<v-switch");
+  // No filled or tonal v-btn (the main action is the dark pill), no Vuetify switch and no icon button of a fixed size:
+  // the lint's (eslint.config.mjs, OWN_LOOK).
+  it("chat details' switches are Mercbot's switch", () => {
     expect(template("MercbotChatDetails.vue")).toContain("<MercbotSwitch");
-  });
-  it("icon buttons take Vuetify's sizes, never a fixed one", () => {
-    for (const file of ["MercbotChatPanel.vue", "MercbotChatDetails.vue", "MercbotTimeline.vue"]) {
-      expect(template(file).match(/<v-btn[^>]*\bsize="\d+"/gu) || []).toEqual([]);
-    }
   });
   it("Settings marks its open section as the sidebar marks the open chat", () => {
     expect(rule(stylesOf("MercbotSettingsDialog.vue"), ".mb-settings__nav-row--selected").background).toBe("rgb(var(--v-theme-secondary-container))");
@@ -238,14 +231,7 @@ describe("the composer floats on its own surface (sections 5 and 6; the person, 
   });
 });
 
-describe("a page open over the chat ends above the composer (the coordinator's 390px finding)", () => {
-  it("sets its own foot above the dock rather than scrolling under it", () => {
-    const page = template("MercbotPageView.vue");
-    // On amazing mode's stage (plan item 22) the composer isn't under it: it ends at the stage's foot.
-    expect(page).toMatch(/class="mb-page-view"[^>]*:style="\{ bottom: staged \? 0 : `\$\{bottom \+ 20\}px` \}"/u);
-    expect(page).not.toMatch(/paddingBottom/u);
-  });
-});
+// A page open over the chat ends above the composer (the coordinator's 390px finding): stageSurface.vitest.js renders it.
 
 describe("the working line keeps to one line (section 2, Overflow)", () => {
   it("its words end in an ellipsis, never wrap", () => {

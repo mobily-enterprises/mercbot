@@ -102,16 +102,19 @@ async function startFiles({ knex, cleanup }, { role, s3, vault = randomBytes(32)
   };
 }
 
-/** The tables the sweeps' looks have read since this was called (SWEPT), each once, as their answers come back. */
+/** The tables the sweeps' looks have asked the database about since this was called (SWEPT), each once, as each goes out. */
 function sweptTables(knex) {
   const seen = new Set();
-  const answered = (_response, query) => {
+  const asked = (query) => {
     const table = SWEPT.exec(String(query?.sql || ""))?.[1];
     if (table) seen.add(table);
   };
-  knex.on("query-response", answered);
-  return { tables: () => [...seen].sort(), stop: () => knex.removeListener("query-response", answered) };
+  knex.on("query", asked);
+  return { tables: () => [...seen].sort(), stop: () => knex.removeListener("query", asked) };
 }
+
+/** Lets every statement asked for before it go first: a statement of the test's own, asked for after them, answered. */
+const statementsBefore = (knex) => knex.raw("select 1");
 
 /** Waits a turn of the event loop at a time until `done()`, failing in words after 10 seconds, which only a hang takes. */
 async function until(done, what) {
@@ -167,12 +170,18 @@ test("a computers server sweeps neither the moves of homes' files nor the media 
   const { listen } = await startFiles(kit, { role: "computers", s3 });
   const swept = sweptTables(kit.knex);
   kit.cleanup.after(swept.stop);
+  // A web server beside it, on its own connection, listening just after it: once its sweeps have looked, this
+  // server's would have too, had it started them.
+  const control = await database(context);
+  const web = await startFiles(control, { role: "web", s3 });
+  const webSwept = sweptTables(control.knex);
+  control.cleanup.after(webSwept.stop);
 
   await listen();
+  await web.listen();
 
-  // A web server's sweeps look at once (the next test): none of their looks in this window.
-  // jskit-test: fixed-wait - the window in which the computers server must sweep neither the moves nor the media checks
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await until(() => webSwept.tables().length === 2, `saw the web server's sweeps look, only at ${webSwept.tables().join(", ") || "neither"}`);
+  await statementsBefore(kit.knex);
   assert.deepEqual(swept.tables(), []);
 });
 
@@ -244,10 +253,15 @@ test("the files feature's shutdown waits for the look at a home's Google Drive a
   assert.equal((await files.storage.driveKey(kit.homeId, mounted)).accessToken, "renewed-key");
   await lookAsked;
 
-  const stopped = stop().then(() => "stopped");
-  // jskit-test: fixed-wait - the window in which the shutdown must not end while the look at the Drive is open
-  const first = await Promise.race([stopped, new Promise((resolve) => setTimeout(() => resolve("still looking"), 500))]);
-  assert.equal(first, "still looking", "the shutdown ended before the look at the Drive");
+  let ended = false;
+  const stopped = stop().then(() => {
+    ended = true;
+    return "stopped";
+  });
+  // The rest of the shutdown done (its own statements answered after the ones it asked for first), it waits on the look.
+  await statementsBefore(kit.knex);
+  for (let turn = 0; turn < 100; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ended, false, "the shutdown ended before the look at the Drive");
   answer();
   assert.equal(await stopped, "stopped");
 

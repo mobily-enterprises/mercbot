@@ -14,7 +14,7 @@ import { answered, connectTestDb, expect, homeApi, keepHome, keepShot, newHome, 
 // - Skipped midway with Escape it's seen; replayed from Help (the account menu at 1280, the help page's link at 390) it
 //   runs without asking or telling the server, and after a reload it doesn't show.
 // Screenshots at its checkpoints only when the run collects them (SHOTS_DIR).
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/apps-tour.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/apps-tour.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 

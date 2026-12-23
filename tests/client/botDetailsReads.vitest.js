@@ -1,5 +1,5 @@
-import { nextTick, ref } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope, nextTick, ref } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { botsApi } from "../../src/components/mercbot/botsApi.js";
 import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { detailsNews } from "../../src/components/mercbot/chatView.js";
@@ -17,14 +17,24 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { instructi
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: vi.fn(async () => ({ routines: [] })) } }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { watches: vi.fn(async () => ({ watches: [] })) } }));
 
+// Each card's reads run in a scope of their own, stopped as the test ends, so no card stays open into the next test.
+const scopes = [];
+afterEach(() => {
+  for (const scope of scopes.splice(0)) scope.stop();
+});
+
 /** The card for bot 7 in its direct chat, on its Details tab, and the chat's news. */
 function cardOpen() {
   const chat = ref({ id: "4", directBotId: "7", lastActivityAt: "2026-12-01T10:00:00.000Z" });
   const messages = ref([]);
   const tab = ref("details");
   const news = () => detailsNews({ chat: chat.value, messages: messages.value });
-  useBotRecurringTasks({ bot: () => ({ id: "7" }), chat: () => chat.value, chatTitleOf: () => null, tab, news });
-  useBotInstructions({ bot: () => ({ id: "7" }), tab, activity: news, onSaved: () => {}, onFailure: () => {} });
+  const scope = effectScope();
+  scopes.push(scope);
+  scope.run(() => {
+    useBotRecurringTasks({ bot: () => ({ id: "7" }), chat: () => chat.value, chatTitleOf: () => null, tab, news });
+    useBotInstructions({ bot: () => ({ id: "7" }), tab, activity: news, onSaved: () => {}, onFailure: () => {} });
+  });
   let at = 0;
   /** A message added, the chat's last activity with it. */
   async function said(message) {
@@ -53,18 +63,29 @@ async function readsAfter(count) {
 beforeEach(() => vi.clearAllMocks());
 
 describe("a bot card's Details beside its chat", () => {
-  it("reads its recurring tasks and instructions once for 5 ordinary messages and once for 200", async () => {
+  it("reads its recurring tasks and instructions once for 5 ordinary messages", async () => {
     expect((await readsAfter(5)).reads).toEqual([1, 1, 1]);
+  });
+
+  it("reads its recurring tasks and instructions once for 200 ordinary messages", async () => {
     expect((await readsAfter(200)).reads).toEqual([1, 1, 1]);
   });
 
-  it("reads them again for Mercbot's own line, and its recurring tasks for a routine's run", async () => {
+  it("reads them again for Mercbot's line setting up a routine", async () => {
     const { card } = await readsAfter(5);
     await card.said({ kind: "event", role: "system", body: { text: "Created routine", icon: "routine", name: "Daily plan" } });
-    expect(reads(), "a routine set up").toEqual([2, 2, 2]);
+    expect(reads()).toEqual([2, 2, 2]);
+  });
+
+  it("reads them again for Mercbot's line changing the bot's additions", async () => {
+    const { card } = await readsAfter(5);
     await card.said({ kind: "event", role: "system", body: { text: "Changed Ada's additions" } });
-    expect(reads(), "its additions changed").toEqual([3, 3, 3]);
+    expect(reads()).toEqual([2, 2, 2]);
+  });
+
+  it("reads them again for a routine's run in the chat", async () => {
+    const { card } = await readsAfter(5);
     await card.said({ kind: "text", role: "bot", authorBotId: "7", body: { text: "Here's today's plan.", routine: "12" } });
-    expect(reads(), "a routine's run").toEqual([4, 4, 4]);
+    expect(reads()).toEqual([2, 2, 2]);
   });
 });

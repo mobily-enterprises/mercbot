@@ -28,14 +28,21 @@ describe("the activity list's words", () => {
     list.unmount();
   });
 
-  it("says an app was proposed to BotApps, linking to the proposal, and links only a secure address", async () => {
+  const proposed = (proposal) => ({ id: "2", action: "app", via: { kind: "app", appId: "7" }, changes: { proposed: proposal } });
+
+  it("says an app was proposed to BotApps, linking to the proposal", async () => {
     const list = bareMount(AppsActivity);
     await promiseSteps();
     const url = "https://github.com/mobily-enterprises/mercbot-botapps/pull/12";
-    const event = (proposed) => ({ id: "2", action: "app", via: { kind: "app", appId: "7" }, changes: { proposed } });
-    expect(list.setup.summary(event({ url, number: 12, kind: "new" }))).toBe("proposed it to BotApps:");
-    expect(list.setup.proposalOf(event({ url, number: 12, kind: "new" }))).toEqual({ url, label: "#12 on GitHub" });
-    expect(list.setup.proposalOf(event({ url: "javascript:alert(1)", number: 12, kind: "new" }))).toBe(null);
+    expect(list.setup.summary(proposed({ url, number: 12, kind: "new" }))).toBe("proposed it to BotApps:");
+    expect(list.setup.proposalOf(proposed({ url, number: 12, kind: "new" }))).toEqual({ url, label: "#12 on GitHub" });
+    list.unmount();
+  });
+
+  it("never links a proposal whose address isn't a secure web address", async () => {
+    const list = bareMount(AppsActivity);
+    await promiseSteps();
+    expect(list.setup.proposalOf(proposed({ url: "javascript:alert(1)", number: 12, kind: "new" }))).toBe(null);
     list.unmount();
   });
 });

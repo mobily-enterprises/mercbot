@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { elements, rendered, textOf } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // The folder the file browser (FileBrowser.vue) and the place picker (MercbotPlacePicker.vue) are at is its crumb's
 // current location (aria-current="location"), so a screen reader says where it is, as the eye sees it in its stronger
@@ -28,9 +29,11 @@ const crumbs = (html, crumb) => [...html.matchAll(new RegExp(`<button([^>]*class
 /** `component` once it's at Home files' Recipes. */
 async function atRecipes(component, props) {
   const { html } = await rendered(component, props, async (setup) => {
-    await vi.waitFor(() => expect(setup.current?.path).toBe(setup.place?.root));
+    await nextTurn();
+    expect(setup.current?.path).toBe(setup.place?.root);
     await setup.go(setup.place, `${setup.place.root}/Recipes`);
-    await vi.waitFor(() => expect(setup.current?.path).toBe(`${setup.place.root}/Recipes`));
+    await nextTurn();
+    expect(setup.current?.path).toBe(`${setup.place.root}/Recipes`);
   }, { clientWidth: 1280 });
   return html;
 }

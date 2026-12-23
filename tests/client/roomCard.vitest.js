@@ -1,17 +1,27 @@
-import { describe, expect, it, vi } from "vitest";
+import { nextTick, reactive } from "vue";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { bareMountChild } from "./bareMount.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
+import { wordsIn } from "./ssrRendered.js";
 
 // The Room card (amazing mode, plan item 5): Chat details as one card for the chat open. What it offers follows the
 // same rights Classic's details and chat menu follow (chatRights): its tabs for a room, its name renamed in place, its
 // people and bots taken out by whom Classic lets, the person's own switches (Pin, Mute, Put away) and Mark read, then
 // Copy ID, Leave, Put in the attic and Delete, the last three each through a confirm card; a den is its bot's card. Each
 // action is the shell's existing command. The parts other screens own (files, computer, member card) are stand-ins, the
-// dialog is drawn in place, and the routines' read never answers.
+// dialog is drawn in place, and the routines' read (`routinesServer.answer`) never answers unless a test answers it.
 vi.mock("vuetify/components/VDialog", async () => {
   const { defineComponent, h } = await import("vue");
   return { VDialog: defineComponent({ name: "VDialog", inheritAttrs: false, setup: (_props, { slots }) => () => h("div", { class: "v-dialog" }, slots.default?.()) }) };
 });
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { routinesIn: () => new Promise(() => {}) } }));
+const routinesServer = vi.hoisted(() => ({ asked: [], answer: null }));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
+  chatsApi: { routinesIn: (chatId) => { routinesServer.asked.push(chatId); return routinesServer.answer(); } }
+}));
+beforeEach(() => {
+  routinesServer.asked = [];
+  routinesServer.answer = () => new Promise(() => {});
+});
 const stub = vi.hoisted(() => async (name) => {
   const { defineComponent, h } = await import("vue");
   return { default: defineComponent({ name, inheritAttrs: false, props: { chat: { type: Object, default: null }, member: { type: Object, default: null } }, setup: () => () => h("div", { "data-stub": name }) }) };
@@ -92,11 +102,11 @@ describe("what the Room card offers", () => {
 });
 
 /** The card for `chat`, open, as `me`: what it drew, its own state and each thing it told the shell. */
-async function card(chat, { me = "1", manages = false, drive } = {}) {
+async function card(chat, { me = "1", manages = false, tab = "people", drive } = {}) {
   const told = [];
   const rendered = await renderedWithPresses(MercbotRoomCard, {
-    open: true, chat, me, manages, homeName: "Rossi family", teamBots: [{ id: "7", name: "Chef" }],
-    onCommand: (command) => told.push(command), onClose: () => told.push("close")
+    open: true, chat, me, manages, tab, homeName: "Rossi family", teamBots: [{ id: "7", name: "Chef" }],
+    onCommand: (command) => told.push(command), onClose: () => told.push("close"), onFailure: () => {}
   }, { drive });
   return { ...rendered, told };
 }
@@ -161,14 +171,15 @@ describe("the Room card", () => {
     expect(told).toEqual([{ name: "archiveChat", args: { chatId: "9" } }]);
   });
 
-  it("asks before deleting or leaving, then sends deleteChat or leaveChat and puts the card away", async () => {
-    for (const [id, name] of [["remove", "deleteChat"], ["leave", "leaveChat"]]) {
-      const { drawn, setup, told } = await card(KITCHEN);
-      setup.act(setup.parts.foot.find((entry) => entry.id === id));
-      expect(told).toEqual([]);
-      pressOf(drawn, "MercbotConfirmDialog", undefined, "onConfirm")();
-      expect(told).toEqual([{ name, args: { chatId: "9" } }, "close"]);
-    }
+  it.each([
+    ["deleting", "remove", "deleteChat"],
+    ["leaving", "leave", "leaveChat"]
+  ])("asks before %s, then sends it and puts the card away", async (_doing, id, name) => {
+    const { drawn, setup, told } = await card(KITCHEN);
+    setup.act(setup.parts.foot.find((entry) => entry.id === id));
+    const asked = [...told];
+    pressOf(drawn, "MercbotConfirmDialog", undefined, "onConfirm")();
+    expect([asked, told]).toEqual([[], [{ name, args: { chatId: "9" } }, "close"]]);
   });
 
   it("asks before taking someone out of the room, naming them, then sends removePerson and stays open", async () => {
@@ -186,6 +197,56 @@ describe("the Room card", () => {
     setup.titleDraft = "Rome 2027";
     setup.commitRename();
     expect(told).toEqual([{ name: "renameChat", args: { chatId: "9", title: "Rome 2027" } }]);
+  });
+});
+
+describe("the Room card as other chats open", () => {
+  it("puts itself away when another chat opens", async () => {
+    const props = reactive({ open: true, chat: KITCHEN, me: "1", closed: 0 });
+    const { unmount } = bareMountChild(MercbotRoomCard, () => ({ open: props.open, chat: props.chat, me: props.me, onClose: () => { props.closed += 1; } }));
+    const before = props.closed;
+    props.chat = chatOf({ id: "10", title: "Garden" });
+    await nextTick();
+    expect([before, props.closed]).toEqual([0, 1]);
+    unmount();
+  });
+});
+
+// Tasks: the room's routines, read when the Tasks tab first shows for the room, never before.
+describe("the Room card's Tasks tab", () => {
+  it("reads the room's routines once, when Tasks first shows, and none while People shows", async () => {
+    const props = reactive({ chat: KITCHEN });
+    const { state, unmount } = bareMountChild(MercbotRoomCard, () => ({ open: true, chat: props.chat, me: "1", onFailure: () => {} }));
+    const onPeople = [...routinesServer.asked];
+    state().tab = "tasks";
+    await nextTick();
+    state().tab = "people";
+    await nextTick();
+    state().tab = "tasks";
+    await nextTick();
+    expect([onPeople, routinesServer.asked]).toEqual([[], ["9"]]);
+    unmount();
+  });
+
+  it("says the routines didn't load, with Try again", async () => {
+    routinesServer.answer = async () => { throw new Error("offline"); };
+    const { html } = await card(KITCHEN, { tab: "tasks", drive: (setup) => vi.waitFor(() => expect(setup.routines).toBe("failed")) });
+    expect(wordsIn(html, /class="v-alert\b/u)).toEqual(["Recurring tasks didn't load. Try again"]);
+  });
+
+  it("reads the routines again from Try again", async () => {
+    routinesServer.answer = async () => { throw new Error("offline"); };
+    const { drawn } = await card(KITCHEN, { tab: "tasks", drive: (setup) => vi.waitFor(() => expect(setup.routines).toBe("failed")) });
+    pressOf(drawn, "VBtn", "Try again")();
+    expect(routinesServer.asked).toEqual(["9", "9"]);
+  });
+
+  it("says no routines run in the room, naming the bot that leads it as the one to ask", async () => {
+    routinesServer.answer = async () => ({ routines: [] });
+    const { html } = await card(chatOf({ leaderBotId: "7" }), { tab: "tasks", drive: (setup) => vi.waitFor(() => expect(setup.routines).toEqual([])) });
+    expect(wordsIn(html, /class="mb-room-card__note"/u)).toContain(
+      "No routines run in this room. Ask Chef to do something on a schedule: it runs this room's routines."
+    );
   });
 });
 

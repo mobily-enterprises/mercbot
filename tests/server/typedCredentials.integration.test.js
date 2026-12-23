@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
@@ -8,6 +8,10 @@ import { createAccounts } from "../../packages/integrations/src/server/accounts.
 import { connectionsWith } from "../support/sealedValues.mjs";
 import { testCredentials } from "../../packages/integrations/src/server/credentials.js";
 import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/src/server/IntegrationsFeature.js";
+
+// One connection pool for the file, closed after every test's own cleanup has run.
+const knex = await connectTestDatabase();
+after(() => knex.destroy());
 
 // Typed credentials (D-93, D-257), on the disposable test database: the Test button's limit, five tests an account in ten
 // minutes, is counted in PostgreSQL, so every server keeps to the same five and no server's memory grows with it, and
@@ -30,7 +34,6 @@ const LONG_NAME = `Club calendar ${"x".repeat(300)}`;
 
 /** A home of its own with its owner and an account of each app, and what a server builds on them; all gone after. */
 async function setup(context) {
-  const knex = await connectTestDatabase();
   const stamp = `${process.pid}${randomBytes(3).toString("hex")}`;
   const [owner] = await knex("users")
     .insert({ auth_provider: "test", auth_provider_user_sid: `tc-${stamp}`, email: `tc-${stamp}@example.com`, username: `tc${stamp}`, display_name: "Tess" })
@@ -52,7 +55,6 @@ async function setup(context) {
   context.after(async () => {
     await knex("workspaces").whereIn("id", [homeId, otherHomeId]).del();
     await knex("users").where({ id: ownerId }).del();
-    await knex.destroy();
   });
   const { profiles, memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { resources, systemContext } = features["mercbot.integrations"];

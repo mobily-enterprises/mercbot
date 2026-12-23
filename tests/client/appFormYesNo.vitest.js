@@ -6,7 +6,7 @@ import { renderedWithPresses } from "./ssrPresses.js";
 // value later, with the form's button, where a switch would say it took effect at once. Unticked is an answer (no), so it
 // is never missing: a required one shows no mark and doesn't make the form say "* indicates required". The screen's
 // runtime is a stand-in.
-vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: {}, errorText: (error, fallback) => error?.message || fallback }));
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({ appsApi: {}, errorText: (await original()).errorText }));
 vi.mock("../../src/components/apps/AppNode.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/RecordFileField.vue", () => ({ default: { render: () => null } }));
 const { default: AppForm } = await import("../../src/components/apps/AppForm.vue");

@@ -4,7 +4,7 @@ import { HOME, answered, cleanupAfterEach, deleteBot, expect, homeApi, openShell
 // opens on two ways to choose, and One bot's templates are calm: an area menu, no featured cards, no byline, and no
 // "Not tested yet". A bot made there joins the home's bots, and the person's direct chat with it opens, where it greets
 // them. The fixtures give the owner's home Otto and Vera; each test deletes the bots it makes, and their chats with them.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/new-bot.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/new-bot.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

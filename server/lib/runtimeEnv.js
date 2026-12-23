@@ -3,7 +3,6 @@ import path from "node:path";
 import { assertAppEnvironment } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment, isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { isLoopbackHost } from "@local/account/this-copy";
-import { loadEnvFile } from "./envFile.js";
 import { surfaceRuntime } from "./surfaceRuntime.js";
 
 const DEFAULT_PORT = 3001;
@@ -28,26 +27,25 @@ function toPort(value) {
  * production, and no SIDE_EFFECTS, which APP_ENV replaced. In staging and production, AUTH_LOCAL_EMAIL_CONFIRMATION is
  * "false" unless it's set: nobody registers on a person's own copy (D-81) and Mercbot sends no confirmation links, so
  * JSKIT, which would otherwise want a sender for them (`auth.local.confirmation-sender`), doesn't stop the start. A
- * copy built on Mercbot that confirms new accounts' addresses sets it, with its own sender.
+ * copy built on Mercbot that confirms new accounts' addresses sets it, with its own sender. `env` is the start's
+ * environment: the process's, with .env loaded into it (startServer).
+ * @param {Record<string, string | undefined>} env
  * @returns {import("@jskit-ai/kernel/server/types").RuntimeEnv}
  */
-function resolveRuntimeEnv() {
-  loadEnvFile();
-  const serverSurface = surfaceRuntime.normalizeSurfaceMode(
-    process.env.JSKIT_SERVER_SURFACE || process.env.SERVER_SURFACE
-  );
-  assertAppEnvironment(process.env);
-  const unconfirmed = isStagingOrProduction(process.env) && !String(process.env.AUTH_LOCAL_EMAIL_CONFIRMATION || "").trim();
+function resolveRuntimeEnv(env) {
+  const serverSurface = surfaceRuntime.normalizeSurfaceMode(env.JSKIT_SERVER_SURFACE || env.SERVER_SURFACE);
+  assertAppEnvironment(env);
+  const unconfirmed = isStagingOrProduction(env) && !String(env.AUTH_LOCAL_EMAIL_CONFIRMATION || "").trim();
   return {
-    ...process.env,
+    ...env,
     ...(unconfirmed ? { AUTH_LOCAL_EMAIL_CONFIRMATION: "false" } : {}),
-    DB_CLIENT: String(process.env.DB_CLIENT || "").trim() || "pg",
+    DB_CLIENT: String(env.DB_CLIENT || "").trim() || "pg",
     // A watch's change horizon waits only on transactions that may write this database (JSKIT's DB_CHANGE_HORIZON,
     // D-210): on a database server several apps share, another database's long transaction holds no home's watches back.
-    DB_CHANGE_HORIZON: String(process.env.DB_CHANGE_HORIZON || "").trim() || "database",
+    DB_CHANGE_HORIZON: String(env.DB_CHANGE_HORIZON || "").trim() || "database",
     SERVER_SURFACE: serverSurface,
-    PORT: String(toPort(process.env.PORT)),
-    HOST: String(process.env.HOST || "").trim() || "0.0.0.0"
+    PORT: String(toPort(env.PORT)),
+    HOST: String(env.HOST || "").trim() || "0.0.0.0"
   };
 }
 

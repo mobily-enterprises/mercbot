@@ -124,7 +124,7 @@ const PART_FORMULA_TYPES = { progress: { value: "a number", max: "a number" }, t
 // The name of a list in a script's answer that a query picks (`{ of, pick }`).
 const PICKED_LIST = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/u;
 const KEY = /^[a-z][a-z0-9_-]{0,63}$/u;
-const LIMITS = { screens: 40, nodes: 400, depth: 12, queries: 12, views: 6, rows: 100 };
+export const LIMITS = { screens: 40, nodes: 400, depth: 12, queries: 12, views: 6, rows: 100 };
 
 /**
  * `bots`, when given, are the names of the home's bots, for hand-off steps. `scripts`, when given,

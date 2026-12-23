@@ -69,10 +69,18 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
 
   // A question for nobody in particular: Chef, first, reads it and answers; Shopper reads Chef's answer and passes.
   const lastSaid = async () => String((await knex("messages").where({ conversation_id: chat.id, role: "user" }).orderBy("id", "desc").first())?.id);
+  // Shopper's turn on the person's message `asked` is over once it has decided (its joining-in call is counted, D-129)
+  // and its run is freed: whatever it said, if anything, is posted by then, so a count of none proves it passed.
+  const shopperDone = async (asked: string) => {
+    const decided = await knex("usage_events").where({ workspace_id: home!.homeId, bot_id: home!.shopper, purpose: "joining_in", turn_id: asked }).first();
+    const running = await knex("agent_runs").where({ conversation_id: chat.chatBotIds.get(home!.shopper) }).first();
+    return Boolean(decided) && !running;
+  };
   await say(page, "Does anyone know when the hardware shop opens on Sundays?");
   await expect.poll(() => botMessages(knex, chat.id, home!.chef)).toBe(1);
-  expect(await botMessages(knex, chat.id, home.shopper)).toBe(0);
   const asked = await lastSaid();
+  await expect.poll(() => shopperDone(asked)).toBe(true);
+  expect(await botMessages(knex, chat.id, home.shopper)).toBe(0);
 
   // Chatter to Ben: every bot reads it and passes, so it's left to the people (D-156: one that names no one would be
   // Chef's, which answered this person last); Chef, called after it, answers the call.
@@ -84,6 +92,9 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
   const call = await lastSaid();
   const answering = (id: string) => knex("messages").where({ conversation_id: chat.id, role: "bot" }).whereRaw("(body->>'answers')::bigint = ?", [id]);
   await expect.poll(async () => [...new Set((await answering(call)).map((message) => String(message.author_bot_id)))]).toEqual([String(home.chef)]);
+  // Shopper decides on the chatter; the call names Chef, so Shopper has no decision to make on it, only a run to have ended.
+  await expect.poll(() => shopperDone(chatter)).toBe(true);
+  await expect.poll(async () => (await knex("agent_runs").where({ conversation_id: chat.chatBotIds.get(home!.shopper) }).first()) ?? null).toBeNull();
   expect(await answering(chatter), "no bot answered the chatter").toEqual([]);
   expect(await botMessages(knex, chat.id, home.shopper)).toBe(0);
   await shots(page, testInfo, "join-in-chat");

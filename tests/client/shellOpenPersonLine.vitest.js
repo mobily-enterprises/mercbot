@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // The shell (MercbotShell.vue) opening the person's private chat with another person for a part that hands them words to
 // say (shellChat.js openPerson): the chat is made or found, opened, and the words are in its message box, never sent;
@@ -100,7 +101,8 @@ afterEach(() => {
 async function shellInKitchen(chats = [KITCHEN]) {
   world.route.query = { chat: "4" };
   shell = bareMount(MercbotShell, { initialChats: chats });
-  await vi.waitFor(() => expect(shell.setup.currentChat?.id).toBe("4"));
+  await nextTurn();
+  expect(shell.setup.currentChat?.id).toBe("4");
   return shell.setup;
 }
 

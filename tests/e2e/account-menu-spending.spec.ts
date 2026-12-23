@@ -13,7 +13,7 @@ import { connectTestDb, expect, homeApi, keepShot, newHome, openShell, removeHom
 // reads its own clock), which the spec can't move: the use goes into the month the server says it reads, and the next
 // one in case the month turns between that read and the page's, and the menu's month is checked against the month that
 // read answered.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/account-menu-spending.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/account-menu-spending.spec.ts
 test.use({ apiGuard: true });
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };

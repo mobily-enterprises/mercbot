@@ -13,7 +13,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // photo goes to Gemini (a stand-in here, answering as the test says) only when it's a picture. One server for the file,
 // booted in `before`; each test works in a home of its own or reads only what it made. The server reads its database as
 // it starts, so this file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const runtimeEnv = {
   ...testServerEnv(),
@@ -116,16 +115,9 @@ function warnings(t) {
   t.after(() => {
     console.warn = warn;
   });
-  /** Resolves once `line` was written; the cap only catches a hang. */
+  /** Resolves once `line` was written, woken by each warning; the runner's time limit catches a hang. */
   async function heard(line) {
-    const cap = Date.now() + 5000;
-    while (!lines.includes(line)) {
-      assert.ok(Date.now() < cap, `"${line}" wasn't written within 5 s: ${JSON.stringify(lines)}`);
-      await new Promise((resolve) => {
-        waiting.push(resolve);
-        setTimeout(resolve, 100).unref();
-      });
-    }
+    while (!lines.includes(line)) await new Promise((resolve) => waiting.push(resolve));
   }
   return { lines, heard };
 }

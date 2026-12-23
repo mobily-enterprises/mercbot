@@ -2,7 +2,7 @@ import { h } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
-import { stylesOf } from "./componentStyles.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { keyEvent } from "./ssrPresses.js";
 import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
 
@@ -158,15 +158,10 @@ describe("the chat list", () => {
 
   // ui-style.md section 10: every control the keyboard reaches shows the 2px secondary ring; section 8: rows that slide
   // when they reorder stay still when reduced motion is asked for.
-  // The rename box is Vuetify's field (docs/ui-style.md, section 6), which shows its own focused outline.
   it("rings a section heading when the keyboard is on it", () => {
     const ring = /([^{}]+)\{\s*outline: 2px solid rgb\(var\(--v-theme-secondary\)\);\s*outline-offset: -2px;\s*\}/gu;
     const ringed = [...stylesOf("MercbotChatList.css").matchAll(ring)].flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()));
     expect(ringed).toEqual(expect.arrayContaining([".mb-header--toggle:focus-visible"]));
-  });
-
-  it("keeps the rename box's own focused outline", () => {
-    expect(/\.mb-inline-name \{[^}]*outline: none/u.test(stylesOf("MercbotChatList.css"))).toBe(false);
   });
 
   it("slides no rows as they reorder when reduced motion is asked for", () => {
@@ -175,11 +170,8 @@ describe("the chat list", () => {
 
   it("styles the template name muted and smaller, shrinking long before the bot's name", () => {
     const source = stylesOf("MercbotSidebarRow.vue");
-    const rule = (name) => new RegExp(`\\.${name} \\{([^}]*)\\}`, "u").exec(source)?.[1] ?? "";
-    expect(rule("mb-row__name")).toContain("flex: 0 1 auto");
-    expect(rule("mb-row__detail")).toContain("flex: 0 1000 auto");
-    expect(rule("mb-row__detail")).toContain("rgb(var(--v-theme-on-surface-variant))");
-    expect(rule("mb-row__detail")).toContain("text-overflow: ellipsis");
+    expect(rule(source, ".mb-row__name")).toMatchObject({ flex: "0 1 auto" });
+    expect(rule(source, ".mb-row__detail")).toMatchObject({ flex: "0 1000 auto", color: "rgb(var(--v-theme-on-surface-variant))", "text-overflow": "ellipsis" });
   });
 
   it("gives Rooms its New room and Bots its Add bots, with a + … row while each is empty, and People the + a copy gives", async () => {
@@ -420,6 +412,16 @@ describe("a section renamed in place", () => {
     const { html } = await renamed(null);
     const field = html.match(/<input[^>]*aria-label="Section name"[^>]*>/u)?.[0] || "";
     expect(/value="([^"]*)"/u.exec(field)?.[1]).toBe("Renovations");
+  });
+
+  // The rename box is Vuetify's outlined field (docs/ui-style.md, section 6), which shows its own focused outline: no
+  // style of the box's own takes its outline or border away.
+  it("is Vuetify's outlined field, which keeps its own focused outline", async () => {
+    const { html } = await renamed(null);
+    const field = /<div class="(v-field [^"]*)"/u.exec(html.slice(html.indexOf("mb-inline-name--header")))?.[1].split(" ") ?? [];
+    const boxRules = [...stylesOf("MercbotChatList.css").matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter(([, selectors]) => selectors.includes(".mb-inline-name"));
+    const outlines = boxRules.flatMap(([, , body]) => body.split(";").map((line) => line.split(":")[0].trim()).filter((name) => /^(outline|border)/u.test(name)));
+    expect([field.includes("v-field--variant-outlined"), boxRules.length > 0, outlines]).toEqual([true, true, []]);
   });
 
   it("keeps the new name, trimmed, on Enter", async () => {

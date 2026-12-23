@@ -87,15 +87,10 @@ test("nothing needs FUSE: no host is asked for /dev/fuse, and nothing is mounted
   for (const file of ["scripts/hosting/vibe64.sh", "scripts/hosting/local.sh", "scripts/hosting/store.sh", "scripts/hosting/lib/ubuntu.sh"]) {
     assert.doesNotMatch(read(file), /\/dev\/fuse|fusermount|host_fuse_tools/u, file);
   }
-  assert.doesNotMatch(read("scripts/install-tools.sh"), /juicefs|fuse/iu);
   assert.doesNotMatch(read("scripts/serve.sh"), /mount-files|umount|juicefs/u);
   const mounts = read("packages/files/src/server/remoteMounts.js");
   assert.match(mounts, /spawn\(rcloneBinary\(env\), \[\n\s+"rcd",/u);
   assert.doesNotMatch(mounts, /"mount"|fusermount|umount/u);
-});
-
-test("nothing the install does the host's way is left outside the hosting script", () => {
-  assert.doesNotMatch(read("scripts/install-tools.sh"), /apt-get|dpkg/u);
 });
 
 test("a host that lacks something stops with one plain sentence pointing at the README, then the error", () => {
@@ -212,61 +207,81 @@ function shimFolder(programs) {
   return dir;
 }
 
-// A person's own computer (docs/standalone-plan.md, change 2): every refusal says which command fixes it.
-test("on a person's computer each missing piece is refused with the command that fixes it", () => {
+// A person's own computer (docs/standalone-plan.md, change 2): every refusal says which command fixes it. Each test has
+// its own trusted folder (MERCBOT_TRUSTED_DIR) and tools folder, and runs local.sh with stand-in programs first on PATH.
+function localComputer(context) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "mercbot-local-"));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
   const trusted = path.join(dir, "trusted");
   const tools = path.join(dir, "tools");
   mkdirSync(trusted);
   mkdirSync(path.join(tools, "bin"), { recursive: true });
-  const run = (script, programs, env = {}) => {
+  const run = (script, programs) => {
     const shims = shimFolder(programs);
     try {
-      return bash(`. scripts/hosting/local.sh; PATH=${shims}:$PATH; ${script}`, { MERCBOT_TRUSTED_DIR: trusted, MERCBOT_TOOLS_DIR: tools, ...env });
+      return bash(`. scripts/hosting/local.sh; PATH=${shims}:$PATH; ${script}`, { MERCBOT_TRUSTED_DIR: trusted, MERCBOT_TOOLS_DIR: tools });
     } finally {
       rmSync(shims, { recursive: true, force: true });
     }
   };
-  const rootStep = /Run Mercbot's installer again and agree to its root step\. See "What your computer needs" in help\/own-copy\.md \(\/help\/own-copy in Mercbot\)\.\n/u;
-  try {
-    let refused = run("host_check", { uname: 'echo aarch64' });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^Mercbot runs on x86_64 computers only for now, .+\nuname -m: aarch64\n$/u);
+  return { trusted, tools, run };
+}
+const ROOT_STEP = "Run Mercbot's installer again and agree to its root step. See \"What your computer needs\" in help/own-copy.md (/help/own-copy in Mercbot).";
+// stat as it answers for a copy the root step made: root's, writable by root alone.
+const ROOTS_OWN = 'case "$2" in %u) echo 0 ;; %a) echo 755 ;; esac';
 
-    // Ubuntu's AppArmor refusing the system's unshare, before the root step.
-    refused = run("host_check", { unshare: 'echo "unshare: write failed /proc/self/uid_map: Operation not permitted" >&2; exit 1' });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^This computer doesn't let Mercbot make its own sandboxes, which its bots' computers need\. /u);
-    assert.match(refused.stderr, rootStep);
-    assert.match(refused.stderr, /Operation not permitted\n$/u);
+test("on a person's computer, one that isn't x86_64 is refused", (context) => {
+  const refused = localComputer(context).run("host_check", { uname: "echo aarch64" });
+  assert.deepEqual([refused.status, refused.stderr], [1,
+    "Mercbot runs on x86_64 computers only for now, because its bots' toolbox is built for them. See \"What your computer needs\" in help/own-copy.md (/help/own-copy in Mercbot).\nuname -m: aarch64\n"]);
+});
 
-    // A copy someone other than root could have put there is never used.
-    writeFileSync(path.join(trusted, "unshare"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
-    refused = run("host_check", { unshare: "exit 0" });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^This computer's copy of unshare for Mercbot isn't root's own, so Mercbot won't trust it\. /u);
-    assert.match(refused.stderr, rootStep);
-    rmSync(path.join(trusted, "unshare"));
+test("on a person's computer, AppArmor refusing the system's unshare asks for the root step, with unshare's error", (context) => {
+  const refused = localComputer(context).run("host_check", { unshare: 'echo "unshare: write failed /proc/self/uid_map: Operation not permitted" >&2; exit 1' });
+  assert.deepEqual([refused.status, refused.stderr], [1,
+    `This computer doesn't let Mercbot make its own sandboxes, which its bots' computers need. ${ROOT_STEP}\nunshare: write failed /proc/self/uid_map: Operation not permitted\n`]);
+});
 
-    // gVisor updated with the tools, while the root step's copy is the old one.
-    writeFileSync(path.join(trusted, "runsc"), "old gVisor", { mode: 0o755 });
-    writeFileSync(path.join(tools, "bin", "runsc"), "new gVisor", { mode: 0o755 });
-    refused = run("host_check", { unshare: "exit 0" });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^Mercbot's gVisor was updated, and this computer's trusted copy is still the old one\. /u);
-    assert.match(refused.stderr, rootStep);
-    writeFileSync(path.join(tools, "bin", "runsc"), "old gVisor", { mode: 0o755 });
-    refused = run("host_check", { unshare: "exit 0" });
-    assert.match(refused.stderr, /^This computer's copy of runsc for Mercbot isn't root's own/u);
-    rmSync(path.join(trusted, "runsc"));
+test("on a person's computer, a trusted copy of unshare that isn't root's own is never used", (context) => {
+  const { trusted, run } = localComputer(context);
+  writeFileSync(path.join(trusted, "unshare"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  const refused = run("host_check", { unshare: "exit 0", stat: 'case "$2" in %u) echo 1000 ;; %a) echo 755 ;; esac' });
+  assert.deepEqual([refused.status, refused.stderr], [1,
+    `This computer's copy of unshare for Mercbot isn't root's own, so Mercbot won't trust it. ${ROOT_STEP}\n${trusted}/unshare: owner 1000, mode 755 (it must be root's, writable by root alone)\n`]);
+});
 
-    // Only the shims are searched (the first folder on PATH), so a computer that has x11vnc and openbox can't answer.
-    refused = run('PATH="${PATH%%:*}"; host_display_programs', { Xvfb: "exit 0" });
-    assert.equal(refused.status, 1);
-    assert.match(refused.stderr, /^This computer lacks Xvfb, x11vnc or openbox, which Mercbot's bots' computers need\. Install them with: sudo apt-get install xvfb x11vnc openbox See "What your computer needs" in help\/own-copy\.md/u);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("on a person's computer, a trusted copy of runsc older than the tools' gVisor asks for the root step again", (context) => {
+  const { trusted, tools, run } = localComputer(context);
+  writeFileSync(path.join(trusted, "runsc"), "old gVisor", { mode: 0o755 });
+  writeFileSync(path.join(tools, "bin", "runsc"), "new gVisor", { mode: 0o755 });
+  const refused = run("host_check", { unshare: "exit 0", stat: ROOTS_OWN });
+  assert.deepEqual([refused.status, refused.stderr], [1,
+    `Mercbot's gVisor was updated, and this computer's trusted copy is still the old one. ${ROOT_STEP}\n${trusted}/runsc differs from ${tools}/bin/runsc\n`]);
+});
+
+test("on a person's computer, a trusted copy of runsc that is the tools' own but writable by others is never used", (context) => {
+  const { trusted, tools, run } = localComputer(context);
+  writeFileSync(path.join(trusted, "runsc"), "gVisor", { mode: 0o755 });
+  writeFileSync(path.join(tools, "bin", "runsc"), "gVisor", { mode: 0o755 });
+  const refused = run("host_check", { unshare: "exit 0", stat: 'case "$2" in %u) echo 0 ;; %a) echo 775 ;; esac' });
+  assert.deepEqual([refused.status, refused.stderr], [1,
+    `This computer's copy of runsc for Mercbot isn't root's own, so Mercbot won't trust it. ${ROOT_STEP}\n${trusted}/runsc: owner 0, mode 775 (it must be root's, writable by root alone)\n`]);
+});
+
+test("on a person's computer, a trusted copy of unshare with none of runsc asks for the root step again", (context) => {
+  const { trusted, run } = localComputer(context);
+  writeFileSync(path.join(trusted, "unshare"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  const refused = run("host_check", { stat: ROOTS_OWN });
+  assert.deepEqual([refused.status, refused.stderr], [1,
+    `This computer has a trusted copy of unshare for Mercbot but none of runsc, which its bots' sandboxes need. ${ROOT_STEP}\n${trusted}/runsc: not found\n`]);
+});
+
+test("on a person's computer, a missing display program is refused with the apt-get command that installs them", (context) => {
+  // Only the shims are searched (the first folder on PATH), so a computer that has x11vnc and openbox can't answer.
+  const { run } = localComputer(context);
+  const refused = run('PATH="${PATH%%:*}"; host_display_programs', { Xvfb: "exit 0" });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^This computer lacks Xvfb, x11vnc or openbox, which Mercbot's bots' computers need\. Install them with: sudo apt-get install xvfb x11vnc openbox See "What your computer needs" in help\/own-copy\.md \(\/help\/own-copy in Mercbot\)\.\nXvfb: \/.+\/Xvfb; x11vnc: not found; openbox: not found \(PATH=\/.+\)\n$/u);
 });
 
 test("where the computer allows namespaces, Mercbot uses its own unshare and the tools' gVisor", () => {
@@ -304,22 +319,116 @@ test("bots' computers and the speed script start their display the same way, wit
   assert.ok(read("scripts/measure-browser-speed.mjs").includes('spawn(process.env.MERCBOT_XVFB || "Xvfb", xvfbArgs(display), { stdio: "ignore" })'));
 });
 
+// The real install-tools.sh, namespace.sh and tools-store.sh in a copy of scripts/ with a store of the run's own, whose
+// default hosting script is a stand-in that checks nothing and unpacks a Debian package as a folder, and whose toolbox
+// build is a stand-in. Programs it may call are stand-ins first on PATH that write each call into EVENTS: curl serves
+// each download (named as the install saves it) as an archive holding what its install unpacks, with SALT in every file; npm, apt-get, dpkg, juicefs
+// and fusermount only say they ran. With `accept`, sha256sum's checks (-c) are written down and answered as matches,
+// and its other work is the real sha256sum's; else it is the real one, and no stand-in download matches its sum.
+function installRun(context, { args = [], accept = false, salt = "one" } = {}) {
+  const root = copyOf(["scripts/install-tools.sh", "scripts/namespace.sh", "scripts/tools-store.sh", "scripts/coding-tools/package.json",
+    "scripts/coding-tools/package-lock.json"], {
+    "scripts/hosting/vibe64.sh": `host_check() { :; }
+host_display_programs() { :; }
+host_store_toolbox() { return 1; }
+host_unpack_deb() { mkdir -p "$2/usr/bin" && cp "$1" "$2/usr/bin/rclone"; }
+host_desktop_tools() { echo "desktop" >> "$EVENTS"; mkdir -p "$1/bin"; }
+`,
+    "scripts/hosting/lib/none.sh": "",
+    "scripts/build-toolbox.sh": 'echo "toolbox" >> "$EVENTS"\n'
+  });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const real = spawnSync("bash", ["-c", "command -v sha256sum"], { env: scriptEnv(), encoding: "utf8" }).stdout.trim();
+  // An archive of `files` (each holding SALT and its own path), its top-level entries named as a release's are.
+  const archive = (files, how = "z") => {
+    const tops = [...new Set(files.split(" ").map((file) => file.split("/")[0]))].join(" ");
+    return `d="$(mktemp -d)"; for f in ${files}; do mkdir -p "$(dirname "$d/$f")"; echo "$SALT $f" > "$d/$f"; done; tar -c${how}f "$out" -C "$d" ${tops}; rm -rf "$d"`;
+  };
+  const shims = shimFolder({
+    curl: `out=""; while [ "$#" -gt 1 ]; do [ "$1" = -o ] && out="$2"; shift; done
+name="\${out##*/}"; name="\${name%.part}"; echo "download $name" >> "$EVENTS"
+case "$name" in
+  openbao_*) ${archive("bao")} ;;
+  piper_linux_*) ${archive("piper/piper")} ;;
+  pdfcraft-cli-*) ${archive("top/bin/pdfcraft-cli")} ;;
+  pdfcraft-*) ${archive("top/bin/pdfcraft")} ;;
+  *craft-*) app="\${name%%-*}"; ${archive("top/bin/$app top/bin/$app-cli")} ;;
+  gvisor-*) ${archive("runsc gvisor-bin", "j")} ;;
+  *) echo "$SALT $name" > "$out" ;;
+esac`,
+    sha256sum: accept
+      ? `if [ "\${1:-}" = -c ]; then while read -r line; do echo "check $line" >> "$EVENTS"; done; exit 0; fi\nexec '${real}' "$@"`
+      : `exec '${real}' "$@"`,
+    npm: 'echo "npm $*" >> "$EVENTS"',
+    ...Object.fromEntries(["apt-get", "dpkg", "dpkg-deb", "juicefs", "fusermount", "fusermount3"].map((name) => [name, `echo "ran ${name}" >> "$EVENTS"`]))
+  });
+  context.after(() => rmSync(shims, { recursive: true, force: true }));
+  const EVENTS = path.join(root, "events");
+  const store = path.join(root, "store");
+  const { status, stdout, stderr } = spawnSync("bash", ["scripts/install-tools.sh", ...args], {
+    cwd: root, encoding: "utf8", env: { PATH: `${shims}:${process.env.PATH}`, HOME, EVENTS, SALT: salt, MERCBOT_TOOLS_STORE: store, MERCBOT_NAMESPACE: "" }
+  });
+  const events = existsSync(EVENTS) ? readFileSync(EVENTS, "utf8").split("\n").filter(Boolean) : [];
+  return { status, stdout, stderr, events, root, downloads: path.join(store, "downloads") };
+}
+
+/** The downloads and their checks in a run's events, each download with the check that follows it, if it's one. */
+const checkedDownloads = (events) => events.flatMap((event, at) => {
+  const [kind, name] = event.split(" ");
+  if (kind !== "download") return [];
+  const [next, sum, checked] = (events[at + 1] || "").split(/ +/u);
+  return [{ name, checked: next === "check" && checked === name ? sum : null }];
+});
+
 // A download is checked against a sum the repository pins, never one fetched beside it: a release whose files and
 // sums were both replaced would pass a check against its own sums (gVisor is the sandbox's boundary itself).
-test("every download the install makes is checked against a sum pinned in the script", () => {
-  const install = read("scripts/install-tools.sh");
-  assert.doesNotMatch(install, /SHA256SUMS/u);
-  const calls = install.split("\n").filter((line) => /^\s*fetch "/u.test(line));
-  assert.equal(calls.length, 8, "OpenBao, rclone, an ArtCraft app, PdfCraft's command line, gVisor and Piper's three");
-  // Each names its file and a sum the script pins (fetch checks it, and deletes a file that doesn't match).
-  const pinned = new Set([...install.matchAll(/^\s*(?:local\s+)?(\w+_SHA)="[0-9a-f]{64}"/gmu)].map(([, name]) => name).concat("sum"));
-  for (const call of calls) {
-    const [, sum] = /^\s*fetch "\$[\w./$]+" "\$(\w+)" "?[\w.$-]+"?$/u.exec(call) || [];
-    assert.ok(sum && pinned.has(sum), call);
+test("a download that doesn't match the sum pinned for it is deleted, and the install stops there, naming it", (context) => {
+  const { status, stderr, events, downloads } = installRun(context);
+  const [download, ...after] = events;
+  assert.deepEqual([status, after], [1, []], stderr);
+  const name = download.replace(/^download /u, "");
+  const url = new RegExp(`(https://\\S+/${name.replaceAll(".", "\\.")}) isn't the file that was pinned\\.`, "u").exec(stderr)?.[1];
+  // Between them, sha256sum's own warning.
+  const lines = stderr.split("\n").filter(Boolean);
+  assert.deepEqual([lines[0], lines.at(-1)], [`Downloading ${name}.`,
+    `${name} doesn't match the SHA-256 sum pinned in scripts/install-tools.sh, so it was deleted. Run scripts/install-tools.sh again to download it again; if it still doesn't match, ${url} isn't the file that was pinned.`]);
+  assert.equal(existsSync(path.join(downloads, name)), false, "the download is gone");
+});
+
+test("the tests' tools' one download, OpenBao, is refused the same way when it doesn't match its sum", (context) => {
+  const { status, stderr, events } = installRun(context, { args: ["--test-tools"] });
+  assert.equal(status, 1);
+  assert.deepEqual(events.map((event) => event.split(" ")[0]), ["download"]);
+  const lines = stderr.split("\n").filter(Boolean);
+  assert.match(lines[0], /^Downloading openbao_[\d.]+_linux_amd64\.tar\.gz\.$/u);
+  assert.match(lines.at(-1), /^openbao_[\d.]+_linux_amd64\.tar\.gz doesn't match the SHA-256 sum pinned in scripts\/install-tools\.sh, so it was deleted\./u);
+});
+
+test("every download the install makes is checked, before it's used, against a sum that doesn't depend on what was downloaded", (context) => {
+  const one = installRun(context, { accept: true, salt: "one" });
+  assert.equal(one.status, 0, one.stderr);
+  const checked = checkedDownloads(one.events);
+  assert.equal(checked.length, 10, "rclone, Piper and its voice's two files, the four ArtCraft apps, PdfCraft's command line and gVisor");
+  assert.equal(new Set(checked.map((download) => download.name)).size, 10, "each its own file");
+  for (const { name, checked: sum } of checked) assert.match(String(sum), /^[0-9a-f]{64}$/u, name);
+  // Downloads holding other bytes are checked against the same sums: they are the script's, not read from a download.
+  const two = installRun(context, { accept: true, salt: "two" });
+  assert.deepEqual(checkedDownloads(two.events), checked);
+  // What was checked is what's installed.
+  for (const tool of ["bin/rclone", "bin/runsc", "bin/gvisor-bin", "piper/piper", "piper/voice.onnx", "apps/pdfcraft/bin/pdfcraft-cli", "apps/wordcraft/bin/wordcraft-cli"]) {
+    assert.equal(readFileSync(path.join(one.root, ".tools", tool), "utf8").startsWith("one "), true, tool);
   }
-  assert.match(install, /printf '%s {2}%s\\n' "\$sum" "\$name" \| sha256sum -c --quiet -/u);
-  const sums = [...install.matchAll(/\b[0-9a-f]{64}\b/gu)].map(([sum]) => sum);
-  assert.equal(sums.length, 11, "OpenBao, rclone, gVisor, four apps, PdfCraft's command line and Piper's three");
+  const openbao = installRun(context, { args: ["--test-tools"], accept: true });
+  assert.equal(openbao.status, 0, openbao.stderr);
+  assert.deepEqual(checkedDownloads(openbao.events).map(({ checked: sum }) => /^[0-9a-f]{64}$/u.test(String(sum))), [true]);
+});
+
+// D-68: what the install does the host's way is the hosting script's (here a stand-in), and D-91: nothing of FUSE.
+test("the install runs nothing the host's way itself, and nothing of FUSE: no apt-get, dpkg, JuiceFS or fusermount", (context) => {
+  const { status, stderr, events } = installRun(context, { accept: true });
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(events.filter((event) => event.startsWith("ran ")), []);
+  assert.deepEqual(events.filter((event) => !/^(download|check) /u.test(event)), ["npm ci --omit=dev --no-audit --no-fund --loglevel=error", "desktop", "toolbox"]);
 });
 
 test("the toolbox's Ubuntu base is checked against a sum pinned in the build script", () => {
@@ -337,12 +446,55 @@ test("the toolbox's private apt reads its own settings folder, never the host's 
   const apt = mkdtempSync(path.join(os.tmpdir(), "private-apt-"));
   context.after(() => rmSync(apt, { recursive: true, force: true }));
   const dumped = bash(`host_refuse() { exit 1; }; . scripts/hosting/lib/ubuntu.sh; private_apt_config "${apt}"; APT_CONFIG="${apt}/apt.conf" apt-config dump`);
-  const host = bash("apt-config dump").stdout;
-  const hostOnly = host.split("\n").map((line) => line.split(" ")[0]).filter((key) => key && key.includes("::") && !dumped.stdout.includes(`${key} `));
   assert.equal(dumped.status, 0, dumped.stderr);
-  assert.ok(dumped.stdout.includes(`Dir::Etc::parts "${apt}/etc/apt/apt.conf.d";`), "its own settings folder");
-  assert.ok(hostOnly.length > 0, "the host's own settings, such as its hooks, are left out");
+  // What apt holds reading an empty settings folder of the test's own: its built-in settings alone. The private apt's
+  // settings are exactly those, its own folder named in place of the empty one, so nothing of the host's (its hooks,
+  // its proxies) comes in.
+  const bare = path.join(apt, "bare");
+  mkdirSync(path.join(bare, "parts"), { recursive: true });
+  writeFileSync(path.join(bare, "apt.conf"), `Dir::Etc::Parts "${bare}/parts";\n`);
+  const builtIn = bash(`APT_CONFIG="${bare}/apt.conf" apt-config dump`);
+  assert.equal(builtIn.status, 0, builtIn.stderr);
+  const lines = (dump, folder) => dump.split("\n").filter(Boolean).map((line) => line.replaceAll(folder, "<its own folder>"));
+  assert.deepEqual(lines(dumped.stdout, `${apt}/etc/apt/apt.conf.d`), lines(builtIn.stdout, `${bare}/parts`));
   for (const call of ["update -qq", "install -y -qq --download-only", "download \"$@\""]) {
     assert.ok(read("scripts/hosting/lib/ubuntu.sh").split("\n").some((line) => line.includes("APT_CONFIG=\"$apt/apt.conf\" apt-get") && line.includes(call)), call);
   }
+});
+
+// A machine's desktop packages (ubuntu.sh host_apt_download): with the host's own apt lists where they hold them, else
+// with lists of the host's sources fetched into a private APT folder under the downloads, as a non-root account can.
+function aptDownload(context, aptGet) {
+  const downloads = mkdtempSync(path.join(os.tmpdir(), "mercbot-apt-download-"));
+  const shims = shimFolder({ "apt-get": `echo "\${APT_CONFIG:-}|$*" >> "$LOG"\n${aptGet}` });
+  context.after(() => {
+    rmSync(downloads, { recursive: true, force: true });
+    rmSync(shims, { recursive: true, force: true });
+  });
+  const LOG = path.join(downloads, "calls");
+  const ran = bash(`host_refuse() { exit 1; }; . scripts/hosting/lib/ubuntu.sh; PATH=${shims}:$PATH; host_apt_download "${downloads}" tint2 hsetroot`, { LOG });
+  return { ...ran, downloads, calls: readFileSync(LOG, "utf8").split("\n").filter(Boolean) };
+}
+
+test("packages the host's own apt lists hold are downloaded with them, and nothing else runs", (context) => {
+  const { status, stderr, downloads, calls } = aptDownload(context, "exit 0");
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(calls, ["|download tint2 hsetroot"]);
+  assert.equal(existsSync(path.join(downloads, "apt")), false);
+});
+
+test("packages the host's apt lists lack are downloaded with lists fetched into a private APT folder, updated first", (context) => {
+  // The host's plain download fails; any download with the private folder's settings works.
+  const { status, stderr, downloads, calls } = aptDownload(context, '[ "$1" != download ]');
+  assert.equal(status, 0, stderr);
+  const apt = path.join(downloads, "apt");
+  const options = [`-o Dir::Etc=${apt}/etc/apt`, `-o Dir::State=${apt}/var/lib/apt`, `-o Dir::Cache=${apt}/var/cache/apt`, "-o Debug::NoLocking=1",
+    `-o Dir::Etc::Parts=${apt}/etc/apt/apt.conf.d`, "-o Dir::Etc::TrustedParts=/etc/apt/trusted.gpg.d"].join(" ");
+  assert.deepEqual(calls, [
+    "|download tint2 hsetroot",
+    `${apt}/apt.conf|${options} update -qq`,
+    `${apt}/apt.conf|${options} download tint2 hsetroot`
+  ]);
+  assert.equal(readFileSync(path.join(apt, "apt.conf"), "utf8"), `Dir::Etc::Parts "${apt}/etc/apt/apt.conf.d";\n`);
+  assert.equal(existsSync(path.join(apt, "var", "lib", "apt", "lists", "partial")), true);
 });

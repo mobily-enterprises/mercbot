@@ -31,7 +31,7 @@ describe("the apps tour's card", () => {
 
   it("says which step it is", async () => {
     const { text } = await rendered(MercbotTourCard, props);
-    expect(text.startsWith("Step 3 of 6 Open Calendar")).toBe(true);
+    expect(text).toBe("Step 3 of 6 Open Calendar Open Calendar from your Apps, or with the button below. Skip tour Skip this step Open Calendar Step 3 of 6. Open Calendar.");
   });
 
   it("puts Skip tour first and the main button last", async () => {

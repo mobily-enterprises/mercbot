@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { tempFolder } from "../support/tempFolder.mjs";
@@ -156,13 +157,23 @@ test("a checkout's toolbox from before the store, with the current stamp, moves 
 });
 
 /** A default access list on `dir` letting this process's group in, set as setfacl -d -m g:<gid>:rwx would. */
-function groupAcl(dir) {
-  const set = spawnSync("python3", ["-c", `import os, struct, sys
+const setGroupAcl = (dir) => spawnSync("python3", ["-c", `import os, struct, sys
 entry = lambda tag, perm, id=0xFFFFFFFF: struct.pack("<HHI", tag, perm, id)
 acl = struct.pack("<I", 2) + entry(1, 7) + entry(4, 7) + entry(8, 7, os.getgid()) + entry(0x10, 7) + entry(0x20, 5)
 os.setxattr(sys.argv[1], "system.posix_acl_default", acl)`, dir], { encoding: "utf8" });
+function groupAcl(dir) {
+  const set = setGroupAcl(dir);
   assert.equal(set.status, 0, set.stderr);
 }
+
+// The python3 test sets its access lists itself, which needs python3 and a temporary folder whose filesystem keeps
+// them (some tmpfs and overlay mounts don't): checked once as the file loads, on a folder of its own, so a host that
+// can't is told why the test didn't run rather than failing it. The toolbox part's machines have both.
+const aclProbe = mkdtempSync(path.join(os.tmpdir(), "mercbot-acl-probe-"));
+const aclTried = setGroupAcl(aclProbe);
+rmSync(aclProbe, { recursive: true, force: true });
+const aclSkip = aclTried.status === 0 ? false
+  : `this host can't set an access list on a temporary folder (${String(aclTried.error?.message || aclTried.stderr).trim().split("\n").at(-1)})`;
 
 /** The files and folders under `dir` that carry an access list. */
 function withAcls(dir) {
@@ -174,7 +185,7 @@ for top, dirs, files in os.walk(sys.argv[1]):
   return listed.stdout.split("\n").filter(Boolean);
 }
 
-test("on a host without setfacl, the build takes the access lists off the toolbox's folder with python3", async (context) => {
+test("on a host without setfacl, the build takes the access lists off the toolbox's folder with python3", { skip: aclSkip }, async (context) => {
   const { root, store, build } = await checkout(context, { without: ["setfacl"] });
   mkdirSync(store);
   mkdirSync(path.join(root, ".tools", "store"));

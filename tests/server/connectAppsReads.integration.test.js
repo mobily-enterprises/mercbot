@@ -199,8 +199,15 @@ test("a turn names the home's connected accounts and who connected each, without
   assert.match(turn.state, /waiting for sign-in in Connect accounts: [^\n]*Google Calendar/u);
 });
 
-test("a turn and the \"/\" picker list the person's skills without their instructions", async (context) => {
-  const { knex, pat, lee, homeId, cleanup, bot, bots, as, turn, replyTo } = await patsBot(context);
+/**
+ * Pat's bot (patsBot) and Pat's 35 skills, each with long instructions, made in order (Skill 01 to Skill 35), and Pat's
+ * chats with the bot: a Public one (`kitchen`), a Private one of theirs alone (`alone`) and a Private one with Lee
+ * (`withLee`). A person's own skills are used only in a Private chat whose only member is them (D15, O24): their direct
+ * chat with a bot, which is Private, or a room of theirs alone; never in a Public chat.
+ */
+async function skillsOfPat(context) {
+  const fixture = await patsBot(context);
+  const { knex, pat, lee, homeId, cleanup, bot, bots, as } = fixture;
   // A person's skills are theirs in a home (D14).
   const skills = await knex("user_skills").insert(Array.from({ length: 35 }, (_, index) => ({
     workspace_id: homeId,
@@ -210,49 +217,108 @@ test("a turn and the \"/\" picker list the person's skills without their instruc
     instructions: "A long set of steps. ".repeat(500)
   }))).returning("id");
   cleanup.push(() => knex("user_skills").whereIn("id", skills.map((row) => row.id)).del());
-  const instructionsRead = (statements) => statements.filter((statement) => /"instructions"|user_skills"?\.\*|select \*/iu.test(statement.sql));
-
-  // A person's own skills are used only in a Private chat whose only member is them (D15, O24): their direct chat with a
-  // bot, which is Private, or a room of theirs alone; never in a Public chat.
   const { id: kitchen } = await seedChat(knex, { homeId, title: "Kitchen", people: [pat], bots: [bot.id] });
-  await replyTo("What can you do?", /^$/u, kitchen);
-  assert.doesNotMatch(turn.state, /Skill 01/u, "not in a Public chat");
-  await replyTo("What can you do?");
-  assert.match(turn.state, /The person's own skills \(use read_skill\): Skill 01 /u, "in their direct chat, theirs alone");
   const { id: alone } = await seedChat(knex, { homeId, kind: "private", title: "Just me", people: [pat], bots: [bot.id] });
-  const turnReads = await replyTo("What can you do?", /user_skills/u, alone);
-  assert.match(turn.state, /The person's own skills \(use read_skill\): Skill 01 \(Does job 1\); [^\n]*Skill 30 \(Does job 30\)\./u);
-  assert.doesNotMatch(turn.state, /Skill 31/u, "the first 30, in the order they were made");
-  assert.deepEqual(instructionsRead(turnReads), [], "a turn lists skills without their instructions");
-  assert.equal(turnReads.length, 1, "in one read of the first 30");
-
-  // The "/" picker offers them by the same rule: in that Private chat and their direct chat, never in a Public chat, a
-  // Private chat with someone else, or without a chat; and a message that picks one keeps it only where it's offered.
-  const offeredIn = async (chatId, q = "", limit) => (await bots.skillsFor(chatId, { q, limit }, as)).skills.map((skill) => skill.name);
-  const ownIn = async (chatId, q = "Skill") => (await bots.skillsFor(chatId, { q }, as)).skills.filter((skill) => skill.own).map((skill) => skill.name);
   const { id: withLee } = await seedChat(knex, { homeId, kind: "private", title: "Pat and Lee", people: [pat, lee], bots: [bot.id] });
+  /** The names the "/" picker offers in `chatId` for `q`, at most `limit`. */
+  const offeredIn = async (chatId, q = "", limit) => (await bots.skillsFor(chatId, { q, limit }, as)).skills.map((skill) => skill.name);
+  /** The person's own skills among those the picker offers in `chatId` for `q`. */
+  const ownIn = async (chatId, q = "Skill") => (await bots.skillsFor(chatId, { q }, as)).skills.filter((skill) => skill.own).map((skill) => skill.name);
+  return { ...fixture, skills, kitchen, alone, withLee, offeredIn, ownIn };
+}
+
+/** The statements among `statements` that read a skill's instructions. */
+const instructionsRead = (statements) => statements.filter((statement) => /"instructions"|user_skills"?\.\*|select \*/iu.test(statement.sql));
+
+/** What `work` answers, the reads of user_skills it made, and how many rows each of them reads, run again as a count. */
+async function skillReads(knex, work) {
+  let answer = null;
+  const reads = await statementsDuring(knex, async () => { answer = await work(); }, /^\s*select\b[^]*user_skills/iu);
+  const rows = await Promise.all(reads.map(async (read) => (await knex.raw(`select count(*)::int as n from (${read.sql.replace(/\$\d+/gu, "?")}) as found`, read.bindings)).rows[0].n));
+  return { answer, rows, reads };
+}
+
+test("a turn in a Public chat lists none of the person's skills", async (context) => {
+  const { kitchen, turn, replyTo } = await skillsOfPat(context);
+  await replyTo("What can you do?", /^$/u, kitchen);
+  assert.match(turn.state, /\n- The person's own skills \(use read_skill\): none\.\n/u);
+});
+
+test("a turn in the person's direct chat with the bot lists their skills", async (context) => {
+  const { turn, replyTo } = await skillsOfPat(context);
+  await replyTo("What can you do?");
+  assert.match(turn.state, /The person's own skills \(use read_skill\): Skill 01 \(Does job 1\); /u);
+});
+
+test("a turn lists the person's first 30 skills, in the order they were made, in one read without their instructions", async (context) => {
+  const { alone, turn, replyTo } = await skillsOfPat(context);
+  const turnReads = await replyTo("What can you do?", /user_skills/u, alone);
+  const names = Array.from({ length: 30 }, (_, index) => `Skill ${String(index + 1).padStart(2, "0")} (Does job ${index + 1})`);
+  assert.match(turn.state, new RegExp(`The person's own skills \\(use read_skill\\): ${names.join("; ").replace(/[()]/gu, "\\$&")}\\.`, "u"));
+  assert.doesNotMatch(turn.state, /Skill 31/u);
+  assert.deepEqual(instructionsRead(turnReads), []);
+  assert.equal(turnReads.length, 1);
+});
+
+test("the \"/\" picker offers the person's own skills only in a Private chat of theirs alone, five at a time", async (context) => {
+  const { bot, kitchen, withLee, alone, ownIn } = await skillsOfPat(context);
+  const five = ["Skill 01", "Skill 02", "Skill 03", "Skill 04", "Skill 05"];
   assert.deepEqual([await ownIn(kitchen), await ownIn(withLee), await ownIn(undefined), await ownIn(kitchen, "")], [[], [], [], []]);
-  assert.deepEqual(await ownIn(bot.conversation_id), ["Skill 01", "Skill 02", "Skill 03", "Skill 04", "Skill 05"], "their direct chat offers them, five at a time");
-  assert.deepEqual(await offeredIn(withLee, "job"), ["Job search"], "Mercbot's skills are still offered");
-  // The picker's rule, in the query: one or two letters anywhere in the name or description, more the name's start.
-  assert.deepEqual(await offeredIn(alone, "35"), ["Skill 35"], "a skill past any first page is found");
+  assert.deepEqual([await ownIn(bot.conversation_id), await ownIn(alone)], [five, five]);
+});
+
+test("the \"/\" picker offers Mercbot's own skills where it offers none of the person's", async (context) => {
+  const { withLee, offeredIn } = await skillsOfPat(context);
+  assert.deepEqual(await offeredIn(withLee, "job"), ["Job search"]);
+});
+
+test("the \"/\" picker finds a skill by the start of its name, past any first page", async (context) => {
+  const { alone, offeredIn } = await skillsOfPat(context);
+  assert.deepEqual(await offeredIn(alone, "35"), ["Skill 35"]);
   assert.deepEqual(await offeredIn(alone, "Skill 3"), ["Skill 30", "Skill 31", "Skill 32", "Skill 33", "Skill 34"]);
-  assert.deepEqual(await offeredIn(alone, "job"), ["Job search"], "three letters: the start of the name, never the description");
-  assert.deepEqual(await offeredIn(alone, "jo"), ["Skill 01", "Skill 02", "Skill 03", "Skill 04", "Skill 05"], "their own first");
-  assert.deepEqual(await offeredIn(alone, "kill 0", 9), [], "more than two letters never match inside the name");
-  assert.equal((await offeredIn(alone, "", 9)).length, 5, "never more than five");
-  assert.deepEqual(await offeredIn(alone, "%"), [], "a typed % is a letter, not a wildcard");
-  let offered = null;
-  const pickerReads = await statementsDuring(knex, async () => { offered = await bots.skillsFor(alone, { q: "Skill" }, as); }, /user_skills/u);
-  assert.deepEqual(offered.skills.map((skill) => [skill.name, skill.own]), [["Skill 01", true], ["Skill 02", true], ["Skill 03", true], ["Skill 04", true], ["Skill 05", true]]);
-  assert.equal(pickerReads.length, 1, "in one read of the five");
-  const elsewhere = await bots.chat.sendMessage(kitchen, { text: `Please <@skill:u-${skills[0].id}>` }, as);
-  assert.deepEqual(elsewhere.messages.at(-1).body.skills, [], "not kept in a Public chat");
+});
+
+test("the \"/\" picker matches one or two letters anywhere in a name or description, the person's own first", async (context) => {
+  const { alone, offeredIn } = await skillsOfPat(context);
+  assert.deepEqual(await offeredIn(alone, "jo"), ["Skill 01", "Skill 02", "Skill 03", "Skill 04", "Skill 05"]);
+});
+
+test("the \"/\" picker matches more than two letters only at the start of a name", async (context) => {
+  const { alone, offeredIn } = await skillsOfPat(context);
+  assert.deepEqual(await offeredIn(alone, "job"), ["Job search"], "never the description");
+  assert.deepEqual(await offeredIn(alone, "kill 0", 9), [], "never inside the name");
+});
+
+test("the \"/\" picker offers at most five skills, whatever it's asked for", async (context) => {
+  const { alone, offeredIn } = await skillsOfPat(context);
+  assert.deepEqual(await offeredIn(alone, "", 9), ["Skill 01", "Skill 02", "Skill 03", "Skill 04", "Skill 05"]);
+});
+
+test("the \"/\" picker reads a typed % as a letter, not a wildcard", async (context) => {
+  const { alone, offeredIn } = await skillsOfPat(context);
+  assert.deepEqual(await offeredIn(alone, "%"), []);
+});
+
+test("the \"/\" picker reads its five in one read, without their instructions", async (context) => {
+  const { knex, bots, as, alone } = await skillsOfPat(context);
+  const { answer, reads } = await skillReads(knex, () => bots.skillsFor(alone, { q: "Skill" }, as));
+  assert.deepEqual(answer.skills.map((skill) => [skill.name, skill.own]), [["Skill 01", true], ["Skill 02", true], ["Skill 03", true], ["Skill 04", true], ["Skill 05", true]]);
+  assert.equal(reads.length, 1);
+  assert.deepEqual(instructionsRead(reads), []);
+});
+
+test("a message picking one of the person's skills in a Public chat keeps none", async (context) => {
+  const { bots, as, kitchen, skills } = await skillsOfPat(context);
+  const sent = await bots.chat.sendMessage(kitchen, { text: `Please <@skill:u-${skills[0].id}>` }, as);
+  assert.deepEqual(sent.messages.at(-1).body.skills, []);
+});
+
+test("a message picking one of the person's skills in a Private chat of theirs alone keeps it, without reading its instructions", async (context) => {
+  const { knex, bots, as, alone, skills } = await skillsOfPat(context);
   const picked = String(skills[2].id);
-  let message = null;
-  const sendReads = await statementsDuring(knex, async () => { message = await bots.chat.sendMessage(alone, { text: `Please <@skill:u-${picked}>` }, as); }, /user_skills/u);
-  assert.deepEqual(message.messages.at(-1).body.skills, [{ id: `u-${picked}`, name: "Skill 03" }]);
-  assert.deepEqual(instructionsRead([...pickerReads, ...sendReads]), [], "nor the picker, nor a picked skill's message");
+  const { answer, reads } = await skillReads(knex, () => bots.chat.sendMessage(alone, { text: `Please <@skill:u-${picked}>` }, as));
+  assert.deepEqual(answer.messages.at(-1).body.skills, [{ id: `u-${picked}`, name: "Skill 03" }]);
+  assert.deepEqual(instructionsRead(reads), []);
 });
 
 test("a bot reads, changes or deletes one of the person's skills by name reading that skill alone, however many they have", async (context) => {
@@ -265,12 +331,7 @@ test("a bot reads, changes or deletes one of the person's skills by name reading
     bots: {}, integrations, botSkills: [{ name: "Template's own", instructions: "From the template." }], botId: "1", userId: pat,
     personInChat: false, attempt: async () => ({}), postLead: async () => {}, call: as
   });
-  const rowsOf = async (work) => {
-    let answer = null;
-    const reads = await statementsDuring(knex, async () => { answer = await work(); }, /^\s*select\b[^]*user_skills/iu);
-    const rows = await Promise.all(reads.map(async (read) => (await knex.raw(`select count(*)::int as n from (${read.sql.replace(/\$\d+/gu, "?")}) as found`, read.bindings)).rows[0].n));
-    return { answer, rows, reads };
-  };
+  const rowsOf = (work) => skillReads(knex, work);
   const read = await rowsOf(() => tools.readSkill.execute({ acknowledgement: "Reading it.", name: "chore 40" }));
   assert.deepEqual([read.answer.name, read.answer.instructions.slice(0, 20)], ["Chore 40", "Steps for chore 40. "]);
   assert.deepEqual(read.rows, [1], "one read of the one skill");
@@ -299,12 +360,8 @@ test("a message picking one of the person's skills reads that skill alone, at 2 
   };
   /** The rows each read of user_skills sending a message picking the second skill read, and the skills it kept. */
   const picking = async () => {
-    let message = null;
-    const reads = await statementsDuring(knex, async () => {
-      message = await bots.chat.sendMessage(alone, { text: `Please <@skill:u-${made[1]}>` }, as);
-    }, /^\s*select\b[^]*user_skills/iu);
-    const rows = await Promise.all(reads.map(async (read) => (await knex.raw(`select count(*)::int as n from (${read.sql.replace(/\$\d+/gu, "?")}) as found`, read.bindings)).rows[0].n));
-    return { rows, skills: message.messages.at(-1).body.skills };
+    const { answer, rows } = await skillReads(knex, () => bots.chat.sendMessage(alone, { text: `Please <@skill:u-${made[1]}>` }, as));
+    return { rows, skills: answer.messages.at(-1).body.skills };
   };
   await add(0, 2);
   const few = await picking();

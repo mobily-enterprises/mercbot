@@ -11,7 +11,7 @@ import { answered, cleanupAfterEach, composerFits, connectTestDb, expect, homeAp
 // sends, the direct chat left as it was; on a phone the composer is as tall as the note needs. Screenshots light, dark
 // and phone (390 by 844) are the output: the "@" in the list, a mention in a chat, a reaction on Ben's message, and
 // Continue with others with its note. Each test deletes the home and the person it makes.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/people-in-chats.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/people-in-chats.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import net from "node:net";
-import test from "node:test";
+import test, { after } from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { startFakeMcp } from "../support/fakeMcpServer.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -66,8 +67,14 @@ function watchedReach() {
  * the test) in a home of the test's own, and `serve(env)`: the integrations service and its sign-ins as a fresh
  * server builds them.
  */
+// One connection and the integrations' and account's handles for the file, stopped after every test's own cleanup has
+// run; each test has its own stand-in app, home, account and servers.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { profiles, features } = await ownedHandles(knex, fileCleanup, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
+
 async function setup(context, { mcp = {} } = {}) {
-  const knex = await connectTestDatabase();
   const fake = await startFakeMcp(context);
   const userId = String((await knex("users").orderBy("id").first()).id);
   const pluginId = `tasks-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6)}`;
@@ -79,9 +86,7 @@ async function setup(context, { mcp = {} } = {}) {
     await knex("plugin_actions_off").where({ plugin_id: pluginId }).del();
     await knex("workspaces").where({ id: homeId }).del();
     await knex("connector_apps").where({ plugin_id: pluginId }).del();
-    await knex.destroy();
   });
-  const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
   const accountService = createAccountService({
     ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null,
     vaultKeys: createVaultKeys({ ...features["mercbot.account"], keeper: null, localKeeper: createLocalKeeper(ENV), env: ENV })
@@ -231,6 +236,18 @@ test("an app's actions are read over two pages and run, answering as JSON, as ev
   assert.deepEqual(fake.state.calls.slice(-4).map((call) => call.name), ["list-tasks", "add-task", "broken", "refused"]);
 });
 
+test("an app that always has another page of actions is read ten pages, never on and on", async (context) => {
+  const { fake, accountId, serve, as } = await setup(context);
+  const integrations = serve();
+  await signIn(integrations, fake, accountId, as);
+  // The app now answers 25 pages, each but the last naming the next.
+  fake.settings.pages = 25;
+  const before = fake.state.listings;
+  const { tools } = await integrations.connectors.actions(accountId, as);
+  assert.equal(fake.state.listings - before, 10, "ten tools/list requests");
+  assert.deepEqual(tools.map((tool) => tool.name), Array.from({ length: 10 }, (_, page) => `page-${page + 1}`));
+});
+
 // D-96: the account's next turn is kept with it for every server, moved on by the pace's spacing for each request. Tasks
 // allows 6000 requests a minute, so Normal, the pace of an account that never chose one (four tenths of it, half of that
 // spread), spaces them 50 ms apart, from a clock the test stands still.
@@ -296,37 +313,45 @@ test("an app whose connection point moves is found and registered again at its n
   const stored = (await app()).server;
   assert.deepEqual([stored.url, stored.issuer, stored.resource], [moved.url, `${moved.base}/auth`, moved.url]);
 });
-test("a key is renewed before it runs out and when the app refuses it; a withdrawn sign-in signs the account out", async (context) => {
-  const { knex, fake, accountId, serve, as, row } = await setup(context);
-  const integrations = serve();
-  await signIn(integrations, fake, accountId, as);
-  const first = await keysOf(row);
+/** An account signed in to the stand-in app: its service, its first keys and its row. */
+async function signedIn(context) {
+  const f = await setup(context);
+  const integrations = f.serve();
+  await signIn(integrations, f.fake, f.accountId, f.as);
+  return { ...f, integrations, first: await keysOf(f.row) };
+}
 
-  // About to run out: renewed first, for the app's own address, and the app's new refresh key kept (it rotates them).
+test("a key about to run out is renewed first, and the app's new refresh key kept in place of the used one", async (context) => {
+  const { knex, fake, accountId, as, row, integrations, first } = await signedIn(context);
   await knex("plugin_accounts").where({ id: accountId }).update({ tokens: seal({ ...first, expiresAt: Date.now() - 1000 }, VAULT_KEY) });
   assert.equal((await integrations.connectors.use(accountId, "list-tasks", {}, as)).isError, false);
   const renewed = await keysOf(row);
-  assert.equal(fake.state.refreshes, 1);
-  assert.deepEqual([first.access, first.refresh], ["access-1", "refresh-1"]);
-  assert.deepEqual([renewed.access, renewed.refresh], ["access-2", "refresh-2"], "the app's new keys, the used refresh key replaced");
+  assert.deepEqual([fake.state.refreshes, first.access, first.refresh, renewed.access, renewed.refresh], [1, "access-1", "refresh-1", "access-2", "refresh-2"]);
+});
 
-  // Refused by the app before its time (401): renewed once and tried again.
+test("a key the app refuses before its time (401) is renewed once and the call tried again", async (context) => {
+  const { fake, accountId, as, integrations } = await signedIn(context);
   fake.expireAccessKeys();
   assert.equal((await integrations.connectors.use(accountId, "list-tasks", {}, as)).isError, false);
-  assert.equal(fake.state.refreshes, 2);
+  assert.equal(fake.state.refreshes, 1);
+});
 
-  // Withdrawn on the app's own site: signed out, still named, and the bot told plainly.
+test("a sign-in withdrawn on the app's own site signs the account out, still named, and tells the bot plainly", async (context) => {
+  const { fake, accountId, as, row, integrations } = await signedIn(context);
   fake.withdrawAll();
-  await assert.rejects(integrations.connectors.use(accountId, "list-tasks", {}, as), (error) => {
-    assert.equal(error.code, "integrations_connector_signed_out");
-    assert.equal(error.message, "Tasks isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect accounts.");
-    return true;
+  await assert.rejects(integrations.connectors.use(accountId, "list-tasks", {}, as), {
+    code: "integrations_connector_signed_out",
+    message: "Tasks isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect accounts."
   });
   const signedOut = await row();
   assert.deepEqual([signedOut.status, signedOut.tokens, signedOut.label], ["needs-auth", null, "pat@example.com"]);
   await assert.rejects(integrations.connectors.actions(accountId, as), { code: "integrations_account_signed_out" });
+});
 
-  // Signing in again connects it again.
+test("an account signed out by a withdrawn sign-in connects again when signed in again", async (context) => {
+  const { fake, accountId, as, row, integrations } = await signedIn(context);
+  fake.withdrawAll();
+  await assert.rejects(integrations.connectors.use(accountId, "list-tasks", {}, as), { code: "integrations_connector_signed_out" });
   await signIn(integrations, fake, accountId, as);
   assert.equal((await row()).status, "connected");
 });

@@ -63,7 +63,8 @@ function browserRender(file) {
  * `props`, and the app registering `components` (name: component), each drawn as itself in place of an element. `press(label, key)` presses a key in the element whose aria-label is `label`, as the browser sends it
  * (`{ key }`, "Enter", "Escape", "a"), and answers whether its default was prevented; `leave(label)` leaves it (blur);
  * `click(label)` clicks it; `rightClick(className, event)` right-clicks the first element of that class (one with no
- * label of its own); `shown(label)` is whether it is on the page; `setup` the component's own refs and functions.
+ * label of its own); `fireOn(className, name, event)` calls its listeners of `name` ("onError"), as the browser does;
+ * `shown(label)` is whether it is on the page; `setup` the component's own refs and functions.
  * @param {object} component
  * @param {URL} file the component's .vue file
  * @param {Record<string, unknown>} [props]
@@ -112,9 +113,12 @@ export function mountedForKeys(component, file, props = {}, components = {}) {
     leave: (label) => fire(label, "onBlur", {}),
     click: (label) => fire(label, "onClick", {}),
     rightClick(className, event) {
+      this.fireOn(className, "onContextmenu", event);
+    },
+    fireOn(className, name, event) {
       const target = ofClass(className);
       if (!target) throw new Error(`Nothing of class "${className}" is on the page`);
-      for (const listener of [target.props.onContextmenu].flat()) listener?.(event);
+      for (const listener of [target.props[name]].flat()) listener?.(event);
     },
     unmount: () => app.unmount()
   };

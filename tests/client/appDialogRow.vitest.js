@@ -47,8 +47,7 @@ describe("a dialog opened from a row with that row", () => {
     runtime.openDialog("edit", { id: "7", name: "Rice", qty: 3 });
     const { text } = await draw(runtime, EDIT, "content/1");
     expect(runtime.dialogs["dialog:edit"]).toBe(true);
-    expect(text).toContain("Rice");
-    expect(text).toContain("Left: 3");
+    expect(text).toBe("Rice Left: 3 Use one Done");
   });
 
   it("presses its buttons with the row's id", async () => {
@@ -64,9 +63,7 @@ describe("a dialog opened from a row with that row", () => {
     runtime.openDialog("edit", { id: "7", name: "Rice", qty: 3 });
     runtime.openDialog("edit", { id: "8", name: "Oats", qty: 1 });
     const { text } = await draw(runtime, EDIT, "content/1");
-    expect(text).toContain("Oats");
-    expect(text).toContain("Left: 1");
-    expect(text).not.toContain("Rice");
+    expect(text).toBe("Oats Left: 1 Use one Done");
   });
 });
 
@@ -76,8 +73,7 @@ describe("a dialog opened by its key alone, as before", () => {
     runtime.openDialog("more");
     const { text } = await draw(runtime, MORE, "content/2");
     expect(runtime.dialogs["dialog:more"]).toBe(true);
-    expect(text).toContain("More");
-    expect(text).toContain("Items: 0");
+    expect(text).toBe("More Items: 0 Done");
     expect(pressed).toEqual([]);
   });
 });

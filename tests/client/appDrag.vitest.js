@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import { parse } from "@vue/compiler-sfc";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pressMoved } from "../../src/components/mercbot/appDrag.js";
 import MercbotAppSwitcher from "../../src/components/mercbot/MercbotAppSwitcher.vue";
 import { bareMount } from "./bareMount.js";
+import { stylesOf } from "./componentStyles.js";
 import { rendered } from "./ssrRendered.js";
 
 // A press on an app's icon in the bar (D-202): on a computer a mouse or pen drags it beside the chats once it has moved
@@ -34,8 +33,7 @@ describe("the bar's buttons", () => {
     const { html } = await rendered(MercbotAppSwitcher, { apps: [app], active: "", live: ["pets"], homeBase: "/w/home" });
     const button = /<button[^>]*data-testid="switcher-pets"[^>]*>/u.exec(html)?.[0] ?? "";
     const classes = (/class="([^"]*)"/u.exec(button)?.[1] ?? "").split(" ").filter(Boolean);
-    const source = readFileSync(new URL("../../src/components/mercbot/MercbotAppSwitcher.vue", import.meta.url), "utf8");
-    const css = parse(source).descriptor.styles.map((style) => style.content).join("\n").replace(/\/\*[\s\S]*?\*\//gu, "");
+    const css = stylesOf("MercbotAppSwitcher.vue");
     const reaching = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)]
       .filter(([, selectors]) => selectors.split(",").some((selector) => classes.some((name) => new RegExp(`\\.${name}(?![\\w-])(?![^\\s]*\\s)`, "u").test(selector.trim()))))
       .map(([, selectors, body]) => [selectors.trim(), body]);

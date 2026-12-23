@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { rendered } from "./ssrRendered.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
+import { nextTurn } from "./settle.js";
 
 // A page's place on the home's own website, in its Share (D-84). The first publish to a new website is confirmed first,
 // as it puts the page on the internet; a page that doesn't answer at its address says so instead of "Published"; and a
@@ -42,7 +43,7 @@ const PUBLISHED = { website: { baseUrl: "https://example.com/pages/" }, publicat
 async function share() {
   const copied = [];
   const part = bareMount(MercbotPageWebsite, { botId: "7", path: "/files/bot/Pages/plan.html", onCopied: (text) => copied.push(text) });
-  await vi.waitFor(() => expect(part.setup.state).not.toBe(null));
+  await nextTurn();
   return { part, copied };
 }
 
@@ -112,8 +113,8 @@ describe("a page's Share after Settings → Website", () => {
     site.website = { baseUrl: "https://example.com/pages/" };
     const { settings: _closed, ...page } = shell.route.query;
     shell.route.query = page;
-    await vi.waitFor(() => expect(part.setup.website).toEqual({ baseUrl: "https://example.com/pages/" }));
-    expect(site.reads).toBe(2);
+    await nextTurn();
+    expect([part.setup.website, site.reads]).toEqual([{ baseUrl: "https://example.com/pages/" }, 2]);
     part.unmount();
   });
 });

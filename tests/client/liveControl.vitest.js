@@ -1,11 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // A chat's computer (D-197) has one person in control at a time (D16): when the server says someone else took over the
 // computer this person has open in control, the live view goes back to watching; their own take-over, or another chat's
 // news, leaves it as it is.
 const api = vi.hoisted(() => ({ takeOver: async () => ({ messages: [], control: { userId: "2" } }), handBack: async () => ({ messages: [] }) }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({ computerApi: api }));
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: {} }));
+// The chats API's stand-in, whose calls a test sets for itself: emptied before each test, so none inherits another's.
+const chatsApiDouble = vi.hoisted(() => ({}));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: chatsApiDouble }));
+beforeEach(() => {
+  for (const name of Object.keys(chatsApiDouble)) delete chatsApiDouble[name];
+});
 const { useLiveView } = await import("../../src/components/mercbot/useLiveView.js");
 
 /** The live view as the chat panel makes it, Chef leading chat 9 and any failure thrown; `parts` replaces any of it. */

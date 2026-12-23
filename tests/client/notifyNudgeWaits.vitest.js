@@ -36,7 +36,6 @@ beforeEach(() => {
 afterEach(() => {
   page?.unmount();
   page = null;
-  vi.unstubAllGlobals();
 });
 
 /** The question in a shell whose parts hold the page through `keyHolds`, the push route not answered yet. */

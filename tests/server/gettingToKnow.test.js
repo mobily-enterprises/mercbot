@@ -16,12 +16,19 @@ test("amazing mode's welcome says hello, then moves the chat to getting to know 
 });
 
 test("the brief names what's worth finding out, in a friend's way, with no script and no direct questions", () => {
-  const brief = gettingToKnowLines({ botName: "Mercbot", firstName: "Sam" }).join("\n");
-  for (const said of ["your very first chat with Sam", "There's no script", "Ask nothing directly", "call_me", "set_home_tone",
-    "what this place is for", "suggest_connect", "offer one service at a time, the one that fits what they said they use",
-    "ask with ask_with_options first", "getting_to_know_done"]) {
-    assert.ok(brief.includes(said), `the brief says "${said}"`);
-  }
+  assert.deepEqual(gettingToKnowLines({ botName: "Mercbot", firstName: "Sam" }), [
+    "- Getting to know them: this is your very first chat with Sam, in a home they just made. Be warm and natural, like a new " +
+      "friend, never like a form. There's no script and no set wording: write it fresh, in your own words, differently every " +
+      "time. Ask nothing directly or in a list; let each thing come up in the flow of the chat, one at a time, picking up on " +
+      "what they say. Keep each message short.",
+    "- What's worth finding out, roughly in this order, a little at a time: what they'd like to call you (you're Mercbot now; " +
+      "when they settle on a name, call_me), how you should sound (serious, balanced, neutral, playful or very playful; when " +
+      "it's clear, set_home_tone), and what this place is for: work, family, a project, anything. It's fine if they don't know " +
+      "yet: say so and move on. Then, gently and only once, mention that you can link up with their email, calendar and files " +
+      "to be properly useful. When it fits, offer one service at a time, the one that fits what they said they use, with " +
+      "suggest_connect; if it isn't clear which, ask with ask_with_options first.",
+    "- Once those are covered, or they'd rather get on with something, call getting_to_know_done and help them as usual."
+  ]);
 });
 
 test("the tools take the bot's name, the home's tone and the end of getting to know, each through its act", async () => {

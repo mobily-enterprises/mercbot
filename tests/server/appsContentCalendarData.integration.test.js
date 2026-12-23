@@ -38,7 +38,7 @@ async function deskHome(context, slug) {
 // their own beside the ones loaded here.
 describe("the Publishing desk's scripts read every record they act on at a busy desk's size", () => {
   const cleanup = cleanupStack({ after });
-  let home, ctx, ids, gate, scripts, appId, brand;
+  let home, ctx, ids, gate, scripts, appId, appSlug, brand;
   const run = (kind, key, input = {}) => scripts.runNamed(kind, appId, key, input, { kind: "button" }, null, home.options);
   // Rows as a sheet gives them, by the fields' ids, links by their records' names: 500 at a time, every one taken.
   const load = async (table, rows) => {
@@ -56,6 +56,7 @@ describe("the Publishing desk's scripts read every record they act on at a busy 
     ({ home, ctx, app, ids } = await deskHome(cleanup, "publishing-desk-data"));
     ({ gate, scripts } = home.apps);
     appId = (await home.apps.apps.find(app.slug, home.options)).id;
+    appSlug = app.slug;
   });
 
   before(async () => {
@@ -67,19 +68,25 @@ describe("the Publishing desk's scripts read every record they act on at a busy 
     ]);
   });
 
-  // Time limit: 25 s, its own: 413 posts at a busy desk's size, the size these checks are about, each saved through
-  // the desk's own rule (publishing_post_checks copies its channel's brand, kind and limit); measured past 10.0 s with 12
-  // files at a time (tl-node.log); with 9 (tl-node-rerun.log) the suite's three hooks took 9.6 s together, 12 Dec 2026.
+  // 413 posts at a busy desk's size, the size these checks are about. The 411 the scripts only read are loaded with the
+  // desk's rule switched off, as an owner can (its copies of the channel's brand, kind, family and limit given as the
+  // rule gives them), so its 411 sandboxed runs aren't paid here; the last two, and every post a later check adds, are
+  // saved through the rule.
   before(async () => {
     // Due: one post on each channel yesterday, Channel 101's the last; 310 queued for next week on Channel 001; one at any
     // time; and last of all, Channel 002's one post next week, on its Sunday.
+    const copies = { brand: "Lantern Coffee", kind: "X post", family: "Social", limit: "280" };
+    await scripts.setEnabled(ctx.actor, appSlug, "publishing_post_checks", false, home.options);
     await load("publishing_posts", [
-      ...CHANNELS.map((channel, index) => ({ channel, title: `Due ${number(index + 1)}`, text: "Out today.", status: "Queued", ideal_at: at(dayFrom(TODAY, -1), index) })),
-      ...Array.from({ length: 310 }, (_, index) => ({ channel: "Channel 001", title: `Next week ${number(index + 1)}`, text: "Soon.", status: "Queued", ideal_at: at(NEXT_MONDAY, index) })),
+      ...CHANNELS.map((channel, index) => ({ channel, ...copies, title: `Due ${number(index + 1)}`, text: "Out today.", status: "Queued", ideal_at: at(dayFrom(TODAY, -1), index) })),
+      ...Array.from({ length: 310 }, (_, index) => ({ channel: "Channel 001", ...copies, title: `Next week ${number(index + 1)}`, text: "Soon.", status: "Queued", ideal_at: at(NEXT_MONDAY, index) }))
+    ]);
+    await scripts.setEnabled(ctx.actor, appSlug, "publishing_post_checks", true, home.options);
+    await load("publishing_posts", [
       { channel: "Channel 001", title: "Any time", text: "Whenever suits.", status: "Queued" },
       { channel: "Channel 002", title: "Sunday", text: "On Sunday.", status: "Queued", ideal_at: at(NEXT_SUNDAY, 0) }
     ]);
-  }, { timeout: 25_000 });
+  });
 
   test("due_now lists every due post, one at any time after 400 queued, each with its channel's way in", async () => {
     const due = await run("source", "due_now");
@@ -211,4 +218,7 @@ test("the Publishing desk's Insights screen works out each channel's week once",
   };
   walk(screen.content);
   assert.deepEqual(lists, ["=data.week", "=data.publishing_channels_shown"]);
+  // Its "Channels on track" figure reads that same query, never one of its own.
+  const figure = screen.content[0];
+  assert.deepEqual([figure.showIf.includes("data.week"), figure.value.includes("data.week")], [true, true]);
 });

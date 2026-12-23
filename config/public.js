@@ -152,7 +152,7 @@ config.surfaceDefinitions = {
 const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** `extension` merged into `target`: an object into the object under the same key, key by key; anything else replaces. */
-function merged(target, extension) {
+export function merged(target, extension) {
   const result = { ...target };
   for (const [key, value] of Object.entries(extension)) {
     result[key] = isPlainObject(value) && isPlainObject(target[key]) ? merged(target[key], value) : value;

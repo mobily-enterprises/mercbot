@@ -8,7 +8,10 @@ import { BOT, missing, openHere, openTab, servers, standInSite, windowsOf } from
 // profile, so its tabs and cookies come back on another server from its last 30-second snapshot, taken from the
 // profile Chrome was using (tests/support/chromeComputers.mjs), and with them which tab was the bot's (D-182).
 
-/** Resolves once `done()` holds, checked as Chrome writes its tabs into `profile`; fails if it doesn't within 15 seconds. */
+/**
+ * Resolves once `done()` holds, checked as Chrome writes its tabs into `profile`; fails if it doesn't within 5 seconds, well
+ * inside the test's own 10 s, so a Chrome that never writes them fails by these words (the whole test takes about 4 s).
+ */
 function tabsWritten(profile, done) {
   return new Promise((resolve, reject) => {
     const watcher = watch(profile, { recursive: true });
@@ -18,7 +21,7 @@ function tabsWritten(profile, done) {
       if (error) reject(error);
       else resolve();
     };
-    const limit = setTimeout(() => finish(new Error("Chrome didn't write its tabs within 15 seconds.")), 15000);
+    const limit = setTimeout(() => finish(new Error("Chrome didn't write its tabs within 5 seconds.")), 5000);
     const check = () => done() && finish();
     watcher.on("change", (_kind, name) => String(name).startsWith(path.join("Default", "Sessions")) && check());
     watcher.on("error", finish);

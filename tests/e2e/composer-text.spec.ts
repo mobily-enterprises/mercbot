@@ -10,7 +10,7 @@ import { cleanupAfterEach, composerFits, connectTestDb, expect, homeWithBen, ope
 // stacks above them and goes back exactly there, no frame showing a scrolled or clipped field, on a wide window and a
 // phone. Screenshots of the composer close up, light and dark, wide and phone, are the output. Each test deletes the
 // home and the person it makes.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/composer-text.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/composer-text.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true, launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 const cleanup = cleanupAfterEach();

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { rule, stylesOf } from "./componentStyles.js";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
@@ -85,7 +85,7 @@ async function renderForm(node, screen = runtime) {
 /** The form editing the poster, with `fields`. */
 const render = (fields = ["title", "picture"]) => renderForm({ type: "form", record: "=data.poster", fields });
 /** AppForm.vue's source, whose styles the client tests can't draw. */
-const FORM_SOURCE = readFileSync(new URL("../../src/components/apps/AppForm.vue", import.meta.url), "utf8");
+const FORM_CSS = stylesOf("components/apps/AppForm.vue");
 
 describe("a live app's form with a picture field", () => {
   it("uploads a chosen file, and takes one away, by the field's name", async () => {
@@ -253,7 +253,7 @@ describe("a form's field with a hint and a suffix", () => {
   // A hint fills the field's message line; the next outlined field's label rides on its top edge, so the fields stand 8px
   // apart, or the two touch (seen at 390 in Shopping's Where to buy it).
   it("keeps the next field's label clear of its hint", () => {
-    expect(/\.app-form :deep\(\.v-input \+ \.v-input\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("margin-top: 8px;");
+    expect(rule(FORM_CSS, ".app-form :deep(.v-input + .v-input)")).toEqual({ "margin-top": "8px" });
   });
 
   it("shows a yes/no field's hint under its checkbox", async () => {
@@ -266,21 +266,21 @@ describe("a form's field with a hint and a suffix", () => {
   it("puts 8px under each hinted field", async () => {
     const html = await render([{ field: "title", label: "Title", hint: "Like \"Poster\"" }, { field: "framed", label: "Framed", hint: "Like fruit" }, "title"]);
     expect([...html.matchAll(/<div class="v-input [^"]*"/gu)].map((match) => match[0].includes("app-form__hinted"))).toEqual([true, true, false]);
-    expect(/\.app-form :deep\(\.app-form__hinted\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("padding-bottom: 8px;");
+    expect(rule(FORM_CSS, ".app-form :deep(.app-form__hinted)")).toEqual({ "padding-bottom": "8px" });
   });
 
   // A checkbox's box starts on the form's keyline; Vuetify insets its message line 16px, as a text field's sits inside
   // its outline. A checkbox has no outline, so its hint starts under its box.
   it("starts a checkbox's hint under its box", () => {
-    expect(/\.app-form :deep\(\.v-checkbox \.v-input__details\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].trim()).toBe("padding-inline: 0;");
+    expect(rule(FORM_CSS, ".app-form :deep(.v-checkbox .v-input__details)")).toEqual({ "padding-inline": "0" });
   });
 
   // Vuetify sets a message at 12px/12px inside a box that hides what overflows it: a hint that wrapped to a second line
   // (a phone's dialog, seen in Plant Care's Last watered) lost its last line's foot. Helper text wraps at Material 3's
   // body-small 12/16 and its box grows with it.
   it("wraps a long hint on a second line, whole: 16px lines in a box that grows, never cuts it off", async () => {
-    expect(/\.app-form :deep\(\.v-messages__message\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].replace(/\s+/gu, " ").trim()).toBe("line-height: 16px;");
-    expect(/\.app-form :deep\(\.v-input__details\) \{([^}]*)\}/u.exec(FORM_SOURCE)?.[1].replace(/\s+/gu, " ").trim()).toBe("overflow: visible;");
+    expect(rule(FORM_CSS, ".app-form :deep(.v-messages__message)")).toEqual({ "line-height": "16px" });
+    expect(rule(FORM_CSS, ".app-form :deep(.v-input__details)")).toEqual({ overflow: "visible" });
     const html = await render([{ field: "title", label: "Last watered", hint: "Type a day if you watered it before this app; Undo watering takes back a watering tapped by mistake" }]);
     expect(/<div class="v-messages__message"[^>]*>([^<]*)</u.exec(html)?.[1]).toBe("Type a day if you watered it before this app; Undo watering takes back a watering tapped by mistake");
   });
@@ -297,11 +297,12 @@ describe("a form's field with a hint and a suffix", () => {
 // surfaces and the track, light and dark, for every colour an app can pick.
 describe("an app's switch, off", () => {
   it("has an outline border on its track and an outline handle", () => {
-    const source = readFileSync(new URL("../../src/components/apps/AppTheme.vue", import.meta.url), "utf8");
-    const rule = (selector) => new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} \\{([^}]*)\\}`, "u").exec(source)?.[1].replace(/\s+/gu, " ").trim();
+    const css = stylesOf("components/apps/AppTheme.vue");
     const off = ':is(.app-theme, .v-overlay[class*="v-theme--app-"]) .v-switch--inset .v-selection-control:not(.v-selection-control--dirty)';
-    expect(rule(`${off} .v-switch__track`)).toBe("background-color: rgb(var(--v-theme-surface-container-highest)); box-shadow: inset 0 0 0 2px rgb(var(--v-theme-outline));");
-    expect(rule(`${off} .v-switch__thumb`)).toBe("background-color: rgb(var(--v-theme-outline));");
+    expect(rule(css, `${off} .v-switch__track`)).toEqual({
+      "background-color": "rgb(var(--v-theme-surface-container-highest))", "box-shadow": "inset 0 0 0 2px rgb(var(--v-theme-outline))"
+    });
+    expect(rule(css, `${off} .v-switch__thumb`)).toEqual({ "background-color": "rgb(var(--v-theme-outline))" });
   });
 
   it("holds 3:1 against what it sits on, light and dark, for every app colour", async () => {

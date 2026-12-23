@@ -155,7 +155,10 @@ export const appWatcheResource = defineTableResource({
     // Why Mercbot paused it by itself (watches.js PAUSED_BECAUSE's keys, which ck_app_watches_pause_reason holds it to):
     // null when it runs, or a person or its limit paused it.
     pauseReason: {
-      type: "string", maxLength: 32, noTrim: true, nullable: true,
+      type: "string",
+      maxLength: 32,
+      noTrim: true,
+      nullable: true,
       enum: ["table_removed", "table_private", "maker_left", "bot_archived", "chat_archived", "read_failed"]
     },
     runsHourStart: { type: "dateTime", nullable: true },

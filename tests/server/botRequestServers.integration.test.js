@@ -5,6 +5,7 @@ import { RunTakenOver } from "../../packages/bots/src/server/runLease.js";
 import { sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
 import { askingChat, lastText, requestOf, settle } from "../support/botRequestChats.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
 // A request's step between servers (D-15, D-46), against the disposable test database, with scripted replies in place
 // of the model: a step whose server stopped is picked up by another, a late heartbeat takes no lease back, and a
@@ -139,22 +140,18 @@ test("a server that stops hands its request's step over at once: the asked bot's
   await Promise.race([startedHere, stepping]);
   assert.ok(started, "this server's Builder started its turn");
   // The other server's loop: it looks once now (the step is this server's), and its own interval runs on a clock the
-  // test never moves, so only the notice can wake it again.
-  moduleClock(context, "bots/src/server/botRequests.js");
+  // test never moves, so only the notice can wake it again. The stopping server's wait for its step (HAND_OVER_MS,
+  // through settledWithin) is on that clock too, so its drain ends only by handing the step over at once.
+  moduleClock(context, ["bots/src/server/botRequests.js", "bots/src/server/backgroundWork.js"]);
   const runner = other.turns.requests.start();
-  context.after(() => runner.drain(1000));
+  context.after(() => runner.drain());
 
-  const stopping = performance.now();
-  await f.turns.requests.start().drain(20_000);
-  const took = performance.now() - stopping;
+  await withinOrFail(f.turns.requests.start().drain(), "the stopping server handing its step over without waiting out its drain's time", 5_000);
   await stepping;
-  // The other server's Builder answers, woken by the handover's notice alone; a coarse bound fails a handover that never comes.
-  let bound = null;
-  await Promise.race([answeredThere, new Promise((resolve) => (bound = setTimeout(resolve, 10_000)))]);
-  clearTimeout(bound);
+  // The other server's Builder answers, woken by the handover's notice alone.
+  await withinOrFail(answeredThere, "the other server's Builder answering, woken by the handover's notice", 4_000);
   await f.drain(10000);
   await other.drain(10000);
-  assert.ok(took < 5000, `handed over without waiting for the drain's time (${Math.round(took)} ms)`);
   assert.ok(stoppedBy instanceof RunTakenOver, `the stop ended its model call (${stoppedBy})`);
   const request = await requestOf(f);
   assert.deepEqual([request.status, request.answer, request.attempts, request.turns], ["done", "Made it on the other server.", 0, 1], "carried on as the same turn, no attempt counted");

@@ -819,7 +819,10 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const stepWords = JSON.stringify(steps);
     const scripted = Object.entries(screen.data || {}).filter(([name, query]) => fromScript(query) && new RegExp(`\\bdata\\.${escaped(name)}\\b`, "u").test(stepWords));
     const scriptAnswers = await Promise.all(scripted.map(([name]) => runQuery(actx, loaded, page, name)));
-    const scriptValues = new Map(scripted.map(([name], index) => [name, scriptAnswers[index].records ?? scriptAnswers[index].record ?? null]));
+    const scriptValues = new Map(scripted.map(([name], index) => [
+      name,
+      scriptAnswers[index].records ?? scriptAnswers[index].record ?? null
+    ]));
     for (const [name, query] of Object.entries(screen.data || {})) {
       const table = loaded.tableNamed(query.record || query.from);
       if (scriptValues.has(name)) {

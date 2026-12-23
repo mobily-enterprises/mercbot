@@ -113,6 +113,10 @@ watch(() => [props.room, props.ownChat], async ([room]) => {
     showRoom();
     return;
   }
+  // Mercbot is about to leave his place: noted now, as the chat changes, so what waits for the moves this change starts
+  // (morph.js changeLanded: a new bot's accent, which rebuilds the whole theme) waits for his flight, not only from the
+  // frame it starts in; noted again as he leaves (below), where he really is then.
+  rememberMercbot(mercbotFace());
   await chatReadWithin(READ_WAIT_MS);
   if (entry !== entering) return;
   // The frame after the one that draws the chat's change (and its messages): a first frame's callback runs in that
@@ -681,10 +685,11 @@ onBeforeUnmount(() => {
     <!-- His hint, said from his cloud; in a room, whose picture fills the header, said to a screen reader alone (the
          things glint and show their names instead). -->
     <p v-if="hint" class="mb-amazing__hint" :class="{ 'd-sr-only': shownRoom }" role="status">{{ hint }}</p>
-    <!-- Calls from other rooms (plan item 17), over everything; each heard as it comes, never taking the focus (item 18). -->
+    <!-- Calls from other rooms (plan item 17), over everything, just under this header; each heard as it comes, never
+         taking the focus (item 18). -->
     <p class="d-sr-only" aria-live="polite">{{ callway.announcement.value }}</p>
     <Teleport v-if="callway.on && callway.shown.value.calls.length" to="body">
-      <MercbotRoomCall v-bind="callway.shown.value" :quiet="callway.quiet.value" @go="callway.goThere" @dismiss="callway.dismiss" />
+      <MercbotRoomCall v-bind="callway.shown.value" :quiet="callway.quiet.value" :under="header" @go="callway.goThere" @dismiss="callway.dismiss" />
     </Teleport>
     <MercbotMenu v-model="menuShown" location="bottom end" :target="opener || undefined" :close-on-content-click="false">
       <template #activator="{ props: menuButton }">

@@ -8,6 +8,9 @@ import { elements, rendered } from "./ssrRendered.js";
 describe("a template's tested badge", () => {
   it("names the day the check passed", () => {
     expect(testedBadge({ tested: "2026-11-12" })).toBe("Tested Nov 12, 2026");
+  });
+
+  it("says what the check means", () => {
     expect(testedMeaning()).toBe(
       "The Mercbot team checked this bot end to end: it gets to work on what you ask, asks only what it needs, and makes no routine and sends nothing without a yes."
     );

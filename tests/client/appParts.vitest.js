@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
-import { createSSRApp, h, reactive, ref } from "vue";
+import { createSSRApp, h, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { parse } from "@vue/compiler-sfc";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions, materialThemes } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
+import { inLocale, screenRuntimeDouble } from "./screenRuntimeDouble.js";
 import { theme } from "../../src/theme/index.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { APP_SWATCHES } from "../../src/theme/palettes.js";
 import { APP_LAYER_KEY, APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import { APP_PANE_KEY, platformEntries } from "../../src/components/apps/appPanes.js";
@@ -61,29 +61,8 @@ const ROWS = [
   { id: "1", name: "Milk", aisle: "Dairy", qty: "2", done: false },
   { id: "2", name: "Bread", aisle: "Bakery", qty: "1", done: true }
 ];
-function screenRuntime({ rows = ROWS, content = [], busy = false } = {}) {
-  return reactive({
-    data: { all: rows },
-    loading: new Set(),
-    attention: {},
-    lists: { all: { page: 1, sort: "", search: "", total: rows.length, capped: false } },
-    dialogs: {},
-    state: {},
-    screen: { content, data: { all: { from: "items" } } },
-    busy: { value: busy },
-    showsPictures: true,
-    run: vi.fn(async () => ({ effects: [] })),
-    browse: vi.fn(),
-    referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
-    queryTable: () => null,
-    rowScope: (_rows, record) => ({ variables: {}, values: { row: record }, record, table: { fields: [] } }),
-    evaluate: (setting, scope = {}) => {
-      if (typeof setting !== "string" || !setting.startsWith("=")) return setting;
-      const key = /^=row\.(\w+)$/u.exec(setting)?.[1];
-      return key ? scope.values?.row?.[key] : setting.slice(1);
-    }
-  });
-}
+/** A screen runtime of ROWS (or `rows`), its screen's `content`, busy or not. */
+const screenRuntime = ({ rows = ROWS, content = [], busy = false } = {}) => screenRuntimeDouble({ rows, busy, screen: { content, data: { all: { from: "items" } } } });
 function vuetifyFor({ dark = false, width = 390 } = {}) {
   const options = createMaterialVuetifyOptions(theme);
   return createVuetify({ ...options, theme: { ...options.theme, defaultTheme: dark ? "dark" : "light" }, ssr: { clientWidth: width, clientHeight: 800 } });
@@ -98,17 +77,7 @@ async function render(component, props, { runtime = screenRuntime(), vuetify = v
 }
 const text = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
 // A component's CSS, every <style> block of it.
-const styleOf = (file) => parse(readFileSync(new URL(`../../src/components/apps/${file}`, import.meta.url), "utf8")).descriptor.styles.map((style) => style.content).join("\n");
-// The declarations of the rule whose selector list is exactly `selector`, whitespace aside.
-function rule(css, selector) {
-  const wanted = selector.replace(/\s+/gu, " ").trim();
-  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
-    if (selectors.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/\s+/gu, " ").trim() === wanted) {
-      return Object.fromEntries(body.split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name, value]) => name && value).map(([name, ...value]) => [name, value.join(":")]));
-    }
-  }
-  return null;
-}
+const styleOf = (file) => stylesOf(`components/apps/${file}`);
 const { contrast } = __testables;
 const checklist = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ notify: "Got it" }], undo: [{ notify: "Not got" }] } } };
 
@@ -128,10 +97,16 @@ describe("an app's light or dark", () => {
 });
 
 describe("an app's colours", () => {
-  async function schemeOf(color, dark) {
-    const vuetify = vuetifyFor({ dark });
-    await render(AppTheme, { theme: { ...DEFAULT_THEME, color } }, { vuetify });
-    return vuetify.theme.themes.value[`app-${dark ? "dark" : "light"}-${color.slice(1).toLowerCase()}-soft`];
+  // Each colour's scheme, light or dark, drawn once for the file: the tests below read the same schemes again.
+  const schemes = new Map();
+  function schemeOf(color, dark) {
+    const key = `${color} ${dark}`;
+    if (!schemes.has(key)) schemes.set(key, (async () => {
+      const vuetify = vuetifyFor({ dark });
+      await render(AppTheme, { theme: { ...DEFAULT_THEME, color } }, { vuetify });
+      return vuetify.theme.themes.value[`app-${dark ? "dark" : "light"}-${color.slice(1).toLowerCase()}-soft`];
+    })());
+    return schemes.get(key);
   }
 
   it("are Material 3's whole scheme from the app's one colour, in light and dark, the way the main theme's are", async () => {
@@ -194,7 +169,10 @@ describe("a list's items", () => {
     expect(rule(css, ".app-list__item.v-list-item--one-line")).toEqual({ "min-height": "56px", "padding-block": "8px" });
     expect(rule(css, ".app-list__item.v-list-item--two-line")).toEqual({ "min-height": "72px", "padding-block": "12px" });
     expect(rule(css, ".app-list__item.v-list-item--three-line")).toEqual({ "min-height": "88px", "padding-block": "12px" });
-    expect(rule(css, ".app-list__supporting")).toEqual({ "font-size": "14px", "line-height": "20px" });
+    // Every rule the supporting line gets: its type, and the wrapping it shares with the overline and the title.
+    expect(rule(css, ".app-list__supporting")).toEqual({
+      "font-size": "14px", "line-height": "20px", "white-space": "normal", "text-overflow": "clip", "-webkit-line-clamp": "unset", "line-clamp": "none", "overflow-wrap": "anywhere"
+    });
   });
 
   it("keep their words on the screen's keyline: a list without a leading control keeps its slot when another list on the screen has one", async () => {
@@ -397,19 +375,6 @@ describe("a record page's field values", () => {
     return /<dl class="app-field"[\s\S]*?<\/dl>/u.exec(html)?.[0] ?? "";
   };
   const valueOf = (field) => text(/<dd class="app-field__value[^"]*"[\s\S]*?<\/dd>/u.exec(field)?.[0] ?? "");
-  /** The browser's locale for a moment: dates are written with whatever `toLocaleDateString(undefined, ...)` gives. */
-  async function inLocale(locale, work) {
-    const original = Date.prototype.toLocaleDateString;
-    const spy = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (_default, options) {
-      return original.call(this, locale, options);
-    });
-    try {
-      return await work();
-    } finally {
-      spy.mockRestore();
-    }
-  }
-
   it("shows a date field in the person's locale, not as the stored 2026-11-30", async () => {
     expect(await inLocale("en-GB", async () => valueOf(await fieldHtml("=data.one.last")))).toBe("30 Nov 2026");
     expect(await inLocale("de-DE", async () => valueOf(await fieldHtml("=data.one.last")))).toBe("30.11.2026");

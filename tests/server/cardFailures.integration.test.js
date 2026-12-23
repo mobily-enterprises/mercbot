@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { startIntegrations } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testBot } from "../support/homes.mjs";
@@ -18,17 +18,19 @@ import { testServerEnv } from "../support/testEnv.mjs";
 const { ConnectionError } = await import("../../packages/integrations/src/server/oauth.js");
 const { APPROVAL_OPTIONS } = await import("../../packages/bots/src/server/botActions.js");
 
+// One connection and the bots' parts for the file, stopped after every test's own cleanup has run: each test has its own
+// bot, its chat and its cards, and starts its own bots service with the answers it needs.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const parts = await startBotParts(knex, fileCleanup);
+const userId = (await knex("users").orderBy("id").first())?.id;
+
 async function setup(context) {
-  const knex = await connectTestDatabase();
-  const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name: "Cards" });
   const cleanup = cleanupStack(context);
-  cleanup.after(async () => {
-    await knex("bots").where({ id: bot.id }).del();
-    await knex.destroy();
-  });
-  const parts = await startBotParts(knex, cleanup);
+  cleanup.after(() => knex("bots").where({ id: bot.id }).del());
   const as = () => memberOptions({ userId, homeId: bot.workspace_id });
   const start = (options) => startBotsService(cleanup, { knex, ...parts, reply: async () => ({ text: "ok", transcript: [] }), ...options });
   const botPosts = async (kind, body) =>

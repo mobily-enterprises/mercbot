@@ -510,6 +510,45 @@
           }
         },
         {
+          "name": "a cash-up that has its till and day keeps it on its own day, beside an older one of the till that day",
+          "input": {
+            "action": "update",
+            "record": {
+              "id": "1",
+              "day": "2026-06-08",
+              "till": "Main till",
+              "cash": 1200,
+              "till_day": "Main till:2026-06-08"
+            },
+            "previous": {
+              "id": "1",
+              "day": "2026-06-08",
+              "till": "Main till",
+              "till_day": "Main till:2026-06-08"
+            }
+          },
+          "records": {
+            "takings": [
+              {
+                "day": "2026-06-08",
+                "till": "Main till",
+                "cash": 1000,
+                "till_day": "Main till:2026-06-08"
+              },
+              {
+                "day": "2026-06-08",
+                "till": "Main till",
+                "cash": 900
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "till_day": "Main till:2026-06-08"
+            }
+          }
+        },
+        {
           "name": "a cash-up with no till isn't checked",
           "input": {
             "action": "create",

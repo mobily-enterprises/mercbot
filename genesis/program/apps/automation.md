@@ -37,7 +37,8 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
   it fires on a private table they may read. Matches become one
   task per claim (20 records shown, the rest counted). Changes made by the watch's own run never
   fire it. It runs at most 30 times an hour (D-134): at each firing its limit counts its runs in the hour and its
-  tasks still waiting (`repository.waitingTasks`, the `ix_app_jobs_waiting_watch` index), so a backlog in the shared
+  tasks still waiting in one statement (`repository.countedInHour`, the `ix_app_jobs_waiting_watch` index), its hour
+  on the database's clock, which stamped the hour's start, never the claiming server's, so a backlog in the shared
   runner never runs more; the firing over that pauses it and records what the limit counted (`runs_in_hour`, over 30:
   paused by its limit), and its task is queued as any other. A claim whose changed records fail to be read (a fault, not a refusal) rolls back and is counted
   (`read_failures`, in the database); at three running the watch is paused, `pause_reason` "read_failed", saying so where

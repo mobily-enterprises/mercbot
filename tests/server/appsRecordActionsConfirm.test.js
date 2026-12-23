@@ -71,8 +71,9 @@ test("a card's empty question is refused", () => {
 });
 
 test("a card's question that reads a field its table hasn't is refused", () => {
-  const [message] = messages(app([cardsPiece([{ label: "Done", icon: "done", do: mark("=row", true), confirm: "=row.nmae" }])]));
-  assert.match(message, /^screens\.list\.content\[0\]\.actions\[0\]\.confirm: /u);
+  assert.deepEqual(messages(app([cardsPiece([{ label: "Done", icon: "done", do: mark("=row", true), confirm: "=row.nmae" }])])), [
+    'screens.list.content[0].actions[0].confirm: items has no field "nmae". Did you mean "name"?'
+  ]);
 });
 
 test("a card's button without a question or Undo is saved as before", () => {

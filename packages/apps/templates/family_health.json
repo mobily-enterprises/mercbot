@@ -827,7 +827,7 @@
         ]
       },
       {
-        "name": "A visit noted after a check-up was due takes it off Coming up",
+        "name": "An event already followed up is left off Due",
         "today": "2026-06-12",
         "given": [
           {

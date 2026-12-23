@@ -10,7 +10,8 @@ import http from "node:http";
 //   /auth/revoke withdraws a sign-in;
 // - /mcp starts a session (initialize, then notifications/initialized), lists its tools in two pages and runs them,
 //   answering a tool call as server-sent events; DELETE ends the session.
-// `settings` changes what it says about itself; the returned controls make keys run out or the grant withdrawn.
+// `settings` changes what it says about itself (`pages`: its tools/list answers that many pages, one tool on each, each
+// but the last with a next cursor); the returned controls make keys run out or the grant withdrawn.
 
 const TOOLS = [
   { name: "whoami", title: "Who am I", description: "Who is signed in. Gives their name and email.", annotations: { readOnlyHint: true } },
@@ -53,14 +54,14 @@ const challenge = (verifier) => createHash("sha256").update(verifier).digest("ba
  * @param {{ after: (work: () => unknown) => void }} context the test's context
  */
 export async function startFakeMcp(context) {
-  const settings = { registration: true, pkce: true, resource: null, refuseRegistration: false };
+  const settings = { registration: true, pkce: true, resource: null, refuseRegistration: false, pages: 0 };
   const clients = new Map();
   const codes = new Map();
   // Every key handed out: access keys by value, refresh keys by value, each with its grant.
   const access = new Map();
   const refresh = new Map();
   const sessions = new Set();
-  const state = { tasks: ["Buy milk", "Call the vet"], registrations: 0, refreshes: 0, revoked: [], ended: 0, calls: [], issued: 0 };
+  const state = { tasks: ["Buy milk", "Call the vet"], registrations: 0, refreshes: 0, revoked: [], ended: 0, calls: [], issued: 0, listings: 0 };
   let base = "";
 
   const json = (response, status, value, headers = {}) =>
@@ -100,6 +101,12 @@ export async function startFakeMcp(context) {
   function rpc(response, message, session) {
     const answer = (result) => ({ jsonrpc: "2.0", id: message.id, result });
     if (message.method === "tools/list") {
+      state.listings += 1;
+      if (settings.pages) {
+        const at = Number(message.params?.cursor || 1);
+        const tool = { name: `page-${at}`, description: `The tool on page ${at}.`, inputSchema: { type: "object" }, annotations: { readOnlyHint: true } };
+        return json(response, 200, answer({ tools: [tool], ...(at < settings.pages ? { nextCursor: String(at + 1) } : {}) }), { "mcp-session-id": session });
+      }
       const page = message.params?.cursor === "2" ? TOOLS.slice(3) : TOOLS.slice(0, 3);
       return json(response, 200, answer({ tools: page, ...(message.params?.cursor ? {} : { nextCursor: "2" }) }), { "mcp-session-id": session });
     }

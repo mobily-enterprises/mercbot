@@ -241,6 +241,14 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* An action's place while a room's way in plays (timelineWindow.js actionsDrawn): the size its button is drawn at, 32px
+   square (Vuetify's x-small icon button in this theme), so nothing moves as the buttons go in. */
+.mb-action-place {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
 /* Vuetify's x-small button, with its icon at the size icons take in buttons (docs/ui-style.md, section 6: 16 to 18px). */
 .mb-action :deep(.v-icon) {
   font-size: 18px;

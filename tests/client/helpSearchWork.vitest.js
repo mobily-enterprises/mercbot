@@ -5,7 +5,8 @@ import { searchHelp, searchablePage } from "../../src/components/help/helpSearch
 
 // The help centre's search (helpSearch.js): what it finds and how it ranks it, and the work a keystroke costs. The pages
 // are read once, the first time something is typed, and made ready to search then; a keystroke only looks through
-// them. The ranking's pages are made up here; the keystrokes' are Mercbot's own help/ files. The router is a stand-in.
+// them. The ranking's pages are made up here; the keystrokes' are Mercbot's own help/ files, whose ranking
+// is that same ranking's. The router is a stand-in.
 const route = reactive({ params: { slug: "files" }, hash: "" });
 vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/help${path}` }) }));
@@ -56,12 +57,11 @@ describe("a keystroke in the help centre's search", () => {
     } finally {
       String.prototype.toLowerCase = lowerCase;
     }
-    expect(pageTexts).toBe(0);
-    // What the first and the last keystroke find, best first, eight at most.
-    expect([found.fi, found["files in"]]).toEqual([
-      ["files", "troubleshooting", "settings", "apps-data", "quick-start", "views", "messaging", "vault"],
-      ["troubleshooting", "files", "computer-and-apps", "settings", "messaging", "homes", "install", "own-copy"]
-    ]);
+    // Each keystroke found what the ranking (proved above on pages of its own) finds in the pages read once, whatever
+    // Mercbot's help pages say today.
+    const ranked = Object.fromEntries(Object.keys(found).map((typed) => [typed, searchHelp(typed, page.setup.everything).map((entry) => entry.slug)]));
+    expect([pageTexts, found]).toEqual([0, ranked]);
+    expect(found["files in"].length).toBeGreaterThan(0);
     page.unmount();
   });
 });

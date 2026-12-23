@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
 import { createAppsRepository } from "../../packages/apps/src/server/appsRepository.js";
 import { appResource } from "../../packages/apps/src/server/tableResources.js";
 import { createFileStorageRepository } from "../../packages/files/src/server/fileStorageRepository.js";
@@ -9,6 +9,10 @@ import { memberOptions, startBotRecordsForChecks } from "../support/botRecords.m
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { plansDuring, queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// One connection pool for the file, closed after every test's own cleanup has run.
+const knex = await connectTestDatabase();
+after(() => knex.destroy());
 
 // The reads over every home a system context reaches: the bots and apps a person made, with their homes, the bots of a
 // few homes, the chats a person is in in a few homes (D-112), how many public apps each home has, and where each home
@@ -30,7 +34,6 @@ async function sent(knex, table, work) {
 }
 
 test("a person's bots and apps across their homes, each home's public apps and its storage", async (context) => {
-  const knex = await connectTestDatabase();
   const [maker, other] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
   assert.ok(maker && other, "the test database needs two users");
   const stamp = randomBytes(5).toString("hex");
@@ -43,7 +46,6 @@ test("a person's bots and apps across their homes, each home's public apps and i
   context.after(async () => {
     for (const table of ["file_storage", "apps", "conversations", "bots", "workspace_memberships"]) await knex(table).whereIn("workspace_id", homes).del();
     await knex("workspaces").whereIn("id", homes).del();
-    await knex.destroy();
   });
   await knex("workspace_memberships").insert(homes.map((id) => ({ workspace_id: id, user_id: maker, role_sid: "owner", status: "active" })));
 
@@ -130,7 +132,6 @@ test("a person's bots and apps across their homes, each home's public apps and i
 });
 
 test("each of 250 homes' public apps and storage, every home's exact, in the statements 3 homes take", async (context) => {
-  const knex = await connectTestDatabase();
   const [maker] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
   const stamp = randomBytes(5).toString("hex");
   const homes = (await knex("workspaces")
@@ -139,7 +140,6 @@ test("each of 250 homes' public apps and storage, every home's exact, in the sta
   context.after(async () => {
     for (const table of ["file_storage", "apps"]) await knex(table).whereIn("workspace_id", homes).del();
     await knex("workspaces").whereIn("id", homes).del();
-    await knex.destroy();
   });
   // Home n has n % 4 public apps, a draft and a retired one; every third home keeps its files on WebDAV.
   const at = new Date(Date.UTC(2099, 0, 1));
@@ -177,7 +177,6 @@ test("each of 250 homes' public apps and storage, every home's exact, in the sta
 });
 
 test("the chats a person is in, in a few homes, latest activity first, without their titles or words", async (context) => {
-  const knex = await connectTestDatabase();
   const [person, other] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
   const stamp = randomBytes(5).toString("hex");
   const homes = [];
@@ -189,7 +188,6 @@ test("the chats a person is in, in a few homes, latest activity first, without t
   context.after(async () => {
     for (const table of ["conversations", "workspace_memberships"]) await knex(table).whereIn("workspace_id", homes).del();
     await knex("workspaces").whereIn("id", homes).del();
-    await knex.destroy();
   });
   await knex("workspace_memberships").insert(homes.map((id) => ({ workspace_id: id, user_id: person, role_sid: "owner", status: "active" })));
   const at = (minutes) => new Date(Date.UTC(2099, 0, 1, 9, minutes));

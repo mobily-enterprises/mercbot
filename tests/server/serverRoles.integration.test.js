@@ -84,16 +84,39 @@ async function claimed({ routine, job }) {
   return { routine: routineRow.moved, job: jobRow.status !== "queued" };
 }
 
+/**
+ * A server of `role` whose `listened` answers, once every hook its features run as it starts listening has run (the
+ * bots' among them, whose loops claim this work), its bot loops' first looks (botLoops.js looked): a promise that
+ * settles once the routine and Apps job runners have each looked once, or null where the loops never started.
+ */
+async function serverWithLoops(role) {
+  let heard;
+  const listened = new Promise((resolve) => { heard = resolve; });
+  // Set up after the bots' feature (it requires its loops), so its hook runs after the bots' own.
+  const LoopsProbe = defineProvider({
+    id: "test.server-roles.loops",
+    requires: { botLoops: "mercbot.bot-loops", fastify: "runtime.fastify" },
+    provides: { probe: "test.server-roles.loops" },
+    setup: ({ botLoops, fastify }) => {
+      fastify.addHook("onListen", () => heard(botLoops.looked()));
+      return { probe: {} };
+    }
+  });
+  const app = await createServerWith({ runtimeEnv, providers: [LoopsProbe], gate: false, role });
+  return { app, listened };
+}
+
 test("a computers server claims no due routine or queued Apps job", async (context) => {
   const work = await queuedWork(context);
-  const computers = await createServer({ runtimeEnv, gate: false, role: "computers" });
+  const { app: computers, listened } = await serverWithLoops("computers");
   await computers.listen({ host: "127.0.0.1", port: 0 });
   try {
-    // A web server's loops claim both at their first tick, which runs as it starts listening (routineRunner.js,
-    // appJobRunner.js): a claim would be in by now.
-    // jskit-test: fixed-wait - the window in which the computers server must claim no routine and no job
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    assert.deepEqual(await claimed(work), { routine: false, job: false }, "the computers server claimed bots' work");
+    // A web server's loops claim both at their first look, which they take as it starts listening (routineRunner.js,
+    // appJobRunner.js): had this server started them, that look is waited for before the claims are read.
+    const looks = await listened;
+    await looks;
+    assert.deepEqual({ started: looks !== null, ...await claimed(work) }, { started: false, routine: false, job: false },
+      "the computers server started the bots' loops, or claimed bots' work");
   } finally {
     await computers.close();
   }

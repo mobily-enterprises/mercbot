@@ -61,7 +61,6 @@ test("a routine reads only its own last three runs, however long the chat", asyn
   const saved = await knex("messages").where({ conversation_id: chat, role: "bot" }).orderBy("id", "desc").first();
   assert.equal(saved.body.routine, String(headline.id));
   assert.equal(saved.body.answers, 0);
-  await new Promise((resolve) => setImmediate(resolve));
   await kit.drain(1000);
 
   // The person's own message still reads the whole chat, routine runs included.

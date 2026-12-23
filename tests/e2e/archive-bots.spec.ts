@@ -12,7 +12,6 @@ import { cleanupAfterEach, connectTestDb, deleteBot, expect, HOME, homeApi, keep
 // one person (D-81), so "another person" here is another page of theirs; the server's tests (archiveBots.integration.test.js)
 // show it for another person. Each test makes its own bot, its direct chat and a routine there, and deletes them. Run
 // with: vibe64-helper playwright --target test-app test tests/e2e/archive-bots.spec.ts
-test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
@@ -30,6 +29,18 @@ async function openArchived(page: Page) {
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 const shot = (page: Page, info: TestInfo, name: string) => keepShot(page, info.outputPath(name), { animations: "disabled" });
+
+/**
+ * The day the server recorded the bot's archive (`archived_at`), as the page writes it in the person's language
+ * (archiveBot.js): `day` with its year ("23 Dec 2026", in "Archived by you on …"), `left` without it, as this year's
+ * ("Bot · left 23 Dec").
+ */
+async function archivedDays(page: Page, archivedAt: Date) {
+  return page.evaluate((at) => ({
+    day: new Intl.DateTimeFormat(navigator.language, { day: "numeric", month: "short", year: "numeric" }).format(new Date(at)),
+    left: new Intl.DateTimeFormat(navigator.language, { day: "numeric", month: "short" }).format(new Date(at))
+  }), archivedAt.toISOString());
+}
 
 /**
  * A bot of the fixtures' home made for one test: its direct chat with the person, past its introduction, with two
@@ -50,6 +61,7 @@ async function botWithRoutine(page: Page) {
     cron: "0 8 * * *", timezone: "UTC", instructions: "Say what's left", enabled: true, next_run_at: knex.raw("now() + interval '1 day'")
   }).returning("*");
   const routineEnabled = async () => (await knex("bot_routines").where({ id: routine.id }).first()).enabled;
+  const archivedAt = async (): Promise<Date> => (await knex("bots").where({ id: bot.id }).first()).archived_at;
   const remove = async () => {
     // Every page left first, as deleteBot leaves its own.
     for (const open of page.context().pages()) if (open.url() !== "about:blank") await open.goto("about:blank");
@@ -59,7 +71,7 @@ async function botWithRoutine(page: Page) {
       await knex.destroy();
     }
   };
-  return { id: bot.id, name: bot.name, chatId: bot.chatId, api, routineEnabled, remove };
+  return { id: bot.id, name: bot.name, chatId: bot.chatId, api, routineEnabled, archivedAt, remove };
 }
 
 test("a bot archived from its card leaves Bots for Archived bots on another page too, and Resume brings it back", async ({ page }, testInfo) => {
@@ -95,19 +107,20 @@ test("a bot archived from its card leaves Bots for Archived bots on another page
   const archived = page.waitForResponse((response) => new URL(response.url()).pathname === `/api${HOME}/bots/${bot.id}/archive`);
   await question.getByRole("button", { name: "Archive" }).click();
   expect((await archived).status()).toBe(200);
+  const { day, left } = await archivedDays(page, await bot.archivedAt());
 
   // Here: off Bots, under Archived bots, saying when it left; its card says who archived it and when, with Resume.
   await expect(botRow(page, bot.name)).toHaveCount(0);
   await openArchived(page);
-  await expect(archivedRow(page)).toHaveAttribute("title", new RegExp(`^${bot.name}\\nBot · left `, "u"));
-  await expect(section).toContainText("Archived by you on");
+  await expect(archivedRow(page)).toHaveAttribute("title", `${bot.name}\nBot · left ${left}`);
+  await expect(section).toContainText(`Archived by you on ${day}`);
   await expect(section).toContainText("Its routines and watches stay paused when it's resumed.");
   await expect(section.getByRole("button", { name: `Resume ${bot.name}` })).toBeVisible();
   await lightAndDarkShots(page, testInfo, "archived");
 
   // On the other page, at once: its direct chat read-only and kept, with the line where its routine paused.
   await expect(banner(other)).toContainText(`${bot.name} has left`);
-  await expect(banner(other)).toContainText("Archived by you on");
+  await expect(banner(other)).toContainText(`Archived by you on ${day}`);
   await expect(banner(other)).toContainText("Resume it to talk again.");
   await expect(shell.composer(other)).toHaveCount(0);
   await expect(shell.chat(other).getByText("Noted: 500 for the month."), "its chat is kept").toBeVisible();
@@ -135,17 +148,18 @@ test("on a phone an archived bot is under Archived bots in the drawer, its row o
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await bot.api.post(`/bots/${bot.id}/archive`);
   await openShell(page);
+  const { day, left } = await archivedDays(page, await bot.archivedAt());
   await page.getByRole("button", { name: "Your chats" }).click();
   await openArchived(page);
   const archived = archivedList(page).getByRole("button", { name: `${bot.name}, archived`, exact: true });
-  await expect(archived).toHaveAttribute("title", new RegExp(`^${bot.name}\\nBot · left `, "u"));
+  await expect(archived).toHaveAttribute("title", `${bot.name}\nBot · left ${left}`);
 
   // Its row opens its card, which says it has left. Its direct chat, by its address (an archived bot's chat isn't in
   // Bots): read-only, the banner within the phone's width.
   await archived.click();
-  await expect(shell.botCard(page, bot.name).getByText(/^Bot · left /u)).toBeVisible();
+  await expect(shell.botCard(page, bot.name).getByText(`Bot · left ${left}`, { exact: true })).toBeVisible();
   await page.goto(`${HOME}?chat=${bot.chatId}`);
-  await expect(banner(page)).toContainText("Archived by you on");
+  await expect(banner(page)).toContainText(`Archived by you on ${day}`);
   await expect(shell.composer(page)).toHaveCount(0);
   const box = (await banner(page).boundingBox())!;
   expect(box.x + box.width, "the banner fits the phone's width").toBeLessThanOrEqual(390);

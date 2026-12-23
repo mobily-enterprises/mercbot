@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import test, { after, beforeEach } from "node:test";
+import test, { after } from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
 import { createRetention } from "../../packages/account/src/server/retention.js";
@@ -14,7 +14,8 @@ import { PICTURE } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { planOf, statementsDuring } from "../support/queryCount.mjs";
+import { planReads } from "../support/planReads.mjs";
+import { planOf } from "../support/queryCount.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
@@ -43,43 +44,7 @@ async function homes(cleanup, count) {
   return ids;
 }
 
-/** Inserts rows a thousand at a time. */
-async function insertAll(table, rows) {
-  for (let from = 0; from < rows.length; from += 1000) await knex(table).insert(rows.slice(from, from + 1000));
-}
-
-/** The one statement `work` sends that `matching` matches. */
-async function sentOnce(work, matching) {
-  const sent = await statementsDuring(knex, work, matching);
-  assert.equal(sent.length, 1, sent.map(({ sql }) => sql).join("\n"));
-  return sent[0];
-}
-
-// The test's plans, as their SQL and their nodes, for its failure's message.
-const planned = [];
-beforeEach(() => {
-  planned.length = 0;
-});
-/** What a node returned and removed, times its loops. */
-const rowsOf = (node) => ((node["Actual Rows"] || 0) + (node["Rows Removed by Filter"] || 0) + (node["Rows Removed by Index Recheck"] || 0)) * (node["Actual Loops"] || 1);
-/** A plan's nodes as lines: each one's type, its table or index, and the rows it read. */
-const nodeLines = (node, depth = 0) => [
-  `${"  ".repeat(depth)}${node["Node Type"]} ${node["Index Name"] || node["Relation Name"] || ""} ${rowsOf(node)}`,
-  ...(node.Plans || []).flatMap((child) => nodeLines(child, depth + 1))
-];
-/**
- * The rows a plan's scans read from its tables (planOf's rowsRead without a bitmap's index entries, which its heap scan
- * reads again): the same whether PostgreSQL walks the index or makes a bitmap of it, which it picks by its statistics.
- */
-const tableRows = (node) => (node["Relation Name"] && node["Node Type"] !== "ModifyTable" ? rowsOf(node) : 0)
-  + (node.Plans || []).reduce((sum, child) => sum + tableRows(child), 0);
-/** What a plan read: its indexes, and its tables' rows. */
-const readOf = (plan) => {
-  planned.push([plan.sql, ...nodeLines(plan.plan)].join("\n"));
-  return [[...plan.indexes], tableRows(plan.plan)];
-};
-/** The test's plans, for its failure's message. */
-const plans = () => planned.join("\n\n");
+const { insertAll, sent, readOf, plans } = planReads(knex);
 
 test("a home's internet days older than two weeks are found by ix_internet_days_day, its 3 beside 56 days kept as beside 2,156", async (context) => {
   const cleanup = cleanupStack(context);
@@ -95,7 +60,7 @@ test("a home's internet days older than two weeks are found by ix_internet_days_
     await knex.raw("vacuum analyze internet_days");
     let count = null;
     // The removal first reads which days are old, then deletes those.
-    const read = await sentOnce(async () => (count = await usage.removeOld()), /^\s*select\b[\s\S]*from "internet_days"[\s\S]*"day" < /iu);
+    const [read] = await sent(async () => (count = await usage.removeOld()), /^\s*select\b[\s\S]*from "internet_days"[\s\S]*"day" < /iu);
     const left = Number((await knex("internet_days").where({ workspace_id: homeId }).count({ n: "*" }))[0].n);
     await old();
     const plan = readOf(await planOf(knex, read));
@@ -124,7 +89,7 @@ test("recurring tasks' days older than 13 months are found by ix_usage_tasks_dai
     await old();
     await knex.raw("vacuum analyze usage_tasks_daily");
     let count = null;
-    const write = await sentOnce(async () => (count = await retention.dropOldTaskDays()), /^\s*delete\b[\s\S]*usage_tasks_daily/iu);
+    const [write] = await sent(async () => (count = await retention.dropOldTaskDays()), /^\s*delete\b[\s\S]*usage_tasks_daily/iu);
     const left = Number((await knex("usage_tasks_daily").where({ workspace_id: homeId }).where("day", "<", "2025-12-01").count({ n: "*" }))[0].n);
     await old();
     const read = readOf(await planOf(knex, write));
@@ -166,7 +131,7 @@ test("the media checks whose time has come are taken through ix_media_checks_due
     await due();
     await knex.raw("vacuum analyze media_checks");
     let taken = null;
-    const claim = await sentOnce(async () => (taken = await checks.sweep()), /\bskip locked\b/iu);
+    const [claim] = await sent(async () => (taken = await checks.sweep()), /\bskip locked\b/iu);
     const left = Number((await knex("media_checks").where({ workspace_id: homeId }).whereRaw("check_after <= now()").count({ n: "*" }))[0].n);
     await due();
     const read = readOf(await planOf(knex, claim));

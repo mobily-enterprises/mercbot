@@ -11,7 +11,7 @@ import { FINISH_ROUNDS, expectReadable, inEachSchemeAndWidth, settledScreen, sti
 // Apps and their data, each Settings section), account settings, help, the templates and the dialogs a person opens
 // from the shell, and a home of the test's own for a room's messages, its details and a member's card. A dialog's
 // texts are read in the dialog: what lies under its scrim is the screen it opened over, read on its own.
-// Run with: vibe64-helper playwright --target test-app test tests/e2e/screens-contrast.spec.ts
+// Run with: vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/screens-contrast.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

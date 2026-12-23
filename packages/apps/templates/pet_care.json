@@ -894,6 +894,7 @@
                   "table": "pet_care_events",
                   "action": "create",
                   "values": {
+                    "pet": "Biscuit",
                     "kind": "Weigh-in",
                     "weight_kg": 12.4
                   }

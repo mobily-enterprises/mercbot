@@ -3,9 +3,9 @@ import { elements } from "./ssrRendered.js";
 import { renderedWithPresses } from "./ssrPresses.js";
 import { nextTurn } from "./settle.js";
 
-// The + in an app's chat's header (AppBotChat.vue) brings another of the home's bots in: its menu says the home's bots
-// are loading until they are in, and that there are none to bring in when every one is in the chat already; and with
-// GUEST_LIMIT (2) bots in besides the app's own there is no + at all. The chat routes are stand-ins; the menu is drawn
+// The + in an app's chat's header (AppBotChat.vue) brings another of the home's bots in: its menu offers the home's bots
+// not in the chat yet, and with GUEST_LIMIT (2) bots in besides the app's own there is no + at all. Its rows while the
+// home's bots load, and when there are none to bring in, are appBotChatBringMenu.vitest.js's. The chat routes are stand-ins; the menu is drawn
 // in place, as it is once open.
 const world = vi.hoisted(() => ({ bots: [] }));
 vi.mock("vuetify/components/VMenu", async () => {
@@ -41,14 +41,6 @@ const items = (drawn) => drawn.filter((each) => each.name === "VListItem").map((
 const plus = (html) => elements(html, /aria-label="Bring another bot into this chat"/u).length;
 
 describe("the + in an app's chat", () => {
-  it("says the home's bots are loading until they are in", async () => {
-    expect(items((await open([PANTRY], null)).drawn)).toEqual([["Loading the home's bots…", true]]);
-  });
-
-  it("says there are no other bots to bring in when every one is in the chat", async () => {
-    expect(items((await open([PANTRY, MERCBOT], [{ id: "7", name: "Pantry" }, { id: "1", name: "Mercbot" }])).drawn)).toEqual([["No other bots to bring in", true]]);
-  });
-
   it("offers the home's bots not in the chat yet", async () => {
     expect(items((await open([PANTRY], [{ id: "7", name: "Pantry" }, { id: "1", name: "Mercbot" }])).drawn)).toEqual([["Mercbot", false]]);
   });

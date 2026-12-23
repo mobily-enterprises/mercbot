@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
-import { promiseSteps } from "./settle.js";
+import { promiseSteps, nextTurn } from "./settle.js";
 import { stubGlobalForFile } from "./fileGlobals.js";
 
 // The home's apps changed (mercbot:apps-changed): every change to an app that the sidebar's pinned apps and BotApp
@@ -92,7 +92,8 @@ describe("an app's details tell the page its apps changed", () => {
 
   it("when it's pinned from there", async () => {
     const panel = bareMount(AppDetailsPanel, { loaded, home: "home" });
-    await vi.waitFor(() => expect(panel.setup.pins).toEqual([]));
+    await nextTurn();
+    expect(panel.setup.pins).toEqual([]);
     expect(await tellsWhile(() => panel.setup.togglePin())).toEqual(["mercbot:apps-changed"]);
     panel.unmount();
   });

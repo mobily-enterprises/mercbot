@@ -69,8 +69,11 @@ describe("turning notifications on", () => {
     vi.useFakeTimers();
     const app = await browserWith(pushClientWith({ enabling: () => new Promise(() => {}) }));
     const asking = app.allowNotifications();
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(await asking).toBe("unavailable");
+    const PENDING = Symbol("pending");
+    await vi.advanceTimersByTimeAsync(19_999);
+    const before = await Promise.race([asking, Promise.resolve(PENDING)]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([before, await asking]).toEqual([PENDING, "unavailable"]);
   });
 
   it("leaves no 20-second wait behind once the device answered, allowed, refused or failed", async () => {

@@ -25,22 +25,24 @@ async function claims(context, slug) {
   return { ...app, sam, lyon, hotel, markers, putAway };
 }
 
+// The three refusals change nothing, so they are tried in turn on one install.
 test("on Expense claims a claimant doesn't put away an item of an approved claim", async (context) => {
-  const { gate, sam, hotel, putAway } = await claims(context, "expenses-put-away-one");
-  await assert.rejects(gate.markObsolete(sam, "expense_items", hotel.id), APPROVED);
-  assert.equal(await putAway(hotel.id), false);
-});
+  const { gate, sam, hotel, markers, putAway } = await claims(context, "expenses-put-away-refused");
 
-test("on Expense claims a claimant doesn't put away items of an approved claim several at once", async (context) => {
-  const { gate, sam, hotel, markers, putAway } = await claims(context, "expenses-put-away-many");
-  await assert.rejects(gate.markObsoleteMany(sam, "expense_items", [markers.id, hotel.id]), APPROVED);
-  assert.deepEqual([await putAway(markers.id), await putAway(hotel.id)], [false, false], "all or none");
-});
+  await context.test("one", async () => {
+    await assert.rejects(gate.markObsolete(sam, "expense_items", hotel.id), APPROVED);
+    assert.equal(await putAway(hotel.id), false);
+  });
 
-test("on Expense claims a claimant's change of many records doesn't put away an item of an approved claim", async (context) => {
-  const { gate, sam, hotel, putAway } = await claims(context, "expenses-put-away-sheet");
-  assert.deepEqual(await gate.changeRecords(sam, "expense_items", [{ id: hotel.id, obsolete: true }]), { changed: 0, obsolete: 0, checked: 0, errors: [{ row: 2, message: APPROVED.message }] });
-  assert.equal(await putAway(hotel.id), false);
+  await context.test("several at once", async () => {
+    await assert.rejects(gate.markObsoleteMany(sam, "expense_items", [markers.id, hotel.id]), APPROVED);
+    assert.deepEqual([await putAway(markers.id), await putAway(hotel.id)], [false, false], "all or none");
+  });
+
+  await context.test("by a change of many records", async () => {
+    assert.deepEqual(await gate.changeRecords(sam, "expense_items", [{ id: hotel.id, obsolete: true }]), { changed: 0, obsolete: 0, checked: 0, errors: [{ row: 2, message: APPROVED.message }] });
+    assert.equal(await putAway(hotel.id), false);
+  });
 });
 
 test("on Expense claims an owner puts away an item of an approved claim", async (context) => {

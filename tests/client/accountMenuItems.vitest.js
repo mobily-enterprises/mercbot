@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-import { parse } from "@vue/compiler-sfc";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
 import { bareMount, bareMountChild } from "./bareMount.js";
+import { mountedForKeys } from "./keyPresses.js";
 import { promiseSteps } from "./settle.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
 import { rendered } from "./ssrRendered.js";
@@ -220,9 +219,14 @@ describe("the person's picture on the account button", () => {
   });
 
   it("gives way when the browser says it failed to load", () => {
-    const source = readFileSync(new URL("../../src/components/mercbot/MercbotAccountMenu.vue", import.meta.url), "utf8");
-    const template = parse(source).descriptor.template.content;
-    expect(/<img v-if="showsPicture" class="mb-account__picture"[^>]*@error="pictureFailed">/u.test(template)).toBe(true);
+    // The menu drawn as its button alone, its activator, which is where the picture is.
+    const MercbotMenu = { setup: (_props, { slots }) => () => slots.activator?.({ props: {} }) };
+    const menu = mountedForKeys(MercbotAccountMenu, new URL("../../src/components/mercbot/MercbotAccountMenu.vue", import.meta.url), { ...PROPS, picture: "/p/1.png" }, { MercbotMenu });
+    const before = menu.setup.showsPicture;
+    menu.fireOn("mb-account__picture", "onError", {});
+    const after = menu.setup.showsPicture;
+    menu.unmount();
+    expect([before, after]).toEqual([true, false]);
   });
 });
 

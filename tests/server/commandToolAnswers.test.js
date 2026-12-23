@@ -158,3 +158,68 @@ test("a command's card asked in work another bot asked for runs it with the chat
   await ACTIONS.run_command.run({ files, place: { homeId: "1" }, botId: "3", chatBotId: "11", userId: "7", call: {} }, { ...DELETING, onlyReads: true });
   assert.deepEqual(started[0].readOnly, ["chat", "shared"]);
 });
+
+// A command's card answered yes may no longer be runnable: each refusal is a line in the chat saying why, and nothing
+// runs. `shell` answers as the files' shell; `github` as the integrations' GitHub connection, for a command naming one.
+function refusedRun({ available = true, start = { status: "done", run: "9", exitCode: 0, output: "" }, chatBotId = "11", github = null, allows = true } = {}) {
+  const started = [];
+  const files = { shell: { available: () => available, start: async (options) => (started.push(options), start) } };
+  const context = {
+    files, place: { homeId: "1" }, botId: "3", chatBotId, userId: "7", call: {},
+    bots: { get: async () => ({ name: "Ada" }) },
+    integrations: { connections: { github } },
+    githubRepos: { allows: async () => allows }
+  };
+  return { started, run: (args) => ACTIONS.run_command.run(context, { ...DELETING, ...args }) };
+}
+const refusal = (reason) => ({
+  kind: "event",
+  role: "system",
+  body: { text: "Didn't run the command: Deleting fridge-note.txt", detail: `Didn't run the command: Deleting fridge-note.txt. ${reason} Nothing ran.` }
+});
+const GITHUB = Object.freeze({
+  installUrl: () => "https://github.example/apps/mercbot/installations/new",
+  repository: async () => ({ repository: { id: 42, fullName: "ada/shop", write: true } }),
+  commandKey: async () => ({ token: "ghs_test", revoke: async () => {} }),
+  botLogin: () => "mercbot[bot]"
+});
+
+test("a command's card answered yes says it didn't run when the server has no command line", async () => {
+  const { started, run } = refusedRun({ available: false });
+  assert.deepEqual(await run(), refusal("This server has no command line right now."));
+  assert.deepEqual(started, []);
+});
+
+test("a command's card answered yes says it didn't run when the bot has left the chat", async () => {
+  const { started, run } = refusedRun({ chatBotId: null });
+  assert.deepEqual(await run(), refusal("The bot isn't in this chat any more."));
+  assert.deepEqual(started, []);
+});
+
+test("a command's card answered yes says it didn't run when its GitHub repository can't be reached", async () => {
+  const { started, run } = refusedRun({ github: { ...GITHUB, repository: async () => null } });
+  assert.deepEqual(await run({ github: "ada/shop" }), refusal(
+    "ada/shop isn't a repository Mercbot's GitHub App reaches with their GitHub: it doesn't exist, they can't see it, or Mercbot's GitHub App " +
+    "isn't installed on it. They choose its repositories at https://github.example/apps/mercbot/installations/new, then ask again."
+  ));
+  assert.deepEqual(started, []);
+});
+
+test("a command's card answered yes says it didn't run when the bot may no longer use its GitHub repository", async () => {
+  const { started, run } = refusedRun({ github: GITHUB, allows: false });
+  assert.deepEqual(await run({ github: "ada/shop" }), refusal(
+    "It may no longer use ada/shop: ask it to run the command again, and let it use ada/shop on its card."
+  ));
+  assert.deepEqual(started, []);
+});
+
+test("a command's card answered yes says it didn't run when the command line is busy", async () => {
+  const { started, run } = refusedRun({ start: { status: "busy", error: "Another command is running on this computer." } });
+  assert.deepEqual(await run(), refusal("Another command is running on this computer."));
+  assert.equal(started.length, 1, "the shell was asked, and answered busy");
+});
+
+test("a command's card answered yes says it didn't run when the command line is unavailable", async () => {
+  const { run } = refusedRun({ start: { status: "unavailable", error: "The computer is asleep." } });
+  assert.deepEqual(await run(), refusal("The computer is asleep."));
+});

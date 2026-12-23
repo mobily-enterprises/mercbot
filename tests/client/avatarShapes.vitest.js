@@ -18,7 +18,7 @@ describe("new bot choices (D-44)", () => {
     expect(shapeById("citrus").id).toBe("cloud");
     expect(shapeById(undefined).id).toBe("cloud");
     // A cloud is several puffs; no shape is a single circle.
-    for (const shape of ALL_SHAPES) expect(shape.parts.length, shape.id).toBeGreaterThan(2);
+    expect(ALL_SHAPES.filter((shape) => shape.parts.length < 3).map((shape) => shape.id)).toEqual([]);
   });
 
   it("gives every cloud its own kind of eyes, and a place for the Builder's hat", () => {
@@ -32,7 +32,7 @@ describe("new bot choices (D-44)", () => {
   it("moves only the iris, never the lids and lashes over it", () => {
     for (const style of EYE_STYLES) {
       const eye = eyeParts(36, style);
-      expect(eye.pupil.length, style).toBeGreaterThan(0);
+      expect(eye.pupil.length === 0, `${style} has an iris`).toBe(false);
       // Lids and lashes sit over the iris and stay put.
       expect(eye.pupil.some((part) => part.paint === "body" && part.tag === "path"), style).toBe(false);
     }

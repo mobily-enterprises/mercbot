@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test, { after, beforeEach } from "node:test";
+import test, { after } from "node:test";
 import { startBotRecordsForChecks } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
-import { planOf, statementsDuring } from "../support/queryCount.mjs";
+import { planReads } from "../support/planReads.mjs";
+import { planOf } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The bots' queues, claimed by whichever server looks first, across every home (D-15): people's notifications whose
@@ -40,43 +41,7 @@ async function botsIn(homeId, madeBy, count) {
   return ids;
 }
 
-/** Inserts rows a thousand at a time. */
-async function insertAll(table, rows) {
-  for (let from = 0; from < rows.length; from += 1000) await knex(table).insert(rows.slice(from, from + 1000));
-}
-
-/** The statements `work` sends that `matching` matches, each one. */
-async function sent(work, matching, count = 1) {
-  const statements = await statementsDuring(knex, work, matching);
-  assert.equal(statements.length, count, statements.map(({ sql }) => sql).join("\n"));
-  return statements;
-}
-
-// The test's plans, as their SQL and their nodes, for its failure's message.
-const planned = [];
-beforeEach(() => {
-  planned.length = 0;
-});
-/** What a node returned and removed, times its loops. */
-const rowsOf = (node) => ((node["Actual Rows"] || 0) + (node["Rows Removed by Filter"] || 0) + (node["Rows Removed by Index Recheck"] || 0)) * (node["Actual Loops"] || 1);
-/** A plan's nodes as lines: each one's type, its table or index, and the rows it read. */
-const nodeLines = (node, depth = 0) => [
-  `${"  ".repeat(depth)}${node["Node Type"]} ${node["Index Name"] || node["Relation Name"] || ""} ${rowsOf(node)}`,
-  ...(node.Plans || []).flatMap((child) => nodeLines(child, depth + 1))
-];
-/**
- * The rows a plan's scans read from its tables (planOf's rowsRead without a bitmap's index entries, which its heap scan
- * reads again): the same whether PostgreSQL walks the index or makes a bitmap of it, which it picks by its statistics.
- */
-const tableRows = (node) => (node["Relation Name"] && node["Node Type"] !== "ModifyTable" ? rowsOf(node) : 0)
-  + (node.Plans || []).reduce((sum, child) => sum + tableRows(child), 0);
-/** What a plan read: its indexes, and its tables' rows. */
-const readOf = (plan) => {
-  planned.push([plan.sql, ...nodeLines(plan.plan)].join("\n"));
-  return [[...plan.indexes], tableRows(plan.plan)];
-};
-/** The test's plans, for its failure's message. */
-const plans = () => planned.join("\n\n");
+const { insertAll, sent, readOf, plans } = planReads(knex);
 const CLAIM = /\bskip locked\b/iu;
 
 test("the notifications whose time has come are claimed through ix_push_queue_due, the one due beside 40 waiting as beside 3,040", async (context) => {

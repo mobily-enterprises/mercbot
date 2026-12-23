@@ -115,6 +115,13 @@ describe("Study, as a person uses it once it's published with AI allowed", () =>
       await runner.run(job);
       await jobs.finish(job, "done", { context: home.systemContext.forWorkspace(home.workspaceId) });
     }
+    // Six rounds are more than any step needs: one still with a job due says so here, not in a later, unrelated check.
+    for (let pass = 0; pass < 2; pass += 1) {
+      await earlierTransactionsEnded(knex);
+      await scripts.runDue({ matchChanges: watches.matchChanges });
+    }
+    const left = await jobs.withTransaction({ context: home.systemContext }, (txOptions) => jobs.claimNext(txOptions, 60));
+    assert.equal(left ? `job ${left.id} still due` : null, null, "the study's work didn't finish in 6 rounds");
   };
   const press = async (screen, at, { params = {}, values = {}, row } = {}) =>
     (await runtime.action(ctx, { slug: app.slug, screen, path: at, params, values, ...(row === undefined ? {} : { row }) })).effects;

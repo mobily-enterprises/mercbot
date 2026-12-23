@@ -69,3 +69,11 @@ Test Preview's `.data-test`, else `MERCBOT_DATA_DIR`, else `.data`) and hands th
 else is refused (`mercbot_one_person`); signing out expires the key's cookie. In development (`bin/develop.js`) Vite
 serves the pages and hands `/open`, the API and Socket.IO to the server behind it, passing a request from its own page
 on as from the server's own address, so the gate checks it as it does outside development.
+
+## Proved by
+
+- `tests/server/singleUserGate.test.js` (the Host's 421, the Origin's 403, the key's cookie's 401, sign-in routes 404
+  however escaped, `/open`, and the pass-through paths after their dots resolve)
+- `tests/server/singleUser.integration.test.js`
+- `tests/server/mercbotCommand.test.js` (the `mercbot` command)
+- `tests/server/previewIdentity.test.js` (the Preview's way in)

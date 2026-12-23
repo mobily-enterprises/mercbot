@@ -138,3 +138,13 @@ test("checks that aren't a yes-or-no formula of the record, name a field it lack
   assert.deepEqual(await make([{ when: "=ends < starts", message: " " }]), invalid("bookings's check 1: its message says what is wrong, in at most 200 characters."));
   assert.deepEqual(await make(Array.from({ length: 11 }, () => ENDS_FIRST)), invalid("bookings has 11 checks: a table holds at most 10."));
 });
+
+test("a check naming a field removed since refuses nothing, and saves go on", async (context) => {
+  const { home, actor, ctx, gate, field } = await homeWith(context, { ...BOOKINGS, checks: [{ when: "=ends < starts", message: ENDS_FIRST.message }] });
+  const ends = field("ends");
+  await home.apps.apps.removeField(actor, ends, home.options);
+  const [table] = await home.apps.registry.loadTables(home.options);
+  assert.deepEqual(tableChecksByNames(table), [{ when: `=${ends} < starts`, message: ENDS_FIRST.message }]);
+  const booking = await gate.create(ctx, "bookings", { guest: "Ada", starts: "2027-03-10" });
+  assert.deepEqual([booking[field("guest")], booking[field("starts")], await gate.count(ctx, "bookings")], ["Ada", "2027-03-10", 1]);
+});

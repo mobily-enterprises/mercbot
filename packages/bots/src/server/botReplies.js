@@ -326,7 +326,7 @@ export function createBotReplies({
     const remembers = !routineRun && !briefOnly && !discussion;
     const secrets = turns.turnSecrets(call);
     const {
-      run, builds, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown
+      run, builds, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app, chatsShown, sharedStarts
     } = await turns.turnTools(seat, {
       timeZone,
       language,
@@ -472,6 +472,7 @@ export function createBotReplies({
           signal: stops.signal ?? discussion?.signal,
           ...discussion?.model,
           onReasoning,
+          sharedStarts,
           ...role
         }
       ));
@@ -494,7 +495,8 @@ export function createBotReplies({
         const steps = withoutClosingWords(transcript);
         const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: replyText, transcript: steps, ...(prompt ? { trigger: prompt } : {}) } };
         const asked = `${check}\n\n${ONLY_WHAT_WAS_ASKED}`;
-        const next = await reply(bot, [...seen, sofar], stops.tools, state, asked, { summary, signal: stops.signal, onReasoning, ...role });
+        const options = { summary, signal: stops.signal, onReasoning, sharedStarts, ...role };
+        const next = await reply(bot, [...seen, sofar], stops.tools, state, asked, options);
         await line.writing();
         // The words the second pass read are kept where it read them, so the next turn replays it as it was (D-190).
         return { ...next, transcript: [...steps, { role: "user", content: asked }, ...next.transcript] };

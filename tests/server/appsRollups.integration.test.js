@@ -158,7 +158,7 @@ test("a roll-up's cost and its start", async (context) => {
   await context.test("a change costs the same however many lines its invoice has", async () => {
     const [smallLine] = (await gate.read(ctx, "lines", { page: { size: 1 } })).records;
     const bigLine = (await gate.read(ctx, "lines", { page: { size: 1, number: 200 } })).records[0];
-    assert.equal(bigLine[ids.invoice].id, big.id);
+    assert.deepEqual([smallLine[ids.invoice].id, bigLine[ids.invoice].id], [small.id, big.id], "one line of each invoice");
     const change = async (line) => queriesDuring(knex, () => gate.update(ctx, "lines", line.id, { amount: 200 }));
     assert.equal(await change(bigLine), await change(smallLine), "a line of a 300-line invoice costs what a 3-line one's does");
     assert.equal((await read("invoices", big.id)).total, 30100);

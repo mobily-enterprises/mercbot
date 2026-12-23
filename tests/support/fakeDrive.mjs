@@ -1,16 +1,17 @@
-import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { rmSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
-import { promisify } from "node:util";
+import { testCertificates } from "./standInInternet.mjs";
 
 // A stand-in for Google Drive's own API (v3) and Google's token endpoint, for the tests of a home's files kept in
 // Google Drive (D-26, D-80) and the Test Preview. It keeps its files in memory and answers what Mercbot and rclone's
 // Drive backend ask:
-// - GET /drive/v3/files?q=… (the clauses rclone and Mercbot write: trashed, 'id' in parents, name, mimeType),
+// - GET /drive/v3/files?q=… (the clauses rclone and Mercbot write: trashed, 'id' in parents, name, mimeType; any
+//   other clause is a 500 naming it),
 //   GET …/files/:id (with ?alt=media the bytes, with Range), POST /drive/v3/files (a folder or an empty file),
 //   PATCH …/files/:id (rename, move with addParents/removeParents, to the bin, modified time), DELETE …/files/:id,
 //   GET /drive/v3/about (the quota); what's in a folder in the bin is in the bin too, as in Google Drive;
@@ -25,28 +26,36 @@ import { promisify } from "node:util";
 // came with is kept (`keysUsed`).
 // Mercbot calls it on its plain http address (`url`). rclone's Drive backend always calls https://www.googleapis.com,
 // so in tests it goes through `proxy`, a CONNECT proxy that answers for that name with a certificate from a test
-// authority (`caFile`, which rclone is told to trust): the same stand-in behind it. Making those needs openssl.
+// authority (`caFile`, which rclone is told to trust): the same stand-in behind it. Making those needs openssl, and they
+// are made once in a process, for every stand-in it starts.
 
 const FOLDER = "application/vnd.google-apps.folder";
 /** The Google app the stand-in knows unless it's started with another: a copy's GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. */
 export const STAND_IN_GOOGLE_CLIENT = Object.freeze({ id: "stand-in-google-client", secret: "stand-in-google-client-secret" });
-const run = promisify(execFile);
 
 /** A test authority and a certificate for www.googleapis.com signed by it, in a folder of their own. */
-async function certificates() {
+async function makeCertificates() {
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-drive-ca-"));
-  const file = (name) => path.join(dir, name);
-  const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"];
-  await run("openssl", ["req", "-x509", ...ec, "-keyout", file("ca.key"), "-out", file("ca.pem"), "-days", "2", "-subj", "/CN=Mercbot test authority",
-    "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign"]);
-  await run("openssl", ["req", ...ec, "-keyout", file("leaf.key"), "-out", file("leaf.csr"), "-subj", "/CN=www.googleapis.com"]);
-  await writeFile(file("leaf.ext"), "subjectAltName=DNS:www.googleapis.com\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n");
-  await run("openssl", ["x509", "-req", "-in", file("leaf.csr"), "-CA", file("ca.pem"), "-CAkey", file("ca.key"), "-CAcreateserial",
-    "-out", file("leaf.pem"), "-days", "2", "-extfile", file("leaf.ext")]);
-  return { dir, caFile: file("ca.pem"), key: await readFile(file("leaf.key")), cert: await readFile(file("leaf.pem")) };
+  // Kept for the process's every stand-in, and removed as it exits.
+  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+  return testCertificates(dir, "www.googleapis.com");
 }
 
-/** The clauses of a Drive search (`q`), as a function of a file: and, or, not, brackets and the comparisons used. */
+let made = null;
+/** The process's test authority and certificate, made by its first stand-in with a proxy. */
+const certificates = () => {
+  made ??= makeCertificates().catch((error) => {
+    made = null;
+    throw error;
+  });
+  return made;
+};
+
+/**
+ * The clauses of a Drive search (`q`), as a function of a file: and, or, not, brackets and the clauses rclone and
+ * Mercbot write (name, mimeType and trashed compared with = or !=, and 'id' in parents). Any other clause throws, so the
+ * listing fails (500) rather than answering as if nothing matched.
+ */
 function compileQuery(text) {
   const tokens = [];
   const pattern = /\s*(?:(\()|(\))|'((?:\\.|[^'\\])*)'|(!=|=|<=|>=|<|>)|([A-Za-z_][\w.]*))/gyu;
@@ -62,7 +71,10 @@ function compileQuery(text) {
   let at = 0;
   const peek = () => tokens[at];
   const word = (value) => peek()?.kind === "word" && peek().value.toLowerCase() === value;
-  const fieldOf = (file, name) => (name === "name" ? file.name : name === "mimeType" ? file.mimeType : name === "trashed" ? file.trashed : undefined);
+  const FIELDS = ["name", "mimeType", "trashed"];
+  const unknown = (what) => {
+    throw new Error(`The stand-in Drive doesn't answer ${what} in a search: ${text}`);
+  };
   const valueOf = (token) => (token.kind === "string" ? token.value : token.value === "true" ? true : token.value === "false" ? false : token.value);
   function clause() {
     if (peek()?.kind === "(") {
@@ -79,13 +91,15 @@ function compileQuery(text) {
     const left = tokens[at++];
     if (left.kind === "string" && word("in")) {
       at += 1;
-      const field = tokens[at++].value;
-      return (file) => (field === "parents" ? file.parents.includes(left.value) : false);
+      const field = tokens[at++]?.value;
+      if (field !== "parents") unknown(`'…' in ${field}`);
+      return (file) => file.parents.includes(left.value);
     }
-    const op = tokens[at++].value;
+    if (left?.kind !== "word" || !FIELDS.includes(left.value)) unknown(`the field ${left?.value}`);
+    const op = tokens[at++]?.value;
+    if (op !== "=" && op !== "!=") unknown(`${left.value} ${op}`);
     const right = valueOf(tokens[at++]);
-    const compare = (value) => (op === "=" ? value === right : op === "!=" ? value !== right : false);
-    return (file) => compare(fieldOf(file, left.value));
+    return op === "=" ? (file) => file[left.value] === right : (file) => file[left.value] !== right;
   }
   function expression() {
     let result = clause();
@@ -383,10 +397,8 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
   let proxyServer = null;
   let proxy = "";
   let caFile = "";
-  let certDir = "";
   if (withProxy) {
     const made = await certificates();
-    certDir = made.dir;
     caFile = made.caFile;
     proxyServer = http.createServer((_request, response) => response.writeHead(405).end());
     proxyServer.on("connect", (request, socket) => {
@@ -464,7 +476,6 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
       server.closeAllConnections?.();
       proxyServer?.closeAllConnections?.();
       await Promise.all([new Promise((resolve) => server.close(resolve)), proxyServer && new Promise((resolve) => proxyServer.close(resolve))]);
-      if (certDir) await rm(certDir, { recursive: true, force: true });
     }
   };
 }

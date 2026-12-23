@@ -56,3 +56,16 @@ test("a long piece splits into parts of at most 2,400 characters, at paragraphs,
   assert.equal(partSource("Staff handbook", { position: 12, pages: "40-41", heading: "Returns" }), "«Staff handbook», part 12, pages 40-41 (Returns)");
   assert.equal(partSource("Notes", { position: 3, pages: "", heading: "" }), "«Notes», part 3");
 });
+
+test("a PDF's plain heading lines start parts; a sentence starting \"Part of\" is not a heading", () => {
+  const text = [
+    "Part IV\n\nWhat the shop promises.",
+    "Part of the warranty covers the battery for two years.\n\nSection 2.1\n\nHow to return an item.",
+    "Appendix A: Forms\n\nThe returns form."
+  ].join("\f");
+  assert.deepEqual(splitIntoParts(text), [
+    { position: 1, heading: "Part IV", pages: "1-2", text: "Part IV\n\nWhat the shop promises.\n\nPart of the warranty covers the battery for two years." },
+    { position: 2, heading: "Section 2.1", pages: "2", text: "Section 2.1\n\nHow to return an item." },
+    { position: 3, heading: "Appendix A: Forms", pages: "3", text: "Appendix A: Forms\n\nThe returns form." }
+  ]);
+});

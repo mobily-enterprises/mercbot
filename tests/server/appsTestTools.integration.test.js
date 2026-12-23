@@ -43,8 +43,7 @@ test("the Builder's test tools", async (context) => {
   const run = (tool, input) => tool.execute(input, {});
 
   const plain = turn(false);
-  const attempted = [];
-  const builder = turn(true, attempted);
+  const builder = turn(true);
   await context.test("only the Builder has the test tools", async () => {
     assert.deepEqual(["appTestSave", "appTestRun"].map((name) => name in plain), [false, false], "only the Builder has them");
     assert.deepEqual(["appTestSave", "appTestRun"].map((name) => name in builder), [true, true]);
@@ -128,10 +127,12 @@ test("the Builder's test tools", async (context) => {
     assert.deepEqual((await apps.apps.get("pantry", { version: "draft" }, call)).definition.tests, []);
   });
   await context.test("every call of a changing tool is noted for the reply check, refused ones too", async () => {
-    assert.deepEqual(attempted, [
-      "table_create", "app_create", "app_test_save", "app_save_draft", "app_test_save", "app_test_save", "app_test_save", "app_test_save", "app_test_save",
-      "app_test_save", "app_save_draft", "app_save_draft", "app_save_draft", "app_save_draft"
-    ], "every call of a changing tool is noted for the reply check, refused ones too");
+    const attempted = [];
+    const noting = turn(true, attempted);
+    const refused = await run(noting.appTestSave, { slug: "pantry", name: "Typing milk", steps: [{ press: "Remove", expect: { notify: "x" } }] });
+    assert.equal(refused.status, "not saved");
+    assert.equal((await run(noting.tableCreate, { key: "notes", fields: [{ key: "text", type: "text" }] })).status, "created");
+    assert.deepEqual(attempted, ["app_test_save", "table_create"]);
   });
 
   // An app saved before every screen below the top level had to name its parent (D-211): keeping a test and running

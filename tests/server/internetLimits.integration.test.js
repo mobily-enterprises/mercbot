@@ -68,11 +68,8 @@ async function setup(context) {
   return { cleanup, knex, home, other, bot, second, away, usage, dayRow, inHome, internetDays: resources.internetDays };
 }
 
-/**
- * A stand-in that sends `bytes` to whoever connects, in 16 KB pieces, then ends: as fast as it can, or with `pauseMs`
- * after each piece, as a far website sends.
- */
-async function sender(cleanup, bytes, { pauseMs = 0 } = {}) {
+/** A stand-in that sends `bytes` to whoever connects, in 16 KB pieces, as fast as it can, then ends. */
+async function sender(cleanup, bytes) {
   const server = net.createServer((socket) => {
     socket.on("error", () => {});
     let left = bytes;
@@ -81,7 +78,6 @@ async function sender(cleanup, bytes, { pauseMs = 0 } = {}) {
       while (left > 0 && !socket.destroyed) {
         left -= piece.length;
         const wrote = socket.write(left >= 0 ? piece : piece.subarray(0, piece.length + left));
-        if (pauseMs) return setTimeout(more, pauseMs);
         if (!wrote) return socket.once("drain", more);
       }
       socket.end();
@@ -364,22 +360,31 @@ test("64 MB waiting is written at once, without waiting for the 10 s", async (co
   await meter.close();
 });
 
-test("Settings → Spending reads the home's day, and days older than two weeks go", async (context) => {
+/** The home's days in internet_days: today's, one 16 days old and one 14 days old. */
+async function homeDays(knex, home) {
+  const days = { today: DAY, old: "2026-02-27", recent: "2026-03-01" };
+  await knex("internet_days").insert([
+    { workspace_id: home, day: days.today, bytes_in: 3 * MB, bytes_out: MB, connections: 12 },
+    { workspace_id: home, day: days.old, bytes_in: 1, bytes_out: 0, connections: 1 },
+    { workspace_id: home, day: days.recent, bytes_in: 1, bytes_out: 0, connections: 1 }
+  ]);
+  return days;
+}
+
+test("Settings → Spending reads the home's figures for today and its limits", async (context) => {
   const { knex, home, usage, inHome } = await setup(context);
   const records = usage({ limits: { homeDay: 5 * MB } });
-  const [today, old, recent] = [DAY, "2026-02-27", "2026-03-01"];
-  await knex("internet_days").insert([
-    { workspace_id: home, day: today, bytes_in: 3 * MB, bytes_out: MB, connections: 12 },
-    { workspace_id: home, day: old, bytes_in: 1, bytes_out: 0, connections: 1 },
-    { workspace_id: home, day: recent, bytes_in: 1, bytes_out: 0, connections: 1 }
-  ]);
-  const figures = await records.today(inHome(home), home);
-  assert.deepEqual({ ...figures, startsAgainAt: undefined }, {
-    day: today, received: 3 * MB, sent: MB, connections: 12, homeDay: 5 * MB, commandIn: 2048 * MB, commandOut: 200 * MB, perMinute: 120,
-    startsAgainAt: undefined
+  await homeDays(knex, home);
+  assert.deepEqual(await records.today(inHome(home), home), {
+    day: DAY, received: 3 * MB, sent: MB, connections: 12, homeDay: 5 * MB, commandIn: 2048 * MB, commandOut: 200 * MB, perMinute: 120,
+    startsAgainAt: "2026-03-15T00:00:00.000Z"
   });
-  assert.equal(figures.startsAgainAt, "2026-03-15T00:00:00.000Z");
-  await records.removeOld();
+});
+
+test("days older than two weeks go, and the others stay", async (context) => {
+  const { knex, home, usage } = await setup(context);
+  const { today, recent } = await homeDays(knex, home);
+  await usage().removeOld();
   const kept = await knex("internet_days").where({ workspace_id: home }).orderBy("day").select(knex.raw("day::text AS day"));
   assert.deepEqual(kept.map((row) => row.day), [recent, today]);
 });

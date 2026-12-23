@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stylesOf } from "./componentStyles.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { renderedWithPresses, pressOf } from "./ssrPresses.js";
 import { renderAppText } from "../../src/components/mercbot/richText.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import AppCode from "../../src/components/apps/AppCode.vue";
 import AppNode from "../../src/components/apps/AppNode.vue";
 
 // An app's words without CSS (D-334): a text part in Markdown, through the chat's own renderer held to a safe subset
@@ -13,14 +14,12 @@ const draw = async (node) => renderedWithPresses(AppNode, { node, path: "content
 const html = async (node) => (await draw(node)).html;
 const words = (drawn) => drawn.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
 const link = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-/** The declarations of the rule whose selector is `selector`. */
-function rule(css, selector) {
-  const found = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].find(([, selectors]) => selectors.split(",").some((one) => one.replace(/\s+/gu, " ").trim() === selector));
-  return found ? Object.fromEntries(found[2].split(";").map((line) => line.split(":").map((piece) => piece.trim())).filter(([name, value]) => name && value).map(([name, ...value]) => [name, value.join(":")])) : null;
-}
 const role = (name) => `rgb(var(--v-theme-${name}))`;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("an app's Markdown", () => {
   it("renders paragraphs, bold, italic, links, lists and inline code", () => {
@@ -97,12 +96,37 @@ describe("a code part", () => {
     expect(words(drawn)).toBe("shell Copy npm start");
   });
 
-  it("copies its code, then says Copied", async () => {
+  it("copies its code when Copy is pressed", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const { drawn } = await draw({ type: "code", value: "npm start" });
     await pressOf(drawn, "VBtn", "Copy the code")();
-    expect(writeText).toHaveBeenCalledWith("npm start");
-    expect(drawn.find((each) => each.name === "AppCode").setup.copied).toBe(true);
+    expect(writeText.mock.calls).toEqual([["npm start"]]);
+  });
+
+  /** The words of the code part's Copy button, drawn after Copy was pressed with `writeText` and `then` (on the test's clock). */
+  async function buttonAfterCopy(writeText, then = () => {}) {
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    vi.useFakeTimers();
+    const { drawn } = await renderedWithPresses(AppCode, { node: { type: "code", value: "npm start" } }, {
+      provide: { [APP_SCREEN_KEY]: runtime },
+      drive: async (setup) => {
+        await setup.copy();
+        then();
+      }
+    });
+    return drawn.find((each) => each.name === "VBtn").words;
+  }
+
+  it("says Copied on its button until 1.3 seconds have passed", async () => {
+    expect(await buttonAfterCopy(async () => {}, () => vi.advanceTimersByTime(1299))).toBe("Copied");
+  });
+
+  it("says Copy again 1.3 seconds after it copied", async () => {
+    expect(await buttonAfterCopy(async () => {}, () => vi.advanceTimersByTime(1300))).toBe("Copy");
+  });
+
+  it("keeps saying Copy when the browser refuses the copy", async () => {
+    expect(await buttonAfterCopy(async () => { throw new Error("Document is not focused."); })).toBe("Copy");
   });
 });

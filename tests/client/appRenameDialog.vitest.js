@@ -33,7 +33,7 @@ describe("renaming an app", () => {
   it("sends the trimmed name once, tells the sidebar, and says the address stays", async () => {
     api.sent = [];
     const changed = vi.fn();
-    globalThis.window ??= new EventTarget();
+    vi.stubGlobal("window", new EventTarget());
     window.addEventListener("mercbot:apps-changed", changed);
     const { emitted, seen } = await dialog(async (setup, shown) => {
       shown.address = setup.address;
@@ -49,7 +49,7 @@ describe("renaming an app", () => {
 
   it("sends a name pressed twice while it saves once", async () => {
     api.sent = [];
-    globalThis.window ??= new EventTarget();
+    vi.stubGlobal("window", new EventTarget());
     const { emitted } = await dialog(async (setup) => {
       setup.name = "Study: maths";
       await Promise.all([setup.rename(), setup.rename()]);
@@ -76,7 +76,7 @@ describe("renaming an app", () => {
   it("keeps the dialog and the name typed when the server refuses it, saying why beside the name", async () => {
     api.sent = [];
     api.refusal = Object.assign(new Error("Another app in this home is called Pantry. Choose another name."), { status: 409 });
-    globalThis.window ??= new EventTarget();
+    vi.stubGlobal("window", new EventTarget());
     const { emitted, seen } = await dialog(async (setup, shown) => {
       setup.name = "Pantry";
       await setup.rename();
@@ -92,7 +92,7 @@ describe("renaming an app", () => {
   it("says the app couldn't be renamed, never the server's own failure, when the server failed", async () => {
     api.sent = [];
     api.refusal = Object.assign(new Error("Internal server error."), { status: 500 });
-    globalThis.window ??= new EventTarget();
+    vi.stubGlobal("window", new EventTarget());
     const { emitted, seen } = await dialog(async (setup, shown) => {
       setup.name = "Pantry";
       await setup.rename();

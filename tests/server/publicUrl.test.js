@@ -55,86 +55,46 @@ test("a production server takes an http loopback APP_PUBLIC_URL only while HOST 
 // development shows the links. Before anything else, the start stops with JSKIT's words unless APP_ENV says where the
 // copy runs (D-87).
 test("in staging and production, AUTH_LOCAL_EMAIL_CONFIRMATION is false unless it's set; a start without APP_ENV stops", () => {
-  const names = ["APP_ENV", "NODE_ENV", "SIDE_EFFECTS", "APP_PUBLIC_URL", "AUTH_LOCAL_EMAIL_CONFIRMATION"];
-  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-  const resolved = (env) => {
-    for (const name of names) process.env[name] = env[name] ?? "";
-    return resolveRuntimeEnv();
-  };
-  const confirmation = (env) => resolved(env).AUTH_LOCAL_EMAIL_CONFIRMATION;
-  try {
-    for (const APP_ENV of ["staging", "production"]) {
-      const stagingOrProduction = { APP_ENV, NODE_ENV: "production", APP_PUBLIC_URL: "https://mercbot.example" };
-      for (const env of [stagingOrProduction, { APP_ENV, NODE_ENV: "production" }, { ...stagingOrProduction, AUTH_LOCAL_EMAIL_CONFIRMATION: "  " }]) {
-        assert.equal(confirmation(env), "false", JSON.stringify(env));
-      }
-      assert.equal(confirmation({ ...stagingOrProduction, AUTH_LOCAL_EMAIL_CONFIRMATION: "true" }), "true", "set, it stands");
-      assert.equal(confirmation({ APP_ENV, NODE_ENV: "production", AUTH_LOCAL_EMAIL_CONFIRMATION: "false" }), "false", "set, it stands");
+  const confirmation = (env) => resolveRuntimeEnv(env).AUTH_LOCAL_EMAIL_CONFIRMATION;
+  for (const APP_ENV of ["staging", "production"]) {
+    const stagingOrProduction = { APP_ENV, NODE_ENV: "production", APP_PUBLIC_URL: "https://mercbot.example" };
+    for (const env of [stagingOrProduction, { APP_ENV, NODE_ENV: "production" }, { ...stagingOrProduction, AUTH_LOCAL_EMAIL_CONFIRMATION: "  " }]) {
+      assert.equal(confirmation(env), "false", JSON.stringify(env));
     }
-    assert.equal(confirmation({ APP_ENV: "development" }), "");
-    assert.equal(confirmation({ APP_ENV: "development", NODE_ENV: "production" }), "", "NODE_ENV only picks optimised builds");
-    assert.equal(confirmation({ APP_ENV: "development", AUTH_LOCAL_EMAIL_CONFIRMATION: "true" }), "true");
-    assert.throws(() => resolved({ NODE_ENV: "production" }), { message: NO_APP_ENV });
-    assert.throws(() => resolved({ APP_ENV: "live" }), {
-      message: "APP_ENV is \"live\", which is not an environment JSKIT knows. Set APP_ENV to development, test, staging or production."
-    });
-    assert.throws(() => resolved({ APP_ENV: "production", NODE_ENV: "production", SIDE_EFFECTS: "live" }), {
-      message: "SIDE_EFFECTS was replaced by APP_ENV: remove SIDE_EFFECTS. APP_ENV=production acts for real; staging sends email and SMS " +
-        "only to STAGING_EMAIL_TO and STAGING_SMS_TO; development and test only log."
-    });
-    assert.throws(() => resolved({ APP_ENV: "production" }), {
-      message: "APP_ENV is production, so NODE_ENV must be production, and it is not set. Set NODE_ENV=production: it only picks " +
-        "optimised builds, and APP_ENV decides everything else."
-    });
-  } finally {
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+    assert.equal(confirmation({ ...stagingOrProduction, AUTH_LOCAL_EMAIL_CONFIRMATION: "true" }), "true", "set, it stands");
+    assert.equal(confirmation({ APP_ENV, NODE_ENV: "production", AUTH_LOCAL_EMAIL_CONFIRMATION: "false" }), "false", "set, it stands");
   }
+  assert.equal(confirmation({ APP_ENV: "development" }), undefined, "unset, it stays unset");
+  assert.equal(confirmation({ APP_ENV: "development", NODE_ENV: "production" }), undefined, "NODE_ENV only picks optimised builds");
+  assert.equal(confirmation({ APP_ENV: "development", AUTH_LOCAL_EMAIL_CONFIRMATION: "true" }), "true");
+  assert.throws(() => resolveRuntimeEnv({ NODE_ENV: "production" }), { message: NO_APP_ENV });
+  assert.throws(() => resolveRuntimeEnv({ APP_ENV: "live" }), {
+    message: "APP_ENV is \"live\", which is not an environment JSKIT knows. Set APP_ENV to development, test, staging or production."
+  });
+  assert.throws(() => resolveRuntimeEnv({ APP_ENV: "production", NODE_ENV: "production", SIDE_EFFECTS: "live" }), {
+    message: "SIDE_EFFECTS was replaced by APP_ENV: remove SIDE_EFFECTS. APP_ENV=production acts for real; staging sends email and SMS " +
+      "only to STAGING_EMAIL_TO and STAGING_SMS_TO; development and test only log."
+  });
+  assert.throws(() => resolveRuntimeEnv({ APP_ENV: "production" }), {
+    message: "APP_ENV is production, so NODE_ENV must be production, and it is not set. Set NODE_ENV=production: it only picks " +
+      "optimised builds, and APP_ENV decides everything else."
+  });
 });
 
 // A watch's change horizon is this database's own unless the copy says otherwise (D-210): unset or blank, "database";
 // set, what it says.
 test("DB_CHANGE_HORIZON is \"database\" unless it's set, and what it says when it is", () => {
-  const names = ["APP_ENV", "NODE_ENV", "DB_CHANGE_HORIZON"];
-  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-  const horizon = (value) => {
-    Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
-    if (value === undefined) delete process.env.DB_CHANGE_HORIZON;
-    else process.env.DB_CHANGE_HORIZON = value;
-    return resolveRuntimeEnv().DB_CHANGE_HORIZON;
-  };
-  try {
-    assert.deepEqual([horizon(undefined), horizon(""), horizon("  "), horizon("server")], ["database", "database", "database", "server"]);
-  } finally {
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  }
+  const horizon = (value) => resolveRuntimeEnv({ APP_ENV: "development", NODE_ENV: "development", ...(value === undefined ? {} : { DB_CHANGE_HORIZON: value }) })
+    .DB_CHANGE_HORIZON;
+  assert.deepEqual([horizon(undefined), horizon(""), horizon("  "), horizon("server")], ["database", "database", "database", "server"]);
 });
 
 // The port a start listens on (`npm start`): PORT when it's a port, 3001 when it's unset or blank; one given that isn't
 // a port stops the start in develop's words, rather than becoming 3001.
 test("a PORT that isn't a port stops the start, saying what PORT must be; unset or blank, it's 3001", () => {
-  const names = ["APP_ENV", "NODE_ENV", "PORT"];
-  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-  const port = (value) => {
-    Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
-    if (value === undefined) delete process.env.PORT;
-    else process.env.PORT = value;
-    return resolveRuntimeEnv().PORT;
-  };
-  try {
-    assert.deepEqual([port(undefined), port(""), port("  "), port("4123"), port(" 65535 ")], ["3001", "3001", "3001", "4123", "65535"]);
-    for (const [value, shown] of [["abc", "abc"], ["0", "0"], ["70000", "70000"], ["3001abc", "3001abc"], ["-5", "-5"], [" 12.5 ", "12.5"]]) {
-      assert.throws(() => port(value), { message: `PORT must be a port number from 1 to 65535; it is ${shown}.` }, value);
-    }
-  } finally {
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+  const port = (value) => resolveRuntimeEnv({ APP_ENV: "development", NODE_ENV: "development", ...(value === undefined ? {} : { PORT: value }) }).PORT;
+  assert.deepEqual([port(undefined), port(""), port("  "), port("4123"), port(" 65535 ")], ["3001", "3001", "3001", "4123", "65535"]);
+  for (const [value, shown] of [["abc", "abc"], ["0", "0"], ["70000", "70000"], ["3001abc", "3001abc"], ["-5", "-5"], [" 12.5 ", "12.5"]]) {
+    assert.throws(() => port(value), { message: `PORT must be a port number from 1 to 65535; it is ${shown}.` }, value);
   }
 });

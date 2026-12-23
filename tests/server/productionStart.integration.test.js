@@ -12,7 +12,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // and an internal failure says only "Internal server error.". These boot the real server, which reads its database as
 // it starts, so the file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`). Without the
 // single-user gate (seam S1), as a copy serving many people runs, since inject() skips the server the gate is on.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 let dataDir;
 let production;

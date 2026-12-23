@@ -14,6 +14,7 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { testDatabaseConfig } from "../support/testDatabase.mjs";
 import { sealedValuesFor } from "../support/sealedValues.mjs";
+import { waitingOn } from "../support/lockWaits.mjs";
 
 // Practice data for draft previews (D-71, owner 2026-11-11): a draft's preview, and the Builder trying it, read and
 // write a copy of the home's newest records. Save, Edit and scripts work there as in the live app; nothing reaches the
@@ -282,14 +283,7 @@ test("a draft preview works on practice data, and nothing reaches the live app",
     const sweeping = await knex.transaction();
     await sweeping("app_practices").where({ id: swept.id }).forUpdate();
     const using = practices.of(await apps.find("crm", options), String(swept.version_id), options);
-    for (let tries = 0; ; tries += 1) {
-      const { rows: [{ waiting }] } = await knex.raw(
-        "select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query ilike '%app_practices%'"
-      );
-      if (waiting) break;
-      assert.ok(tries < 250, "marking the copy used waits on the sweep's lock");
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    await waitingOn(knex, { statement: 'update "app_practices"', what: "marking the copy used waits on the sweep's lock" });
     await sweeping("app_practices").where({ id: swept.id }).del();
     await sweeping.commit();
     const fresh = await using;

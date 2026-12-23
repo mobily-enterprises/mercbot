@@ -273,6 +273,35 @@
     },
     "tests": [
       {
+        "name": "Sending the contact form files a new enquiry and says thanks",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "contact",
+            "press": "Send",
+            "values": {
+              "name": "Rosa",
+              "email": "rosa@example.com",
+              "message": "Do you deliver?"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "enquiries",
+                  "action": "create",
+                  "values": {
+                    "name": "Rosa",
+                    "status": "New",
+                    "received": "2026-06-08"
+                  }
+                }
+              ],
+              "screen": "thanks"
+            }
+          }
+        ]
+      },
+      {
         "name": "A new enquiry waits to be answered",
         "today": "2026-06-08",
         "given": [

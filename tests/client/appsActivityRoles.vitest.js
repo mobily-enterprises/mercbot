@@ -4,8 +4,8 @@ import { attributes, rendered, textOf } from "./ssrRendered.js";
 // What a screen reader finds in the audit trail (AppsActivity.vue, D-35): a computer's row of filters is a group named
 // Filters, as the phone's sheet is, and the changes are a list named Changes, each change an item of it holding its
 // words. The routes are stand-ins; the window is a computer's.
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: { tables: async () => ({ tables: [] }), list: async () => ({ apps: [] }), activity: async () => ({ events: [] }) }
 }));
 const { default: AppsActivity } = await import("../../src/components/apps/AppsActivity.vue");

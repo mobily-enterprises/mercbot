@@ -53,6 +53,8 @@ test("an app on the old Invoices takes Quotes and invoices, keeps its invoices, 
   const invoice = await gate.get(ctx, "invoices", made.go.params.id);
   const named = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "invoice", query: "item", params: { id: String(made.go.params.id) } })).record;
   assert.deepEqual([named.number, named.status, named.total], ["INV-2004", "Draft", 36000], JSON.stringify(invoice).slice(0, 80));
+  // Issued today, due 30 days on.
+  assert.deepEqual([named.issued, named.due], [day(0), day(30)]);
 });
 
 // A button's run makes at most 50 record calls (scriptChecks.js LIMITS.run), so an accepted quote's invoice takes up to

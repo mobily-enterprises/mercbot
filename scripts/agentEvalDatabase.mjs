@@ -1,4 +1,4 @@
-// readable-check: allow no-direct-knex - infrastructure: a developer's evaluation run makes its own person and homes on its own disposable database
+// readable-check: allow no-direct-knex - infrastructure: a developer's evaluation run makes its own person and homes, and finds the people its look server signed up, on its own disposable database
 // readable-check: allow no-hand-scope - infrastructure: a developer's evaluation run reads the chats of a disposable home it made, on its own disposable database, with no table resource
 // The database our side of the agent cases runs on (D-48, scripts/agent-evals-ours.mjs): `<TEST_DB_NAME>_eval`, restored
 // afresh from JSKIT's snapshot of the migrations and the test users as the test suites' copies are (prepareTestDatabases(),
@@ -29,6 +29,29 @@ export async function openEvalDatabase() {
   const { databases: [database] } = await prepareTestDatabases({ knexConfig, environment: { ...process.env, TEST_DB_NAME: name }, schema: testDatabaseSchema });
   Object.assign(process.env, { DB_NAME: database, TEST_DB_NAME: database });
   return knexLib({ ...knexConfig, connection: { ...knexConfig.connection, database } });
+}
+
+/**
+ * A Knex on the database `env` names: the look server's (agentEvalServer.mjs), on the run's database.
+ * @param {Record<string, string | undefined>} env
+ */
+export function evalKnex(env) {
+  const { DB_HOST: host, DB_PORT: port, DB_USER: user, DB_PASSWORD: password, DB_NAME: database } = env;
+  return knexLib({ client: "pg", connection: { host, port: Number(port) || 5432, user, password, database } });
+}
+
+/**
+ * The id of the person who signed up on the look server with `email`, who has said they are in `country`, as a person
+ * has before they build: their pages open on what they asked for, not on "Where are you?" (MercbotCountryAsk.vue).
+ * @param {import("knex").Knex} knex
+ * @param {string} email
+ * @param {string} country
+ * @returns {Promise<string>}
+ */
+export async function signedUpPerson(knex, email, country) {
+  const user = await knex("users").whereRaw("lower(email) = ?", [email]).first("id");
+  await knex("person_countries").insert({ user_id: user.id, country });
+  return String(user.id);
 }
 
 /**

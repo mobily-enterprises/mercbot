@@ -238,9 +238,9 @@ test("a link is made in an indexed slot, five to a table, and a sixth is refused
   const links = Array.from({ length: 5 }, (_, at) => ({ key: `link_${at}`, type: "link", target: "contacts" }));
   const wide = await registry.createTable(person, { key: "wide", fields: [{ key: "title", type: "text" }, ...links] }, options);
   for (const link of links) assert.match(await slotOf(wide, link.key), /^indexed_string_\d+$/u, link.key);
-  const full = { statusCode: 409, code: "apps_table_slots_full", message: /no room for another link: a table holds 5 links at most/u };
-  await assert.rejects(registry.addField(person, "wide", { key: "link_5", type: "link", target: "contacts" }, options), full);
-  await assert.rejects(registry.createTable(person, { key: "wider", fields: [...links, { key: "link_5", type: "link", target: "contacts" }] }, options), full);
+  const full = (key) => ({ statusCode: 409, code: "apps_table_slots_full", message: `Table "${key}" has no room for another link: a table holds 5 links at most, removed ones included.` });
+  await assert.rejects(registry.addField(person, "wide", { key: "link_5", type: "link", target: "contacts" }, options), full("wide"));
+  await assert.rejects(registry.createTable(person, { key: "wider", fields: [...links, { key: "link_5", type: "link", target: "contacts" }] }, options), full("wider"));
   const tables = await registry.loadTables(options);
   assert.equal(tables.find((table) => table.key === "wide").fields.length, 6, "nothing added");
   assert.ok(!tables.some((table) => table.key === "wider"));

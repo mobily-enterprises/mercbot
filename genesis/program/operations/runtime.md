@@ -97,3 +97,14 @@ A person's reply whose model call fails once its server is stopping is handed ov
 (`replyHandover.js` `handOverFailed`), never apologised for. It exits after at most 25
 seconds. `docs/deployment.md` lists what a deployment of disposable servers needs.
 
+
+## Proved by
+
+- `tests/server/healthLog.test.js`
+- `tests/server/publicUrl.test.js` (a `PORT` that isn't a port, `runtimeEnv.js` `toPort`)
+- `tests/server/serverStart.test.js` (a failed start's first line, `reportStartFailure`)
+- `tests/server/pageFallback.test.js` (the one 404 body, the build's precompressed copies with `Vary: accept-encoding`)
+- `tests/server/develop.test.js`
+- `tests/server/developViteStops.integration.test.js`
+- `tests/server/serverDrain.test.js`
+- `tests/server/backgroundWorkDrain.test.js`

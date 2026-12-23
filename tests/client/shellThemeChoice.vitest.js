@@ -1,5 +1,5 @@
 import { computed } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
 
@@ -35,16 +35,22 @@ function windowWith({ stored = {}, blocked = false, dark = false } = {}) {
   return stored;
 }
 
+// Each test's shell goes once it's done, so none of its watchers hears the next test's window.
+const mounted = [];
+afterEach(() => {
+  for (const shell of mounted.splice(0)) shell.unmount();
+});
+
 /** The shell's theme mounted, the failures it reports noted. */
 function shellTheme() {
   const reported = [];
   let state = null;
-  bareMount({
+  mounted.push(bareMount({
     setup() {
       state = useShellTheme({ accentColor: computed(() => ""), reportFailure: (message, error) => reported.push([message, error.message]) });
       return () => null;
     }
-  });
+  }));
   return { ...state, reported };
 }
 

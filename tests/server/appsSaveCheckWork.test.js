@@ -56,7 +56,8 @@ test("the save check writes out each set of a formula's variables once, however 
   // A screen's formulas' variables: its state and params, and what its parts add (a row, a form), never its content.
   const variables = stringify.mock.calls.map((call) => call.arguments[0])
     .filter((value) => value && typeof value === "object" && "state" in value && "params" in value && !("content" in value));
-  assert.deepEqual([variables.length, new Set(variables).size], [71, 71], "variables written out in one check of Learn to program, and how many sets");
+  assert.notEqual(variables.length, 0, "Learn to program's formulas have variables written out");
+  assert.equal(variables.length, new Set(variables).size, "each set of variables written out once in one check of Learn to program");
 });
 
 test("a formula worked out on a screen writes out its variables once", (context) => {

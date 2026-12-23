@@ -1,3 +1,4 @@
+import { nextTick } from "vue";
 import { pageMatchesMedia } from "@/browser.js";
 import { shellPreferences } from "./shellPreferences.js";
 
@@ -103,6 +104,47 @@ export function movesPlayed() {
   return Promise.all([...playing.values()].map((animation) => animation.finished.catch(() => null))).then(() => {});
 }
 
+/** Whether a move plays now. */
+const movesPlaying = () => playing.size > 0;
+
+/**
+ * Whether a move plays now, or a place noted a moment ago still waits for the move that starts from it (Mercbot noted as
+ * a room opens, his flight starting once it's drawn): what changeLanded waits for.
+ */
+export const movesComing = () => movesPlaying() || page.waiting();
+
+/** Whether the page draws frames: a browser's, in a tab that shows. */
+// readable-check: allow method-probe - platform object: there are no frames outside a browser
+const framesDrawn = () => typeof requestAnimationFrame === "function" && !document.hidden;
+
+/**
+ * Settles once the moves playing now have landed and their landing frame is drawn: in the next frame's callbacks, as
+ * movesPlayed settles in the landing frame itself, and work put on the page there (a read that answered mid-flight)
+ * held that last frame of the move on a slow phone (plan item 14). With none playing, as movesPlayed does; in a hidden
+ * tab, which draws no frames, as they end.
+ * @returns {Promise<void>}
+ */
+export function movesLanded() {
+  if (!movesPlaying()) return movesPlayed();
+  return movesPlayed().then(() => new Promise((done) => {
+    if (framesDrawn()) inFrames(2, done);
+    else done();
+  }));
+}
+
+/**
+ * Settles once the moves a change starts have landed: after the change has been drawn (Vue's next tick), while a place
+ * noted as something left it still waits to be moved from (rememberRect: Mercbot's flight into a room starts once the
+ * room is drawn, some frames later), frame by frame, then as movesLanded. With no place waiting and no move, within the
+ * same task.
+ * @returns {Promise<void>}
+ */
+export async function changeLanded() {
+  await nextTick();
+  while (framesDrawn() && page.waiting()) await new Promise((next) => inFrames(1, next));
+  await movesLanded();
+}
+
 /**
  * Where a move played on top of an element's own transform starts from (morphFrom's `onTop`): it scales about the
  * element's transform origin, so where that isn't its middle, its middle drifts as it scales, which the start allows for.
@@ -178,6 +220,10 @@ export function rectMemory(clock = Date.now) {
       const box = element.getBoundingClientRect();
       if (!box.width) return;
       places.set(key, { rect: { left: box.left, top: box.top, width: box.width, height: box.height }, at: clock() });
+    },
+    /** Whether a place noted a moment ago still waits to be given. */
+    waiting() {
+      return [...places.values()].some((place) => clock() - place.at <= WAITS_MS);
     },
     /** Where it was noted a moment ago, forgotten as it's given; null when nothing was, or too long ago. @param {string} key */
     take(key) {

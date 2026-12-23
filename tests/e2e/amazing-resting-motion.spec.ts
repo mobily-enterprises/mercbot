@@ -179,7 +179,12 @@ test(`entering a room on a phone with its CPU slowed four times takes no frame l
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   try {
     await page.evaluate(() => {
-      const kept = { frames: [] as number[], long: [] as Array<{ start: number; duration: number; blocking: number; scripts: string[] }>, on: true, flight: [0, 0] };
+      let landed = () => {};
+      const kept = {
+        frames: [] as number[], long: [] as Array<{ start: number; duration: number; blocking: number; tasks: number; frameCallbacks: number; styleLayoutPaint: number; scripts: string[] }>, on: true, flight: [0, 0],
+        // The first frame after the flight ends, the measured window's last.
+        landed: new Promise<void>((done) => (landed = done))
+      };
       Object.assign(window, { framesKept: kept });
       // Mercbot's flight, as it starts and as it ends.
       const animate = Element.prototype.animate;
@@ -187,7 +192,11 @@ test(`entering a room on a phone with its CPU slowed four times takes no frame l
         const animation = animate.call(this, keyframes, options);
         if (!kept.flight[0] && this.matches("[data-mercbot-face]")) {
           kept.flight[0] = performance.now();
-          animation.finished.then(() => { kept.flight[1] = performance.now(); }, () => { kept.flight[1] = performance.now(); });
+          const ended = () => {
+            kept.flight[1] = performance.now();
+            requestAnimationFrame(() => landed());
+          };
+          animation.finished.then(ended, ended);
         }
         return animation;
       };
@@ -197,21 +206,31 @@ test(`entering a room on a phone with its CPU slowed four times takes no frame l
       };
       requestAnimationFrame(frame);
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as Array<PerformanceEntry & { blockingDuration: number; scripts?: Array<{ sourceURL: string; invoker: string; duration: number }> }>) {
+        for (const entry of list.getEntries() as Array<PerformanceEntry & { blockingDuration: number; renderStart: number; styleAndLayoutStart: number; scripts?: Array<{ sourceURL: string; invoker: string; duration: number }> }>) {
+          // Where its time went: its tasks before rendering, then the frame's style and layout, then the rest of the
+          // rendering (requestAnimationFrame callbacks, ResizeObserver, paint).
+          const end = entry.startTime + entry.duration;
+          const render = entry.renderStart || end;
+          const layout = entry.styleAndLayoutStart || end;
           kept.long.push({
             start: entry.startTime,
             duration: Math.round(entry.duration),
             blocking: Math.round(entry.blockingDuration),
+            tasks: Math.round(render - entry.startTime),
+            frameCallbacks: Math.round(layout - render),
+            styleLayoutPaint: Math.round(end - layout),
             scripts: (entry.scripts || []).map((script) => `${Math.round(script.duration)} ms ${script.invoker} ${script.sourceURL.split("/").pop()}`)
           });
         }
       }).observe({ type: "long-animation-frame" });
     });
     // The door under Mercbot goes in at its first tap (MercbotDoorRow.vue): the move measured, with where its time went.
-    // No locator of the test's runs while it's measured (Playwright's own script would take the page's time): the tap is
-    // at the door's middle, and the room is waited for inside the page, until its sign shows and its moves have played.
+    // Nothing of the test's runs while it's measured (Playwright's own script, or a look at the page's animations, which
+    // makes the page work out its style, would take the page's time inside the window): the tap is at the door's middle,
+    // and the page is left alone until the first frame after the flight ends, by the flight's own end. Only then is the
+    // room waited for inside the page, until its sign shows and its moves have played.
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-    await page.evaluate((title) => new Promise<void>((done) => {
+    await page.evaluate((title) => (window as unknown as { framesKept: { landed: Promise<void> } }).framesKept.landed.then(() => new Promise<void>((done) => {
       const look = () => {
         const shown = document.querySelector(`[aria-label="${title}: the room's card"]`);
         const moving = document.getAnimations().some((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
@@ -219,10 +238,10 @@ test(`entering a room on a phone with its CPU slowed four times takes no frame l
         else setTimeout(look, 250);
       };
       look();
-    }), ROOM);
+    })), ROOM);
     await expect(sign(page, ROOM)).toBeVisible();
     const measured = await page.evaluate(() => {
-      const kept = (window as unknown as { framesKept: { frames: number[]; long: Array<{ start: number; duration: number; blocking: number; scripts: string[] }>; on: boolean; flight: number[] } }).framesKept;
+      const kept = (window as unknown as { framesKept: { frames: number[]; long: Array<{ start: number; duration: number; blocking: number; tasks: number; frameCallbacks: number; styleLayoutPaint: number; scripts: string[] }>; on: boolean; flight: number[] } }).framesKept;
       kept.on = false;
       const [from, to] = kept.flight;
       // The frames that start once the flight has started, up to the first one after it ends.
@@ -232,7 +251,10 @@ test(`entering a room on a phone with its CPU slowed four times takes no frame l
       const gaps = inFlight.slice(1).map((at, index) => at - inFlight[index]).sort((a, b) => a - b);
       const longFrames = kept.long.filter((entry) => entry.start >= from && entry.start < to).map(({ start, ...entry }) => ({ ...entry, at: Math.round(start - from) }));
       const at = (share: number) => Math.round(gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * share))] || 0);
-      return { flown: Boolean(from && to), flight: Math.round(to - from), frames: gaps.length, median: at(0.5), p95: at(0.95), longest: Math.round(gaps.at(-1) || 0), longFrames };
+      // What the page was sent while it flew, each as when its answer ended: work that lands in the flight.
+      const answers = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((entry) => entry.responseEnd >= from && entry.responseEnd < to)
+        .map((entry) => `${Math.round(entry.responseEnd - from)} ms ${new URL(entry.name).pathname}`);
+      return { flown: Boolean(from && to), flight: Math.round(to - from), frames: gaps.length, median: at(0.5), p95: at(0.95), longest: Math.round(gaps.at(-1) || 0), longFrames, answers };
     });
     await test.info().attach("frames entering a room at 4x slowdown", { body: JSON.stringify(measured, null, 2), contentType: "application/json" });
     // Said in the run's output too, as the measurement it is.

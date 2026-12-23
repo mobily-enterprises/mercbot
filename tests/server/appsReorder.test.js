@@ -130,8 +130,11 @@ test("a move of a record not shown, or beside one not shown, is refused in words
   assert.throws(() => reorderChanges(rows(10, 20), "place", "1", "up"), { message: "A record moves before or after another of the list." });
 });
 
-/** The live app's one screen, expanded, on a gate holding `count` steps; each read and write it's asked is counted. */
-function movedOn(count, content = [piece({ order: "place" })], { totalKnown = true } = {}) {
+/**
+ * The live app's one screen, expanded, on a gate holding `count` steps; each read and write it's asked is counted. The
+ * app is loaded with `loadedTables`, the home's tables as they are now (a field retired since the screen was saved).
+ */
+function movedOn(count, content = [piece({ order: "place" })], { totalKnown = true, loadedTables = tables } = {}) {
   const definition = expandApp(app(content), tables);
   const records = Array.from({ length: count }, (_, index) => ({ id: String(index + 1), f_name: `Step ${index + 1}`, f_place: index + 1 }));
   const calls = [];
@@ -147,7 +150,7 @@ function movedOn(count, content = [piece({ order: "place" })], { totalKnown = tr
     }
   };
   const runtime = createRuntime({
-    apps: { get: async () => ({ app: { id: "a_1", slug: "steps", name: "Steps", kind: "app" }, version: { id: "v_1", draft: false }, definition, tables }) },
+    apps: { get: async () => ({ app: { id: "a_1", slug: "steps", name: "Steps", kind: "app" }, version: { id: "v_1", draft: false }, definition, tables: loadedTables }) },
     gate,
     scripts: { functionsFor: async () => [] },
     practices: {}
@@ -198,6 +201,17 @@ test("a list whose size the read doesn't say can't be put in order, and says why
   const { move, calls } = movedOn(100, undefined, { totalKnown: false });
   await assert.rejects(move("2", { after: "3" }), { statusCode: 400, code: "apps_order_too_many" });
   assert.deepEqual(calls.map(([kind]) => kind), ["read"]);
+});
+
+test("a list whose order field has been retired refuses a move, and reads and writes nothing", async () => {
+  const retired = [{ ...tables[0], fields: tables[0].fields.map((entry) => (entry.key === "place" ? { ...entry, obsolete: true } : entry)) }];
+  const { move, calls } = movedOn(3, undefined, { loadedTables: retired });
+  await assert.rejects(move("3", { before: "1" }), {
+    statusCode: 409,
+    code: "apps_order_field_removed",
+    message: "Steps no longer has the number field this list is kept in order by: ask the Builder to give it another."
+  });
+  assert.deepEqual(calls, []);
 });
 
 test("a move that changes nothing writes nothing", async () => {

@@ -24,7 +24,8 @@ study of DeepSeek Harness, about 165 design choices), Program `genesis/program/b
 | **Cost** | about half a US cent per coding task on Together; 65–95% of input tokens come from the cache |
 | **Open** | a mid-turn summary (deferred until a long build shows the need) |
 
-Everything below is on `main` and covered by unit and integration tests.
+Everything below is on `main`. The results above come from the real-model evaluations in §11 and §13, which are not part
+of the test suite; §12 says what they haven't proven yet.
 
 ---
 

@@ -1,4 +1,3 @@
-// readable-check: allow no-direct-knex - infrastructure: a developer's evaluation run finds the person it signed up on its own disposable database
 // The app's own server for our side of the agent cases (D-48, scripts/agent-evals-ours.mjs), so a Builder's look
 // (app_try, D-334) draws: a draft screen's picture is the app's own page, opened by the server's browser on its loopback
 // address and signed in by a ticket only the server that issued it can spend (draftPictures.js, pictureTickets.js), so
@@ -6,14 +5,14 @@
 // build`), and its people sign up on it, so the one-off sign-in a Builder's look makes finds their account. It never
 // claims the work servers share (D-131: routines, goals, replies, watches): those start as a server listens through
 // Fastify ("onListen"), and this one listens through its HTTP server alone, so the run's own bots service carries every
-// reply and goal as it does without it.
+// reply and goal as it does without it. Its database is read and written only through agentEvalDatabase.mjs.
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
-import knexLib from "knex";
 import { createServerWith } from "../server.js";
+import { evalKnex, signedUpPerson } from "./agentEvalDatabase.mjs";
 
 /** The country the run's people say they are in. */
 const EVAL_COUNTRY = "US";
@@ -87,16 +86,12 @@ export async function startLookServer({ env, chromium }) {
     app.server.once("error", reject);
     app.server.listen({ host: "127.0.0.1", port: 0 }, resolve);
   });
-  const knex = knexLib({ client: "pg", connection: { host: env.DB_HOST, port: Number(env.DB_PORT) || 5432, user: env.DB_USER, password: env.DB_PASSWORD, database: env.DB_NAME } });
+  const knex = evalKnex(env);
 
   async function signUp() {
     const email = `eval-${randomUUID().slice(0, 8)}@example.test`;
     await register(app, email);
-    const user = await knex("users").whereRaw("lower(email) = ?", [email]).first("id");
-    // They have said where they are, as a person has before they build: their pages open on what they asked for, not on
-    // "Where are you?" (MercbotCountryAsk.vue).
-    await knex("person_countries").insert({ user_id: user.id, country: EVAL_COUNTRY });
-    return String(user.id);
+    return signedUpPerson(knex, email, EVAL_COUNTRY);
   }
 
   async function close() {

@@ -1,6 +1,9 @@
 import { BotsError } from "./botsError.js";
 import { listInWords } from "@local/account/list-in-words";
 import { leaderIn } from "./records/leader.js";
+import { createCallerReaders } from "./records/recordRows.js";
+
+const { homeOf } = createCallerReaders();
 
 /** Routines as a line names them: `routine "A"` or `routines "A" and "B"`. */
 const named = (routines) => `${routines.length === 1 ? "routine" : "routines"} ${listInWords(routines.map((routine) => `"${routine.name}"`))}`;
@@ -171,15 +174,16 @@ export async function leadershipPasses(records, seats, txOptions, { leaving = fa
  * @param {{ chats: object }} records
  * @param {{ publishMany: Function }} notices
  * @param {string[]} chatIds
- * @param {object} options reaching every chat (archives.forEveryone)
+ * @param {object} options reaching every chat (archives.forEveryone), in their home, which each chat's notice names
  */
 export async function tellLeadChanges({ chats }, notices, chatIds, options) {
   if (!chatIds.length) return;
   const people = await chats.peopleOf(chatIds, options);
+  const homeId = String(homeOf(options));
   const news = chatIds.flatMap((chatId) => {
     const keys = (people.get(String(chatId)) ?? []).map((person) => String(person.user_id));
     return [
-      { keys, event: { type: "chat", chatId: String(chatId), change: "members" } },
+      { keys, event: { type: "chat", chatId: String(chatId), change: "members", homeId } },
       { keys, event: { type: "messages", chatId: String(chatId) } }
     ];
   });

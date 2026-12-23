@@ -46,17 +46,13 @@ test("a script writes when its code calls one of the sandbox's writers", () => {
   assert.equal(scriptWrites(undefined), false);
 });
 
-test("the Builder's skill says what a cheap model gets wrong, in rules right for any app", async () => {
+// The skill states two refusals the save check makes (a row button for a tick, a writing trailing button with no undo);
+// the rest of its wording is the skill's own to change.
+test("the Builder's skill names the two refusals the save check makes: a row button for a tick, and a writing button with no undo", async () => {
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   const parts = skill.slice(skill.indexOf("Which part for which job"), skill.indexOf("One primary action a screen"));
   for (const phrase of [
     "Ticking something off (a job done, a thing got, a plant watered) is a checkbox: a records piece's \"tick\" (rows a script works out too), never a row button (refused).",
-    "An action that only makes sense in some states of a row",
-    '"showIf" on its trailing button, so a tap means one thing',
-    "A second view of the same records",
-    "is the list's supporting part, never a second main screen",
-    "One FAB or one quick add a screen; never an Add button among the content",
-    "A trailing button that runs a script that changes records has its \"undo\" (refused without)",
-    'Give each main screen "suggestions"'
+    "A trailing button that runs a script that changes records has its \"undo\" (refused without)"
   ]) assert.ok(parts.includes(phrase), phrase);
 });

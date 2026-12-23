@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { newHome, newPeople } from "../support/homes.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
@@ -30,16 +30,20 @@ import { sealedValuesFor } from "../support/sealedValues.mjs";
  * `holdCopy(count)` makes every publish wait once its website is read, before its copy is made: `reached` once `count`
  * of them are there, `release()` lets them all on.
  */
+// One connection and the files' and websites' handles for the file, stopped after every test's own cleanup has run;
+// each test has its own home, folders, web server and website.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { features } = await ownedHandles(knex, fileCleanup, { "mercbot.files": FILES_OWNS, "mercbot.websites": WEBSITES_OWNS });
+
 async function siteWithPage(context, name) {
-  const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
   const [person] = await newPeople({ knex, cleanup }, ["Pat"]);
   const { homeId } = await newHome({ knex, cleanup }, person, { ownerMember: false, name: "Website", slug: name });
   const [bot] = await knex("bots").insert({ made_by: person, workspace_id: homeId, name: "Paige", color: "#1E86FC" }).returning("id");
   const dir = await tempFolder(cleanup, `mercbot-${name}-`);
   const store = fileStoreIn(path.join(dir, "files"));
-  const { features } = await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS, "mercbot.websites": WEBSITES_OWNS });
   const pages = createPages({ store, ...features["mercbot.files"], env: {} });
   let copyHeld = null;
   const holdCopy = (count = 1) => {
@@ -317,12 +321,18 @@ test("a publish under way renews its lease on the website every 30 seconds", asy
   await clock.advance(29_999);
   const before = await left();
   await clock.advance(1);
+  // The renewal is the timer's own work, a database update: it lands within a few turns, read until it has or, if it
+  // never does, failing in words rather than spinning until the runner's time limit.
   let after = await left();
-  while (after === before) {
+  for (let turn = 0; after === before && turn < 1000; turn += 1) {
     await new Promise((resolve) => setImmediate(resolve));
     after = await left();
   }
   held.pass();
+  if (after === before) {
+    await publishing;
+    assert.fail("the lease was never renewed after 30 s");
+  }
   assert.equal((await publishing).publication.url, `${web.url}party/`);
   assert.deepEqual([before, after, await lease()], [1, 120, FREE]);
 });

@@ -59,3 +59,8 @@ reconnect (not the first connect) the capability tells whoever asked through
 stream (`GET /api/w/:workspaceSlug/bot-events`) then ends every page's open
 stream; each page connects again and, as on any reconnect, reads its chats and
 bots again to catch up.
+
+## Proved by
+
+- `tests/server/notices.integration.test.js` (on `moduleClock`)
+- `tests/server/noticesListeners.test.js`

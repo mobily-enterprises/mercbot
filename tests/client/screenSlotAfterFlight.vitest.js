@@ -46,7 +46,12 @@ beforeEach(() => {
   vi.stubGlobal("requestAnimationFrame", (callback) => frames.push(callback));
   vi.stubGlobal("cancelAnimationFrame", () => {});
 });
-afterEach(() => vi.unstubAllGlobals());
+// Each test's slot goes once it's done, so none of its watchers hears the next test's frames.
+const mounted = [];
+afterEach(() => {
+  for (const slot of mounted.splice(0)) slot.unmount();
+  vi.unstubAllGlobals();
+});
 
 /** The next frame drawn, and what it set off. */
 async function frame() {
@@ -59,7 +64,7 @@ async function frame() {
 
 describe("the room's screen slot as the room is entered", () => {
   it("asks for its computer only once Mercbot's flight in has played", async () => {
-    bareMountChild(MercbotScreenSlot, () => ({ chatId: "9" }));
+    mounted.push(bareMountChild(MercbotScreenSlot, () => ({ chatId: "9" })));
     await nextTick();
     const drawn = computer.followed.at(-1);
     // The flight starts as the slot is drawn; the slot looks a frame later.
@@ -77,7 +82,7 @@ describe("the room's screen slot as the room is entered", () => {
   });
 
   it("follows its computer four frames after it's drawn when nothing moves", async () => {
-    bareMountChild(MercbotScreenSlot, () => ({ chatId: "9" }));
+    mounted.push(bareMountChild(MercbotScreenSlot, () => ({ chatId: "9" })));
     await nextTick();
     const drawn = computer.followed.at(-1);
     await frame();

@@ -504,3 +504,19 @@ test("a colleague past Sedna's first page of users is found: archived ones on it
   assert.equal((await tools.sednaAssign.execute({ action: "assign", id: "1001", to: "crew", personAsked: true })).status, "done");
   assert.deepEqual(fake.assignments.get("1001"), [active.id]);
 });
+
+test("a colleague several active users of the message's team match, none exactly, is asked about, and nothing is assigned", async (context) => {
+  const { fake, turn } = await setup(context);
+  fake.users.push({ id: "206", firstName: "Sam", lastName: "Kay", individualEmail: "sam.kay@acme.example", teams: ["11"] });
+  const { tools } = turn();
+  assert.deepEqual(await tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Sam", personAsked: true }), {
+    error: "Several colleagues match Sam: Sam Poe (203); Sam Kay (206). Ask which with ask_with_options."
+  });
+  assert.equal(fake.assignments.get("1001"), undefined);
+});
+
+test("a job reference without a name is refused before Sedna is asked", async (context) => {
+  const { contextOf, writes } = await setup(context);
+  await assert.rejects(ACTIONS["sedna_sort.create_job"].run(contextOf(), { name: "   " }), { message: "Give the job reference's name." });
+  assert.deepEqual(writes(), []);
+});

@@ -16,7 +16,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // case the helper covers (nobody signed in, a person outside a home, a person in their home), the helper's options for
 // the same person, home, membership and permissions hold the same scope as the real ones. A change in JSKIT's shape
 // fails here, not silently in every test that uses the helper.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 /** What a route's call options scope it to: its person, their permissions, the home, their membership and visibility. */
 const scopeOf = ({ context }) => ({

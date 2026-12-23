@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import test from "node:test";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
@@ -7,6 +6,7 @@ import { createPages } from "../../packages/files/src/server/pages.js";
 import { registerRoutes } from "../../packages/files/src/server/registerRoutes.js";
 import { memberOptions } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
@@ -27,10 +27,7 @@ async function setup(context) {
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
   const userId = String((await knex("users").orderBy("id").first()).id);
-  const [home] = await knex("workspaces").insert({ slug: `moves-${randomBytes(5).toString("hex")}`, name: "Moves", owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = String(home.id);
-  cleanup.after(() => knex("workspaces").where({ id: homeId }).del());
-  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: userId, role_sid: "owner", status: "active" });
+  const { homeId } = await newHome({ knex, cleanup }, userId, { name: "Moves", slug: "moves" });
   const bot = async (name) => String((await knex("bots").insert({ workspace_id: homeId, made_by: userId, name, color: "#1E86FC" }).returning("id"))[0].id);
   const [paige, otto] = [await bot("Paige"), await bot("Otto")];
   const { records, features } = await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS });

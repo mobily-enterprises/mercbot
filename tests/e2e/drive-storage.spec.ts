@@ -19,7 +19,6 @@ const RCLONE = [path.resolve(process.env.MERCBOT_TOOLS_DIR || ".tools", "bin"), 
   .some((dir) => Boolean(dir) && existsSync(path.join(dir, "rclone")));
 const SKIP = hostingSkip(RCLONE ? [] : ["rclone"]);
 test.skip(Boolean(SKIP), String(SKIP));
-test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

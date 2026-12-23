@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { rendered } from "./ssrRendered.js";
+import { rendered, textOf } from "./ssrRendered.js";
 import { icons as MERCBOT_ICON_PATHS } from "../../src/theme/icons.js";
 
 // The chat panel's short pill at its foot: a step done shows with a tick, read out politely; something that didn't work
@@ -35,7 +35,7 @@ describe("the chat panel's toast", () => {
     const toast = await toastFor("Version restored");
     expect(toast).toMatch(/^<div class="mb-toast" role="status"/u);
     expect(toast).toContain(MERCBOT_ICON_PATHS.checkCircleFilled);
-    expect(toast).toContain("Version restored");
+    expect(textOf(toast)).toBe("Version restored");
   });
 
   it("shows something that didn't work with the error mark, read out at once", async () => {
@@ -43,7 +43,7 @@ describe("the chat panel's toast", () => {
     expect(toast).toMatch(/^<div class="mb-toast--error mb-toast" role="alert"/u);
     expect(toast).not.toContain(MERCBOT_ICON_PATHS.checkCircleFilled);
     expect(toast).toContain(MERCBOT_ICON_PATHS.errorFilled);
-    expect(toast).toContain("That app couldn't open.");
+    expect(textOf(toast)).toBe("That app couldn't open.");
   });
 
   it("is how a page says its app couldn't open: as a problem", async () => {

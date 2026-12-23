@@ -331,6 +331,9 @@ describe("three homes, each with its own apps and bots", () => {
   let a, homeA, b, homeB, c;
   // B's person, its route and its main bot, for the main bot's own turns there.
   let homeBSeen;
+  // A's and B's replies recorded as sending the shared start, counted as soon as both are made: the main bot's own
+  // turns in B (below) add their own.
+  let sharedStarts;
   before(async () => {
     ({ request: a, home: homeA } = await inAppRequest("Who haven't I spoken to lately?", async (person, bot) => {
       const changed = await person.request("PATCH", bot, { json: { name: "Ada", additions: "Sign off as Ada." } });
@@ -339,6 +342,9 @@ describe("three homes, each with its own apps and bots", () => {
   });
   before(async () => {
     ({ request: b, home: homeB, ...homeBSeen } = await inAppRequest("Who haven't I spoken to lately?"));
+    const homes = await knex("workspaces").whereIn("slug", [homeA, homeB]).pluck("id");
+    const [{ count }] = await knex("usage_events").whereIn("workspace_id", homes).where({ kind: "premium", shared_start: true }).count();
+    sharedStarts = Number(count);
   });
   before(async () => {
     ({ request: c } = await firstReplyRequest("Please draft a short post about our spring opening.", async (person, base) => {
@@ -387,15 +393,13 @@ describe("three homes, each with its own apps and bots", () => {
 
     // Both in-app replies run on the fast AI and sent all its warm-up warms (1. above), so each is recorded as sending the
     // shared start, which holds that warm-up back.
-    const homes = await knex("workspaces").whereIn("slug", [homeA, homeB]).pluck("id");
-    const [{ count }] = await knex("usage_events").whereIn("workspace_id", homes).where({ kind: "premium", shared_start: true }).count();
-    assert.deepEqual([a.kind, b.kind, Number(count)], ["premium", "premium", 2], "both homes' in-app replies recorded as sending the shared start");
+    assert.deepEqual([a.kind, b.kind, sharedStarts], ["premium", "premium", 2], "both homes' in-app replies recorded as sending the shared start");
   });
 
   // A new home's main bot is its Builder too (D-169), and acts as the main bot everywhere but each person's Making apps
   // chat and an app's own chat (the owner, 19 Dec 2026): in B, in the person's chat with it, a room it leads and a
   // routine's run there, it sends the warm-up's whole instructions and tools, and only then its one tool more, the
-  // hand-off to Making apps. (After the test above, which counts B's replies.)
+  // hand-off to Making apps.
   test("a main bot that is the Builder too sends the warm-up's start in its own chat, a room it leads and a routine's run, then the hand-off to Making apps alone", async () => {
     const { person, base, mainBot } = homeBSeen;
     const [main] = await knex("bots").where({ id: mainBot, is_main: true }).pluck("id");

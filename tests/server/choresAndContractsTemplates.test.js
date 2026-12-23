@@ -60,7 +60,10 @@ test("Sweep adds a week's chores only after reading that week's rows, never one 
 test("Sweep's read of next week's chores is a where the Chores table answers", () => {
   const compiled = wherePlan(choresTable(), 'due >= "2026-12-14" && due <= "2026-12-20"');
   assert.equal(compiled.error, undefined);
-  assert.equal(wherePlan(choresTable(), 'due >= "2026-12-14" && done_on <= "2026-12-20"').error !== undefined, true, "a field the table hasn't is refused");
+  // A field the table hasn't is refused, naming the ones it has.
+  assert.deepEqual(wherePlan(choresTable(), 'due >= "2026-12-14" && done_on <= "2026-12-20"'), {
+    error: 'chores has no field "done_on" to filter on. Filter on one of task, who, points, due, status, repeat, notes or after.'
+  });
 });
 
 test("Tickler gives each agreement its Act by: the notice deadline for one that renews by itself, the end date otherwise", () => {

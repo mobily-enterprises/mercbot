@@ -98,8 +98,10 @@ test("a board piece's chip is accepted and shows on each card", () => {
 });
 
 test("a feed piece takes no chip", () => {
-  const feed = { ...piece({ kind: "feed", time: "done", text: "=row.name" }), chip: { value: "=row.status" } };
-  assert.deepEqual(problems(feed).map(([path]) => path).includes(`${at}.chip`), true);
+  const notes = { ...JOBS, fields: [...JOBS.fields, field("f_written", "written", "datetime")] };
+  const feed = { ...piece({ kind: "feed", time: "written", text: "=row.name" }), chip: { value: "=row.status" } };
+  const refusals = checkApp(screenOf(feed), [notes]).map((error) => [error.path, error.message]);
+  assert.deepEqual(refusals, [[`${at}.chip`, "the feed kind doesn't take chip; list, cards, gallery, board do."]]);
 });
 
 test("a board's chip tone that is no tone is refused", () => {

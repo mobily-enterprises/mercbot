@@ -27,11 +27,10 @@ async function headersIn(context, APP_ENV, url = "/api/ping") {
 }
 
 test("production answers allow the camera and microphone on Mercbot's own pages and nothing else unused", async (context) => {
-  const policy = String((await headersIn(context, "production"))["permissions-policy"] || "");
-  const features = Object.fromEntries(policy.split(",").map((part) => part.trim().split("=")));
-  assert.deepEqual(
-    [features.camera, features.microphone, features.geolocation, features.usb, features.serial, features.hid, features["display-capture"]],
-    ["(self)", "(self)", "()", "()", "()", "()", "()"]
+  assert.equal(
+    (await headersIn(context, "production"))["permissions-policy"],
+    "camera=(self), microphone=(self), geolocation=(), usb=(), serial=(), hid=(), midi=(), display-capture=(), " +
+      "accelerometer=(), gyroscope=(), magnetometer=()"
   );
 });
 

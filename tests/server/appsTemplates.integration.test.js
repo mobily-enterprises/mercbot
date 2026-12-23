@@ -15,6 +15,11 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // Builder's) makes the app a draft, which Get BotApps' Install publishes at once (D-293); sample records go through the
 // data gate; a clash is reported for the Builder to fix.
 
+// One walk through a home, on purpose: each step installs into the home the steps before it left (a CRM, its copies,
+// Canary, the invoices and their fresh copy), as a home gathers apps over time, and what a step checks (copies named
+// apart, a table used by several apps, the Templates tab) is about that gathered home. The steps that need nothing
+// before them (an unknown template, a sample that doesn't fit, a clash) are their own tests below, each on a home of
+// its own.
 test("installing ready-made apps", async (context) => {
   const home = await appsHome(context, { slug: "apps-tpl" });
   const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
@@ -43,8 +48,10 @@ test("installing ready-made apps", async (context) => {
   });
   await context.test("a template's sample records go through the data gate", async () => {
     assert.equal((await gate.read(ctx, "deals")).records.length, 2, "sample records added");
-    const audit = await knex("audit_events").where({ workspace_id: workspaceId, action: "create" }).first();
-    assert.deepEqual(audit.via, { kind: "template", template: "crm" });
+    // Each sample deal's Activity entry says the template made it.
+    const deals = (await registry.loadTables(options)).find((table) => table.key === "deals");
+    const created = await knex("audit_events").where({ workspace_id: workspaceId, action: "create", table_id: String(deals.id) }).orderBy("id").select("via");
+    assert.deepEqual(created.map((row) => row.via), [{ kind: "template", template: "crm" }, { kind: "template", template: "crm" }]);
   });
 
   await context.test("installing a template again is refused unless a copy is asked for, which is named apart", async () => {
@@ -100,37 +107,46 @@ test("installing ready-made apps", async (context) => {
     const tab = await home.browser({ member: { userId, workspace: home.workspace } })("GET", `/api/w/${home.workspace.slug}/apps-templates`);
     assert.deepEqual(tab.body.templates.filter((entry) => entry.inHome).map((entry) => [entry.key, entry.inHome]), [["canary", "canary"], ["crm", "crm"], ["invoices", "quotes-and-invoices"]]);
   });
+});
 
-  await context.test("sample records that don't fit an existing table are skipped, not fatal", async () => {
-    // Sample records that don't fit an existing table are skipped, not fatal.
-    await registry.createTable(ctx.actor, { key: "candidates", fields: [{ key: "name", type: "text", required: true }, { key: "stage", type: "choice", choices: ["Open", "Closed"] }] }, options);
-    const hiring = await install("hiring", { sample: true });
-    assert.equal(hiring.skipped, 2, "both sample candidates have a stage this table doesn't offer");
-    // The template's stage moves name values this stage hasn't, so they never come (D-169's amendment of 2026-12-22), and
-    // the install says what of the app doesn't fit: a candidate's page offers no moves, and the tests that press them.
-    assert.deepEqual(hiring.errors, [
-      ...[[1, "Interview"], [4, "Offer"], [5, "Hired"], [6, "Rejected"]].map(([at, value]) => ({ path: `tests[${at}].steps[1].press`, message: `no screen has a button "Move to ${value}".` })),
-      { path: "screens.candidate.content[0].moves", message: "is the choice field whose moves each record offers: stage has no moves (give it them with field_checks), and candidates has none." }
-    ]);
-  });
+/** A home of its own for one install: its table registry, its options and the install as its owner, Pat. */
+async function installHome(context, slug) {
+  const { apps: capability, userId, options, ctx: ctxOf } = await appsHome(context, { slug });
+  const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
+  return { registry: capability.registry, options, ctx, install: (key, settings) => capability.installTemplate(ctx, key, settings) };
+}
 
-  await context.test("a clash with an existing field of another type is reported, not forced", async () => {
-    // A clash (an existing field of another type) is reported, not forced.
-    await registry.createTable(ctx.actor, { key: "items", fields: [{ key: "name", type: "text", required: true }, { key: "quantity", type: "text" }] }, options);
-    const stock = await install("stock");
-    // Its quantity stays text, so every formula and total that counts with it doesn't pass the draft's check.
-    assert.deepEqual(stock.errors, [
-      { path: "screens.items.content[1].content[0].where", message: "no such overload: string <= double" },
-      { path: "screens.where.data.byPlace.sum", message: '"quantity" must be a number or money field.' },
-      { path: "screens.item.content[0].notices[0].showIf", message: "no such overload: string <= double" },
-      { path: "screens.item.content[0].actions[0].showIf", message: "no such overload: string > double" },
-      { path: "screens.item.content[0].actions[0].do[0].update.set.quantity", message: "no such overload: string - double" },
-      { path: "screens.item.content[0].actions[1].do[0].update.set.quantity", message: "no such overload: string + double" }
-    ], "the draft didn't pass");
-  });
-  await context.test("an unknown template is refused", async () => {
-    await assert.rejects(install("nope"), { message: 'There\'s no template "nope".', code: "apps_template_missing" });
-  });
+test("a template's sample records that don't fit an existing table are skipped, not fatal", async (context) => {
+  const { registry, options, ctx, install } = await installHome(context, "apps-tpl-sample");
+  await registry.createTable(ctx.actor, { key: "candidates", fields: [{ key: "name", type: "text", required: true }, { key: "stage", type: "choice", choices: ["Open", "Closed"] }] }, options);
+  const hiring = await install("hiring", { sample: true });
+  assert.equal(hiring.skipped, 2, "both sample candidates have a stage this table doesn't offer");
+  // The template's stage moves name values this stage hasn't, so they never come (D-169's amendment of 2026-12-22), and
+  // the install says what of the app doesn't fit: a candidate's page offers no moves, and the tests that press them.
+  assert.deepEqual(hiring.errors, [
+    ...[[1, "Interview"], [4, "Offer"], [5, "Hired"], [6, "Rejected"]].map(([at, value]) => ({ path: `tests[${at}].steps[1].press`, message: `no screen has a button "Move to ${value}".` })),
+    { path: "screens.candidate.content[0].moves", message: "is the choice field whose moves each record offers: stage has no moves (give it them with field_checks), and candidates has none." }
+  ]);
+});
+
+test("a template's clash with an existing field of another type is reported, not forced", async (context) => {
+  const { registry, options, ctx, install } = await installHome(context, "apps-tpl-clash");
+  await registry.createTable(ctx.actor, { key: "items", fields: [{ key: "name", type: "text", required: true }, { key: "quantity", type: "text" }] }, options);
+  const stock = await install("stock");
+  // Its quantity stays text, so every formula and total that counts with it doesn't pass the draft's check.
+  assert.deepEqual(stock.errors, [
+    { path: "screens.items.content[1].content[0].where", message: "no such overload: string <= double" },
+    { path: "screens.where.data.byPlace.sum", message: '"quantity" must be a number or money field.' },
+    { path: "screens.item.content[0].notices[0].showIf", message: "no such overload: string <= double" },
+    { path: "screens.item.content[0].actions[0].showIf", message: "no such overload: string > double" },
+    { path: "screens.item.content[0].actions[0].do[0].update.set.quantity", message: "no such overload: string - double" },
+    { path: "screens.item.content[0].actions[1].do[0].update.set.quantity", message: "no such overload: string + double" }
+  ], "the draft didn't pass");
+});
+
+test("an unknown template is refused", async (context) => {
+  const { install } = await installHome(context, "apps-tpl-unknown");
+  await assert.rejects(install("nope"), { message: 'There\'s no template "nope".', code: "apps_template_missing" });
 });
 
 // The Contacts and To-dos mini apps (D-130) are built on the shared tables: installed into a home that already keeps

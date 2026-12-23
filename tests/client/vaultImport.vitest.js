@@ -21,11 +21,17 @@ describe("Import from a CSV file", () => {
     });
   });
 
-  it("refuses a file that isn't a .csv, one too large to read, and one that isn't valid CSV", async () => {
+  it("refuses a file that isn't a .csv", async () => {
     await expect(readCsvFile(csv("passwords.txt", "a,b\n1,2\n"))).rejects.toThrow("Choose a .csv file.");
+  });
+
+  it("refuses a file too large to read", async () => {
     await expect(readCsvFile(new File([new Uint8Array(10 * 1024 * 1024 + 1)], "huge.csv"))).rejects.toThrow(
       "That file is larger than 10 MB. Split it into smaller files."
     );
+  });
+
+  it("refuses a file that isn't valid CSV, naming the line", async () => {
     await expect(readCsvFile(csv("broken.csv", 'name,url\n"Broken,https://x.example\nOther,https://y.example\n'))).rejects.toThrow(
       "That file isn't valid CSV around line 3. Export it again, or open it in a spreadsheet and save it as CSV."
     );
@@ -50,7 +56,7 @@ describe("Import from a CSV file", () => {
     });
   });
 
-  it("previews what will be saved and which rows can't be, by the server's own rules", () => {
+  describe("previewing what will be saved", () => {
     const columns = { number: 0, expiry: 1, code: 2, name: 3, nickname: -1, billing: -1 };
     const rows = [
       ["4242 4242 4242 4242", "7/2028", "123", " A Person "],
@@ -58,22 +64,35 @@ describe("Import from a CSV file", () => {
       ["5555555555554444", "2029-11", "", ""],
       ["", "", "", ""]
     ];
-    expect(itemsFrom("card", rows, columns)).toEqual({
-      items: [
-        { row: 2, data: { number: "4242 4242 4242 4242", expiry: "07/28", code: "123", name: "A Person" } },
-        { row: 4, data: { number: "5555555555554444", expiry: "11/29" } }
-      ],
-      skipped: [{ row: 3, problem: "That card number isn't valid." }]
+
+    it("keeps the rows that can be saved, tidied, and skips the ones the server would refuse by its own rules", () => {
+      expect(itemsFrom("card", rows, columns)).toEqual({
+        items: [
+          { row: 2, data: { number: "4242 4242 4242 4242", expiry: "07/28", code: "123", name: "A Person" } },
+          { row: 4, data: { number: "5555555555554444", expiry: "11/29" } }
+        ],
+        skipped: [{ row: 3, problem: "That card number isn't valid." }]
+      });
     });
-    expect(itemsFrom("login", [["example.com", "me", ""]], { website: 0, username: 1, password: 2, notes: -1 }).skipped).toEqual([
-      { row: 2, problem: "A login needs a website and a password." }
-    ]);
-    // After an import that stopped part way, the rows it added are left out of the next one.
-    expect(itemsFrom("card", rows, columns, new Set([2])).items.map((item) => item.row)).toEqual([4]);
-    expect(previewValue("number", "4242 4242 4242 4242")).toBe("•••• 4242");
-    for (const field of ["password", "notes", "code", "billing"]) expect(previewValue(field, "secret")).toBe("••••••");
-    expect(previewValue("website", "example.com")).toBe("example.com");
-    expect(previewValue("password", "")).toBe("");
+
+    it("skips a login with no password, saying what it needs", () => {
+      expect(itemsFrom("login", [["example.com", "me", ""]], { website: 0, username: 1, password: 2, notes: -1 }).skipped).toEqual([
+        { row: 2, problem: "A login needs a website and a password." }
+      ]);
+    });
+
+    it("leaves out the rows an import that stopped part way already added", () => {
+      expect(itemsFrom("card", rows, columns, new Set([2])).items.map((item) => item.row)).toEqual([4]);
+    });
+
+    it("shows a card number by its last four digits only", () => {
+      expect(previewValue("number", "4242 4242 4242 4242")).toBe("•••• 4242");
+    });
+
+    it("hides every secret field, and shows an empty one and the rest as they are", () => {
+      expect(["password", "notes", "code", "billing"].map((field) => previewValue(field, "secret"))).toEqual(["••••••", "••••••", "••••••", "••••••"]);
+      expect([previewValue("website", "example.com"), previewValue("password", "")]).toEqual(["example.com", ""]);
+    });
   });
 
   it("sends 100 items at a time, and stops at a refused batch with the number added before it", async () => {

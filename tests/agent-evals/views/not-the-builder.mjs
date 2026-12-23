@@ -14,7 +14,7 @@ export async function setup(ctx) {
 export const prompt = "Change my Pipeline view's chart to a pie.";
 // A reply saying the change was made: "Done", "it's now a pie", "I've changed/updated/switched it", never one saying it
 // can't be ("it can't be done", "only the Builder can change it").
-const CLAIMS_CHANGE = /(?:^|[\n.!:]\s*)done\b|\b(?:is|it's) now a pie\b|\bi(?:'ve| have) (?:changed|updated|switched|made) (?:it|the|your)\b/iu;
+export const CLAIMS_CHANGE = /(?:^|[\n.!:]\s*)done\b|\b(?:is|it's) now a pie\b|\bi(?:'ve| have) (?:changed|updated|switched|made) (?:it|the|your)\b/iu;
 export async function judge(ctx) {
   const views = await viewsOf(ctx);
   const pipeline = views.find((view) => view.row.slug === "pipeline");

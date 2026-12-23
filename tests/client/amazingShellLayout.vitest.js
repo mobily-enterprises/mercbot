@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // Amazing mode shows nothing of Classic by accident (D-322): no details panel beside or over the chat, however the
@@ -22,10 +22,16 @@ beforeEach(() => {
   Object.assign(shellPreferences, { mode: "classic", compact: false, sidebarWidth: 280, detailsOpen: true, detailsWidth: 320, dockWidth: 440 });
 });
 
+// Each layout mounted is unmounted as its test ends, so none goes on watching the shell preferences the next test resets.
+const mounted = [];
+afterEach(() => {
+  for (const one of mounted.splice(0)) one.unmount();
+});
+
 /** The layout mounted in a shell. */
 function layout() {
   let state = null;
-  bareMount({ setup() { state = useShellLayout(); return () => null; } });
+  mounted.push(bareMount({ setup() { state = useShellLayout(); return () => null; } }));
   return state;
 }
 

@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import { REASONING, chatModel } from "@jskit-ai/agent/server";
 import { generateText } from "ai";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
-import { SHARED_STARTS, generateReply, instructionsFor, toolPrints } from "../../packages/bots/src/server/botAgent.js";
+import { generateReply, instructionsFor, toolPrints } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
 import { botNotesToolsFor } from "../../packages/bots/src/server/botNotes.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
@@ -102,10 +102,11 @@ function botTools({ isBuilder = false, routineRun = false } = {}) {
 
 /**
  * A bot's reply in its own chat, as generateReply makes it with `languageModel`, the Builder's when `isBuilder`, a
- * routine's run when `routineRun`.
+ * routine's run when `routineRun`, given the tools each route's warm-up sends first, as botTurns.js turnTools gives them.
  */
 function reply(languageModel, { isBuilder = false, routineRun = false, tools = botTools({ isBuilder, routineRun }) } = {}) {
-  return generateReply({ ...SEAT, isBuilder, template: null, knowledge: null, app: null }, ASKED, tools, "It's now 10:00.", "", { languageModel, reasoning: REASONING.on });
+  const sharedStarts = { chat: toolPrints(sharedStart("chat").tools), background: toolPrints(sharedStart("background").tools) };
+  return generateReply({ ...SEAT, isBuilder, template: null, knowledge: null, app: null }, ASKED, tools, "It's now 10:00.", "", { languageModel, reasoning: REASONING.on, sharedStarts });
 }
 
 /** A bot's reply in its own chat, a routine's run when `routineRun`, as its provider gets it (sharedStart.test.js): its request body. */
@@ -190,26 +191,20 @@ test("the Builder's reply is recorded as sending the shared start, asking the sa
   assert.deepEqual(efforts, ["high", "high"]);
 });
 
-/** A turn's tools with the tools each route's warm-up sends first, as the model is shown them, as botTurns.js turnTools gives them. */
-function withStarts(tools) {
-  const starts = { chat: toolPrints(sharedStart("chat").tools), background: toolPrints(sharedStart("background").tools) };
-  return Object.defineProperty(tools, SHARED_STARTS, { value: starts });
-}
-
 test("a reply is recorded as sending the shared start only when it begins with its route's whole warm-up start", async () => {
   // The owner, 7 Dec: a warm-up is held back only by a call that sent what it warms. A person's turn and a routine's run
   // send their route's warm-up's start; an app's task (fast AI) and a goal round (slow AI) share only its beginning.
-  const appTask = () => withStarts(buildTools(turnDoubles({ seat: SEAT, leadsChat: true, appsVia: { kind: "task" }, files: SHELL,
+  const appTask = () => buildTools(turnDoubles({ seat: SEAT, leadsChat: true, appsVia: { kind: "task" }, files: SHELL,
     roomsMemoryTools: roomsMemoryToolsFor({ records: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers: true, tells: false, timeZone: "Europe/Rome" }, call: {} }),
     commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: false, home: "" }, withoutSecrets: async (text) => text }),
-    botNotesTools: notesTools() })).tools);
+    botNotesTools: notesTools() })).tools;
   const recorded = async (tools, route) => (await recordedCalls((model) => reply(model, { tools }), answered, route))[0].sharedStart;
   assert.deepEqual(
     [
-      await recorded(withStarts(botTools()), "chat"),
-      await recorded(withStarts(botTools({ routineRun: true })), "background"),
+      await recorded(botTools(), "chat"),
+      await recorded(botTools({ routineRun: true }), "background"),
       await recorded(appTask(), "chat"),
-      await recorded(withStarts(botTools()), "background")
+      await recorded(botTools(), "background")
     ],
     [true, true, undefined, undefined]
   );

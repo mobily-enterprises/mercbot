@@ -480,7 +480,11 @@
                 }
               ],
               "shows": [
-                "Gave up"
+                "Gave up",
+                "Move to Watching"
+              ],
+              "hides": [
+                "Move to Gave up"
               ]
             }
           }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 
 // An old Markdown page (D-74) is a bot's writing, which a stranger's page or email can steer: it shows as a document,
 // its checklist items as boxes, and nothing in its text runs as markup in Mercbot's own page.
@@ -11,7 +12,8 @@ const { default: MercbotMarkdownPage } = await import("../../src/components/merc
 async function shown(text) {
   vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ text }) }));
   const page = bareMount(MercbotMarkdownPage, { botId: "1", path: "/files/bot/Pages/list.md" });
-  await vi.waitFor(() => expect(page.setup.html).not.toBe(""));
+  await nextTurn();
+  expect(page.setup.html).not.toBe("");
   const { html } = page.setup;
   page.unmount();
   return html;

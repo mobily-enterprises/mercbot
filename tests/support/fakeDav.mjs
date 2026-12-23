@@ -1,7 +1,8 @@
 // A stand-in for a CalDAV and CardDAV server, as the account's fetch reaches it: a calendar home with calendars, each holding
 // iCalendar objects with versions (etags), answering the requests tsdav makes (PROPFIND, REPORT sync-collection,
-// calendar-multiget and calendar-query) and the object reads and writes (GET, PUT with If-Match, DELETE: 404 for an
-// object it doesn't hold, as a server answers), every request kept. `changes` is what a sync-collection from a token
+// calendar-multiget and calendar-query) and the object reads and writes (GET, PUT and DELETE: 404 for an object it
+// doesn't hold, and 412 for an If-Match that isn't the object's version, or names one it no longer holds, as a server
+// answers), every request kept. `changes` is what a sync-collection from a token
 // answers: the objects changed or gone since it. An object is written only in a calendar or an address book, as a
 // server refuses one anywhere else (403). `state.fail` makes the server fail: every request, or one method's
 // (`method`), or one REPORT's (`report`, a word of its body), answered `status`, or never answered (`error`, thrown as the account's fetch throws for a server down or silent).
@@ -98,12 +99,14 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
       if (!collections.has(path.slice(0, path.lastIndexOf("/") + 1))) return new Response("", { status: 403 });
       const current = objects.get(href);
       const ifMatch = new Headers(init.headers).get("if-match");
-      if (ifMatch && current && current.etag !== ifMatch) return new Response("", { status: 412 });
+      if (ifMatch && current?.etag !== ifMatch) return new Response("", { status: 412 });
       if (new Headers(init.headers).get("if-none-match") === "*" && current) return new Response("", { status: 412 });
       const etag = put(path, body);
       return new Response(null, { status: current ? 204 : 201, headers: { etag } });
     }
     if (method === "DELETE") {
+      const ifMatch = new Headers(init.headers).get("if-match");
+      if (ifMatch && objects.get(href)?.etag !== ifMatch) return new Response("", { status: 412 });
       if (!objects.delete(href)) return new Response("", { status: 404 });
       return new Response(null, { status: 204 });
     }

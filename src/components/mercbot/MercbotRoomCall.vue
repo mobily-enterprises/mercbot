@@ -1,4 +1,5 @@
 <script setup>
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotSceneThumb from "./MercbotSceneThumb.vue";
 import { SWIPE_DOWN_PX } from "./layerStack.js";
@@ -8,18 +9,53 @@ import { EASE, MOTION } from "./morph.js";
 // layer over everything (stages, card trays, the live view), never in the header's flow, so nothing under them moves.
 // Each is the calling room's picture, its caller leaning out of the door, their first line, Go there and ×; it slides
 // in from the right and, ringing, wiggles three times, then waits still. While the person is busy (typing, talking,
-// driving the computer) each is a small pill instead, that never rings. On a phone a call is a strip across the top,
-// and a swipe up puts it away as × does. Under reduced motion it fades in and doesn't wiggle. The glow a landing gives
+// driving the computer) each is a small pill instead, that never rings. They come in just under the header (`under`),
+// never over what it holds (the way back, a room's things and sign, the menu), and above the composer, over the header's
+// foot only where the screen has no room between them. On a phone a call is a strip across the width, and a swipe up
+// puts it away as × does. Under reduced motion it fades in and doesn't wiggle. The glow a landing gives
 // a message (landing.js) is drawn here too, the calls' own.
-defineProps({
+const props = defineProps({
   // The calls shown, newest first: { chatId, title, line, scene, bot, caller, ringing } (useRoomCalls.js `shown`).
   calls: { type: Array, default: () => [] },
   // How many more call than show: a "+n" on the last.
   more: { type: Number, default: 0 },
   // The person is busy: pills, never ringing.
-  quiet: { type: Boolean, default: false }
+  quiet: { type: Boolean, default: false },
+  // The header the calls come in under: its foot is their top.
+  under: { type: Object, default: null }
 });
 const emit = defineEmits(["go", "dismiss"]);
+
+// Where they stand: the header's foot (--mb-calls-top) and their own height (--mb-calls-height), read as the browser lays
+// them out; the style keeps them on the screen and above the composer (--mb-composer-clearance) with them.
+const layer = ref(null);
+const placed = ref({ top: 0, height: 0 });
+function place() {
+  // readable-check: allow method-probe - platform object: there is no page outside a browser
+  const header = typeof Element !== "undefined" && props.under instanceof Element ? props.under : null;
+  placed.value = { top: Math.round(header?.getBoundingClientRect().bottom ?? 0), height: Math.ceil(layer.value?.offsetHeight ?? 0) };
+}
+let sizes = null;
+watch(() => props.under, (header, before) => {
+  if (before) sizes?.unobserve(before);
+  if (header) sizes?.observe(header);
+  place();
+}, { flush: "post" });
+watch(() => [props.calls.length, props.quiet], place, { flush: "post" });
+onMounted(() => {
+  // readable-check: allow method-probe - platform object: there are no observers outside a browser
+  if (typeof ResizeObserver !== "undefined") {
+    sizes = new ResizeObserver(place);
+    if (layer.value) sizes.observe(layer.value);
+    if (props.under) sizes.observe(props.under);
+  }
+  window.addEventListener("resize", place, { passive: true });
+  place();
+});
+onBeforeUnmount(() => {
+  sizes?.disconnect();
+  window.removeEventListener("resize", place);
+});
 
 const boxOf = (event) => event.currentTarget.closest(".mb-room-call");
 /** Go there, from the call's box, which the room grows from. */
@@ -36,7 +72,12 @@ function swipeEnd(call, event) {
 </script>
 
 <template>
-  <section class="mb-room-calls" :style="{ '--mb-call-ms': `${MOTION.placeShort}ms`, '--mb-call-ease': EASE }" aria-label="Calls from other rooms">
+  <section
+    ref="layer"
+    class="mb-room-calls"
+    :style="{ '--mb-call-ms': `${MOTION.placeShort}ms`, '--mb-call-ease': EASE, '--mb-calls-top': `${placed.top}px`, '--mb-calls-height': `${placed.height}px` }"
+    aria-label="Calls from other rooms"
+  >
     <article
       v-for="(call, index) in calls"
       :key="call.chatId"
@@ -79,10 +120,19 @@ function swipeEnd(call, event) {
 </template>
 
 <style scoped>
-/* Over everything, at the top right, inside the screen's safe area; on a phone, strips across the top. */
+/* Over everything, at the right just under the header, above the composer, inside the screen's safe area; on a phone,
+   strips across the width. */
 .mb-room-calls {
+  --mb-calls-gap: 12px;
+
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
+  top: max(
+    calc(var(--mb-calls-gap) + env(safe-area-inset-top)),
+    min(
+      calc(var(--mb-calls-top, 0px) + var(--mb-calls-gap)),
+      calc(100dvh - var(--mb-composer-clearance, 0px) - var(--mb-calls-height, 0px) - var(--mb-calls-gap))
+    )
+  );
   right: calc(12px + env(safe-area-inset-right));
   z-index: 2450;
   display: flex;
@@ -287,7 +337,8 @@ function swipeEnd(call, event) {
 
 @media (max-width: 599px) {
   .mb-room-calls {
-    top: calc(8px + env(safe-area-inset-top));
+    --mb-calls-gap: 8px;
+
     right: 8px;
     left: 8px;
     width: auto;

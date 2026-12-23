@@ -4,7 +4,9 @@ import { appsHome } from "../support/appsHome.mjs";
 
 // A Material 3 list's steps through a screen (D-167): its checkbox ticks and unticks, its open, its trailing button and
 // each of its menu's buttons run on the item's row, read again from the table by its id; a row the browser sends whole
-// is never taken for a table's row; and a draft's try lists each as something to press.
+// is never taken for a table's row; and a draft's try lists each as something to press. Its subtests are the ordered
+// steps of one person's use of one list of two chores, each starting where the one before left them (Bins ticked and
+// unticked, Dishes noted, Bins removed, then tried as a draft): a failure is read from the first subtest that fails.
 
 test("a list's checkbox, open, trailing button and menu run their steps on the item's row", async (context) => {
   const home = await appsHome(context, { slug: "apps-list-rows" });

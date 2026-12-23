@@ -6,7 +6,7 @@ import { cleanupAfterEach, deleteBot, expect, expectRefusal, HOME, homeApi, keep
 // through, and deletes it. The target's AI is the stand-in model (tools/standInModel.mjs), which says a bot's additions
 // as its system prompt has them when asked "What are your additions?", and calls change_additions when told "Change
 // your additions to: …". Run with:
-// vibe64-helper playwright --target test-app test tests/e2e/instructions.spec.ts
+// vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/instructions.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();

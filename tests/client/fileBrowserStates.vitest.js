@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { nextTurn } from "./settle.js";
+import { nextTurn, promiseSteps } from "./settle.js";
 import { rendered, textOf } from "./ssrRendered.js";
 import { rule, stylesOf } from "./componentStyles.js";
 
@@ -41,7 +41,8 @@ beforeEach(() => {
 /** The browser's words once `ready(setup)` holds, after `work(setup)` runs. */
 async function browserText(props = {}, { ready = (setup) => Boolean(setup.current || setup.failure), work = async () => {} } = {}) {
   const { html } = await rendered(FileBrowser, props, async (setup) => {
-    await vi.waitFor(() => expect(ready(setup)).toBe(true));
+    await promiseSteps();
+    expect(ready(setup)).toBe(true);
     await work(setup);
   }, { clientWidth: 1280 });
   return html;
@@ -148,7 +149,8 @@ describe("New folder", () => {
         setup.dialog.name = "Receipts";
         const first = setup.saveDialog();
         const second = setup.saveDialog();
-        await vi.waitFor(() => expect(finishes.length).toBeGreaterThan(0));
+        await promiseSteps();
+        expect(finishes.length).toBeGreaterThan(0);
         for (const finish of finishes) finish();
         await Promise.all([first, second]);
       }
@@ -200,7 +202,8 @@ describe("a file that didn't upload", () => {
       await browserText({}, {
         work: async (setup) => {
           setup.uploadChosen({ target: { files: [new File(["a"], "menu.md")], value: "x" } });
-          await vi.waitFor(() => expect(setup.uploads[0]?.problem).toBeTruthy());
+          await promiseSteps();
+          expect(setup.uploads[0]?.problem).toBeTruthy();
           problems.push(setup.uploads[0].problem);
         }
       });
@@ -229,7 +232,8 @@ describe("a folder's tools", () => {
     await browserText({}, {
       work: async (setup) => {
         setup.uploadChosen({ target: { files: [new File(["a"], "menu.md"), new File(["b"], "list.md")], value: "x" } });
-        await vi.waitFor(() => expect(setup.uploads).toEqual([]));
+        await promiseSteps();
+        expect(setup.uploads).toEqual([]);
         await nextTurn();
       }
     });

@@ -2,6 +2,7 @@ import { h, nextTick, provide, reactive, ref, shallowRef } from "vue";
 import { createVuetify } from "vuetify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 import { CHAT_CARD_HOST_KEY } from "../../src/components/mercbot/chatCardHost.js";
 import { announcedMove, closesOnTapOutside, createLayerStack, NO_LAYER_HISTORY, STAY_HERE_MS, SWIPE_DOWN_PX, swipeCloser, swipedDown } from "../../src/components/mercbot/layerStack.js";
 
@@ -276,8 +277,7 @@ describe("Mercbot's chat put behind a room opened by a link", () => {
     };
     const router = { currentRoute: { value: { path: "/w/acme", query: { chat: "9" }, hash: "" } }, replace: go, push: go };
     const seeded = seedDeepEntry(router, { back: null, current: "/w/acme?chat=9", position: 0 }, { query: { chat: "3" } });
-    await Promise.resolve();
-    await Promise.resolve();
+    await promiseSteps();
     expect([seeded, shown.filter((chat) => chat !== "9")]).toEqual([true, []]);
   });
 });

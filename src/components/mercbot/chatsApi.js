@@ -18,7 +18,7 @@ async function retrying(work) {
     try {
       return await work();
     } catch (error) {
-      if (!(error?.status === 0 || error?.status >= 502)) throw error;
+      if (!(error?.status === 0 || (error?.status >= 502 && error?.status <= 504))) throw error;
       await sleep(delay);
     }
   }

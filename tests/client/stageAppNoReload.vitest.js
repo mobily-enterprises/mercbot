@@ -43,7 +43,6 @@ describe("an app's frame in Amazing!", () => {
   let host;
   afterEach(() => {
     host?.unmount();
-    vi.unstubAllGlobals();
   });
 
   /** The shell's stage and one open app's frames (Study), on the stage while the stage says `appsStaged`. */

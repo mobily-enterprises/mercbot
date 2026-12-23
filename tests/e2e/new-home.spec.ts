@@ -98,6 +98,14 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
   const wanted = `first-${stamp}`;
   const made: string[] = [];
   const next = page.getByRole("button", { name: "Next", exact: true });
+  // This device hasn't chosen Amazing! or Classic as the test's first page opens (shellPreferences.js, its
+  // localStorage), so the first walk is asked and the second, on the same device, isn't.
+  await page.addInitScript(() => {
+    if (window.sessionStorage.getItem("e2e.modeUnchosen")) return;
+    window.sessionStorage.setItem("e2e.modeUnchosen", "1");
+    const kept = JSON.parse(window.localStorage.getItem("mercbot.shell") || "{}");
+    window.localStorage.setItem("mercbot.shell", JSON.stringify({ ...kept, mode: "" }));
+  });
   /** Mercbot's main address as someone in no home sees it: their homes read once as none. */
   async function startWithNoHome() {
     await page.route("**/api/workspaces", (route) => (route.request().method() === "GET"
@@ -108,8 +116,11 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
     await expect(screen.getByRole("heading", { name: "Hi! I'm Mercbot. What should I call you?" })).toBeVisible();
     return screen;
   }
-  /** The questions before the web address answered on `screen`: the person's name, the mode if asked, `homeName`. */
-  async function upToTheAddress(screen: Locator, homeName: string) {
+  /**
+   * The questions before the web address answered on `screen`: the person's name, Amazing! or Classic where `askedMode`
+   * (Classic chosen, and kept on this device), `homeName`.
+   */
+  async function upToTheAddress(screen: Locator, homeName: string, { askedMode }: { askedMode: boolean }) {
     const person = screen.getByRole("textbox", { name: "Your name" });
     await expect(person, "the person's name has the keyboard").toBeFocused();
     if (!(await person.inputValue())) await person.fill("Pat Lee");
@@ -120,10 +131,17 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
     await expect(screen.getByRole("combobox", { name: "Country", exact: true })).not.toHaveValue("");
     await next.click();
     const askedName = screen.getByRole("heading", { name: "What shall we call your home?" });
-    const askedMode = screen.getByRole("heading", { name: `Nice to meet you, ${first}! How do you want to use me?` });
-    await expect(askedName.or(askedMode).first()).toBeVisible();
-    if (await askedMode.isVisible()) await screen.getByRole("button", { name: /^Classic/u }).click();
+    const modeQuestion = screen.getByRole("heading", { name: `Nice to meet you, ${first}! How do you want to use me?` });
+    if (askedMode) {
+      await expect(modeQuestion).toBeVisible();
+      const classic = screen.getByRole("button", { name: /^Classic/u });
+      await expect(classic).toHaveAttribute("aria-pressed", "false");
+      await classic.click();
+      await expect(askedName).toBeVisible();
+      expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem("mercbot.shell") || "{}").mode), "Classic kept on this device").toBe("classic");
+    }
     await expect(askedName).toBeVisible();
+    await expect(modeQuestion, "the mode is asked only while this device hasn't chosen").toHaveCount(0);
     const name = screen.getByRole("textbox", { name: "Home name" });
     await expect(name, "the home's name has the keyboard").toBeFocused();
     await name.fill(homeName);
@@ -154,7 +172,7 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
     await knex.destroy();
   });
   const screen = await startWithNoHome();
-  const address = await upToTheAddress(screen, `First ${stamp}`);
+  const address = await upToTheAddress(screen, `First ${stamp}`, { askedMode: true });
   // The web address starts from the home's name, as JSKIT keeps it.
   await expect(address).toHaveValue(wanted);
   const forGood = screen.getByText("This web address can't be changed later.", { exact: true });
@@ -174,7 +192,7 @@ test("someone in no home makes their first one on Mercbot's first screen, one qu
 
   // The same address again: the screen says it's taken, in place, and makes nothing.
   const again = await startWithNoHome();
-  const addressAgain = await upToTheAddress(again, `Second ${stamp}`);
+  const addressAgain = await upToTheAddress(again, `Second ${stamp}`, { askedMode: false });
   await addressAgain.fill(wanted);
   const asked = answered(page, "GET", `/api/home-addresses/${wanted}`);
   await again.getByRole("button", { name: "Create home", exact: true }).click();

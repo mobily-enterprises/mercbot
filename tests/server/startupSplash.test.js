@@ -78,7 +78,7 @@ test("in the app's look, a screen reader hears the splash's status, the failure 
 test("the splash's words are at 400 and 600, the type scale's two weights, its name a page title at 22px/600", () => {
   const weights = [...style.matchAll(/font-weight:\s*(\d+)/gu)].map(([, weight]) => weight);
   assert.deepEqual(weights.filter((weight) => !["400", "600"].includes(weight)), [], "no 500 (docs/ui-style.md, section 2)");
-  assert.match(rule("#startup-shell .startup-name"), /font-size: 22px; font-weight: 600; line-height: 28px;/u);
+  assert.equal(rule("#startup-shell .startup-name"), "margin-top: 12px; color: var(--startup-on-surface); font-size: 22px; font-weight: 600; line-height: 28px; letter-spacing: 0;");
 });
 
 // An installed Mercbot opens on the phone's launch screen (the manifest's icon on its background colour), then this

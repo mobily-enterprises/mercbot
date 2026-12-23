@@ -170,7 +170,7 @@ test("a record's related records come by table and link, a page of each, in a fi
   const summary = groups.map((group) => [group.table.key, group.field.key, group.total, group.extension]).sort();
   assert.deepEqual(summary, [["crm_contacts", "contact", 1, true], ["deals", "contact", 3, false], ["todos", "contact", 3, false]]);
   const todos = groups.find((group) => group.table.key === "todos");
-  assert.ok(todos.records.every((record) => record[todos.field.id].id === String(ann.id)), "only Ann's");
+  assert.deepEqual(todos.records.map((record) => record[todos.field.id].id), Array(3).fill(String(ann.id)), "only Ann's");
   assert.deepEqual(await gate.related(ctx, "organisations", "999999"), []);
 
   const few = await queriesDuring(home.knex, () => gate.related(ctx, "contacts", ann.id));

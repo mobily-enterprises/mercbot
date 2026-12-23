@@ -19,5 +19,6 @@ test("a PDF a timetable's script makes shows money in the home's currency", asyn
   const homeZone = createHomeZone({ resources: { appSettings, auditEvents: {} } });
   const docs = createScriptDocs({ gate, homeZone }).forRun({ options: { context: { workspace: { id: "3" } } }, via: { script: "monthly_invoice" } });
   await docs("pdf", [{ template: "<p>{{total}}</p>", record: { table: "invoices", id: "5" }, into: "pdf", name: "invoice" }]);
-  assert.match(pages[0], /<p>€12\.50<\/p>/u);
+  // One page, its body the template filled in exactly (the head and style around it are scriptDocs' own).
+  assert.deepEqual(pages.map((page) => /<body>(.*)<\/body>/su.exec(page)?.[1]), ["<p>€12.50</p>"]);
 });

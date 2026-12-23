@@ -1,4 +1,5 @@
 import { HOME, cleanupAfterEach, connectTestDb, expect, homeApi, test, type Page } from "./harness";
+import { injectContrastMaths, type ContrastPage } from "./readable";
 import { startApps } from "../support/appsFeatures.mjs";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
@@ -9,7 +10,7 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // is one outlined line with its ▾, the question and every answer sit inside the first screen, ticking topics narrows
 // the question, and the paws drawn in the browser stay within 1.15:1 of the page. The app, its tables and records are
 // taken away when the test ends (tests/support/homeAdditions.mjs). Runs on the Test Preview target:
-// vibe64-helper playwright --target test-app test tests/e2e/app-first-screen.spec.ts
+// vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/app-first-screen.spec.ts
 test.use({ apiGuard: true });
 const cleanup = cleanupAfterEach();
 
@@ -39,8 +40,8 @@ async function vetApp(page: Page) {
     await page.goto("about:blank");
     await server.stop();
   });
-  const home = await knex("workspaces").where({ slug: "you" }).first();
-  const options = server.memberOptions(String(home.owner_user_id), { id: String(home.id), slug: "you" }, { role: "owner", permissions: ["workspace.settings.update"] });
+  const home = await knex("workspaces").where({ slug: HOME.slice("/w/".length) }).first();
+  const options = server.memberOptions(String(home.owner_user_id), { id: String(home.id), slug: home.slug }, { role: "owner", permissions: ["workspace.settings.update"] });
   const actor = { type: "person", id: String(home.owner_user_id), name: "You" };
   await server.apps.registry.createTable(actor, { key: "vet_topics", label: "Topics", fields: [{ key: "name", type: "text", required: true }] }, options);
   await server.apps.registry.createTable(actor, { key: "vet_questions", label: "Questions", fields: [{ key: "question", type: "text", required: true }, { key: "topic", type: "link", target: "vet_topics" }] }, options);
@@ -111,29 +112,19 @@ async function layout(page: Page) {
   };
 }
 
-/** WCAG's contrast of the paws, PINK at PAW_OPACITY over `background` ("rgb(r, g, b)"), each channel drawn to a whole byte. */
-function expectedPawContrast(background: string) {
-  const under = background.match(/\d+/gu)!.slice(0, 3).map(Number);
-  const paw = under.map((channel, index) => Math.round(channel + (PINK[index] - channel) * PAW_OPACITY));
-  const linear = (value: number) => {
-    const channel = value / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance = ([r, g, b]: number[]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-  const [light, dark] = [luminance(under), luminance(paw)].sort((first, second) => second - first);
-  return (light + 0.05) / (dark + 0.05);
-}
-
 /**
  * The paws as the browser draws them: the app area's background picture painted over its background colour on a canvas,
- * the strongest contrast any of its pixels has with the page's colour (WCAG's ratio).
+ * the strongest contrast any of its pixels has with the page's colour (`ratio`), and the contrast they would have as
+ * PINK at PAW_OPACITY over that colour, each channel drawn to a whole byte (`expected`). Both are WCAG's ratio, from the
+ * one copy of the contrast maths the audits use (readable.ts).
  */
 async function pawContrast(page: Page) {
-  return page.locator("[data-app-style]").first().evaluate(async (area) => {
+  await injectContrastMaths(page);
+  return page.locator("[data-app-style]").first().evaluate(async (area, { pink, opacity }) => {
+    const { contrast, pixel } = (window as unknown as ContrastPage).contrastMaths;
     const style = getComputedStyle(area);
     const url = /url\("(.*)"\)/u.exec(style.backgroundImage)?.[1];
     if (!url) return null;
-    const background = style.backgroundColor;
     const picture = new Image();
     picture.src = url;
     await picture.decode();
@@ -144,20 +135,15 @@ async function pawContrast(page: Page) {
     context.fillStyle = style.backgroundColor;
     context.fillRect(0, 0, 64, 64);
     context.drawImage(picture, 0, 0);
-    const linear = (value: number) => {
-      const channel = value / 255;
-      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    };
-    const luminance = (r: number, g: number, b: number) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
     const pixels = context.getImageData(0, 0, 64, 64).data;
-    const page = luminance(pixels[0], pixels[1], pixels[2]);
+    const at = (index: number) => ({ r: pixels[index], g: pixels[index + 1], b: pixels[index + 2], a: 1 });
+    const under = at(0);
     let strongest = 1;
-    for (let index = 0; index < pixels.length; index += 4) {
-      const here = luminance(pixels[index], pixels[index + 1], pixels[index + 2]);
-      strongest = Math.max(strongest, (Math.max(here, page) + 0.05) / (Math.min(here, page) + 0.05));
-    }
-    return { ratio: Math.round(strongest * 1000) / 1000, background };
-  });
+    for (let index = 0; index < pixels.length; index += 4) strongest = Math.max(strongest, contrast(at(index), under));
+    const page = pixel(style.backgroundColor);
+    const [r, g, b] = [page.r, page.g, page.b].map((channel, index) => Math.round(channel + (pink[index] - channel) * opacity));
+    return { ratio: Math.round(strongest * 1000) / 1000, expected: contrast({ r, g, b, a: 1 }, page) };
+  }, { pink: PINK, opacity: PAW_OPACITY });
 }
 
 test("a question screen with a 23-topic multi-select shows its question and answers in the first screen, over faint paws", async ({ page }) => {
@@ -179,7 +165,7 @@ test("a question screen with a 23-topic multi-select shows its question and answ
     // The paws as drawn: PINK at 5 % over the page, as near as a pixel's whole bytes give, within D-283's 1.15:1.
     const paws = await pawContrast(page);
     expect(paws, "the paws are drawn").not.toBeNull();
-    expect(paws!.ratio, `the paws at ${width}px`).toBeCloseTo(expectedPawContrast(paws!.background), 2);
+    expect(paws!.ratio, `the paws at ${width}px`).toBeCloseTo(paws!.expected, 2);
     expect(paws!.ratio, `the paws stay within 1.15:1 of the page at ${width}px`).toBeLessThanOrEqual(1.15);
   }
 

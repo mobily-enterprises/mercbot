@@ -169,6 +169,29 @@ test("fields made unique together while two live records share their values are 
   assert.deepEqual(await refusal(gate.create(ctx, "ticks", { habit: run, day: "2027-03-09" })), TAKEN);
 });
 
+test("on a personal table each person's values are their own: two people tick the same habit and day, a second tick is refused", async (context) => {
+  const home = await appsHome(context, { shared, slug: "apps-unique-together-personal" });
+  const ben = String((await home.knex("users").orderBy("id").offset(1).first()).id);
+  await home.knex("workspace_memberships").insert([
+    { workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" },
+    { workspace_id: home.workspaceId, user_id: ben, role_sid: "member", status: "active" }
+  ]);
+  const ann = home.ctx({ type: "person", id: home.userId, name: "Ann" });
+  const benCtx = { options: home.memberOptions(ben, home.workspace), actor: { type: "person", id: ben, name: "Ben" }, via: { kind: "data" } };
+  const { registry, gate } = home.apps;
+  await registry.createTable(ann.actor, {
+    key: "ticks",
+    personal: true,
+    fields: [{ key: "habit", type: "text" }, { key: "day", type: "date" }],
+    unique: [["habit", "day"]]
+  }, home.options);
+  await gate.create(ann, "ticks", { habit: "Run", day: "2027-03-10" });
+  await gate.create(benCtx, "ticks", { habit: "Run", day: "2027-03-10" });
+  assert.deepEqual([await gate.count(ann, "ticks"), await gate.count(benCtx, "ticks")], [1, 1]);
+  assert.deepEqual(await refusal(gate.create(benCtx, "ticks", { habit: "Run", day: "2027-03-10" })), TAKEN);
+  assert.deepEqual([await gate.count(ann, "ticks"), await gate.count(benCtx, "ticks")], [1, 1]);
+});
+
 test("unique together naming a field the table lacks, or a single field, is refused in words", async (context) => {
   const { home, actor, registry } = await homeWith(context, { ...TICKS, unique: undefined });
   const invalid = (message) => ({ status: 400, code: "apps_unique_together_invalid", message });

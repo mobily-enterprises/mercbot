@@ -2,6 +2,7 @@ import { effectScope, nextTick } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it } from "vitest";
 import { useShellDialogs } from "../../src/components/mercbot/useShellDialogs.js";
+import { nextTurn } from "./settle.js";
 
 // Settings links to the places its recurring tasks run: a task's chat or app opens there and Settings closes. Closing
 // takes Settings out of the address, so it must not replace the address under Settings while the place's own navigation
@@ -18,9 +19,9 @@ async function shellAt(query) {
   await nextTick();
   return { dialogs, router, stop: () => scope.stop() };
 }
-const settled = async () => {
-  for (let turn = 0; turn < 5; turn += 1) await new Promise((done) => setTimeout(done, 0));
-};
+// Settings' own replace of the address after the place's navigation isn't awaited (leaveSettings): a router's navigation
+// is promises alone, so one turn of the event loop lets it, and anything it starts, finish.
+const settled = nextTurn;
 
 describe("leaving Settings for a recurring task's place", () => {
   it("opens the task's chat, with Settings closed and gone from the address", async () => {

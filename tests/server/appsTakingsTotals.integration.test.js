@@ -27,7 +27,7 @@ test("This month adds up each till's takings from the 1st, and all of them", asy
   await gate.create(ctx, "takings", { day: "2026-06-03", till: "Web shop", card: 4000 });
   await gate.create(ctx, "takings", { day: "2026-06-05", till: "Main till", cash: 2000 });
   const thisMonth = await read("days", "thisMonth");
-  assert.deepEqual(thisMonth.totals.map((group) => [group.key, group.total]).sort(), [["Main till", 3500], ["Web shop", 4000]]);
+  assert.deepEqual(thisMonth.totals.map((group) => [group.key, group.total]), [["Web shop", 4000], ["Main till", 3500]], "the largest first");
   assert.equal(thisMonth.grandTotal.total, 7500);
 });
 

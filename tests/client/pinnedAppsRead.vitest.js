@@ -30,14 +30,23 @@ describe("the sidebar's read of the home's apps", () => {
     const bar = useOpenApps("casa");
     for (const slug of [...openSlugs()]) bar.close(slug);
   });
+  // Each sidebar's scope stopped as its test ends, so none stays subscribed to the bar in the next test.
+  const scopes = [];
+  /** usePinnedApps run in a scope of its own, stopped as the test ends. */
+  const sidebarOf = () => {
+    const scope = effectScope();
+    scopes.push(scope);
+    return scope.run(() => usePinnedApps({ appChats: () => [] }));
+  };
   afterEach(() => {
+    for (const scope of scopes.splice(0)) scope.stop();
     vi.useRealTimers();
   });
 
   it("leaves open an app opened while it ran, which its answer doesn't have", async () => {
     useOpenApps("casa").open(app("crm"));
     vi.setSystemTime(2000);
-    effectScope().run(() => usePinnedApps({ appChats: () => [] }));
+    sidebarOf();
     vi.setSystemTime(3000);
     useOpenApps("casa").open(app("trips"));
     reads[0](["crm"]);
@@ -50,7 +59,7 @@ describe("the sidebar's read of the home's apps", () => {
     useOpenApps("casa").open(app("crm"));
     useOpenApps("casa").open(app("gone"));
     vi.setSystemTime(2000);
-    effectScope().run(() => usePinnedApps({ appChats: () => [] }));
+    sidebarOf();
     reads[0](["crm"]);
     await nextTurn();
     expect(openSlugs()).toEqual(["crm"]);
@@ -58,10 +67,7 @@ describe("the sidebar's read of the home's apps", () => {
   });
 
   it("shows the newest read's apps when an older read answers after it", async () => {
-    let sidebar = null;
-    effectScope().run(() => {
-      sidebar = usePinnedApps({ appChats: () => [] });
-    });
+    const sidebar = sidebarOf();
     await nextTurn();
     sidebar.retry();
     reads[1](["crm", "trips"]);

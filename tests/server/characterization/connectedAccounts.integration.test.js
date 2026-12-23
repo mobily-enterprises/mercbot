@@ -79,37 +79,62 @@ test("a bot's turn reaches every account of its home, in a room as in a person's
   assert.deepEqual(await reached({ userId: kim.id, homeId: homeB.id }), named("kimInB", "samInB"), "Kim's turn in B: B's only");
 });
 
-test("changing an account takes the person who added it or an owner or admin; any member adds one", async () => {
-  const kimRenames = await kim.patch(`${homeA.url}/plugin-accounts/${accounts.patInA}`, { name: "Kim was here" });
-  assert.equal(kimRenames.status, 403, JSON.stringify(kimRenames.body));
-  assert.equal(kimRenames.body.code, "integrations_account_manage_forbidden");
-  const kimRemoves = await kim.delete(`${homeA.url}/plugin-accounts/${accounts.patInA}`);
-  assert.equal(kimRemoves.status, 403, JSON.stringify(kimRemoves.body));
-  assert.equal(kimRemoves.body.code, "integrations_account_manage_forbidden");
-  assert.equal(await nameOf(accounts.patInA), "Pat's in A", "a member changes nothing someone else added");
+// Changing an account takes the person who added it or one of the home's owners or admins; any member adds one. Each
+// rule's test changes an account of its own, added in home A for it and gone when it ends.
 
-  const kimOwn = await kim.patch(`${homeA.url}/plugin-accounts/${accounts.kimInA}`, { name: "Kim's, renamed" });
-  assert.equal(kimOwn.status, 200, JSON.stringify(kimOwn.body));
-  assert.equal(await nameOf(accounts.kimInA), "Kim's, renamed");
+/** An account of `person`'s in home A, the test's own: its id. */
+async function ownAccount(context, person, name) {
+  const id = String((await knex("plugin_accounts").insert({ user_id: person.id, plugin_id: "github", name, workspace_id: homeA.id }).returning("id"))[0].id);
+  context.after(() => knex("plugin_accounts").where({ id }).del());
+  return id;
+}
 
-  const patRenames = await pat.patch(`${homeA.url}/plugin-accounts/${accounts.kimInA}`, { name: "Renamed by the owner" });
-  assert.equal(patRenames.status, 200, JSON.stringify(patRenames.body));
-  assert.equal(await nameOf(accounts.kimInA), "Renamed by the owner");
+test("a member can't rename an account someone else added", async (context) => {
+  const patsOwn = await ownAccount(context, pat, "Pat's to keep");
+  const answer = await kim.patch(`${homeA.url}/plugin-accounts/${patsOwn}`, { name: "Kim was here" });
+  assert.deepEqual([answer.status, answer.body.code], [403, "integrations_account_manage_forbidden"], JSON.stringify(answer.body));
+  assert.equal(await nameOf(patsOwn), "Pat's to keep");
+});
 
+test("a member can't remove an account someone else added", async (context) => {
+  const patsOwn = await ownAccount(context, pat, "Pat's to keep");
+  const answer = await kim.delete(`${homeA.url}/plugin-accounts/${patsOwn}`);
+  assert.deepEqual([answer.status, answer.body.code], [403, "integrations_account_manage_forbidden"], JSON.stringify(answer.body));
+  assert.equal(await nameOf(patsOwn), "Pat's to keep");
+});
+
+test("a member renames an account they added", async (context) => {
+  const kimsOwn = await ownAccount(context, kim, "Kim's");
+  const answer = await kim.patch(`${homeA.url}/plugin-accounts/${kimsOwn}`, { name: "Kim's, renamed" });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  assert.equal(await nameOf(kimsOwn), "Kim's, renamed");
+});
+
+test("an owner renames an account a member added", async (context) => {
+  const kimsOwn = await ownAccount(context, kim, "Kim's");
+  const answer = await pat.patch(`${homeA.url}/plugin-accounts/${kimsOwn}`, { name: "Renamed by the owner" });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  assert.equal(await nameOf(kimsOwn), "Renamed by the owner");
+});
+
+test("an admin renames an account someone else added", async (context) => {
+  const patsOwn = await ownAccount(context, pat, "Pat's");
   await knex("workspace_memberships").where({ workspace_id: homeA.id, user_id: kim.id }).update({ role_sid: "admin" });
   try {
-    const adminRenames = await kim.patch(`${homeA.url}/plugin-accounts/${accounts.patInA}`, { name: "Renamed by an admin" });
-    assert.equal(adminRenames.status, 200, JSON.stringify(adminRenames.body));
-    assert.equal(await nameOf(accounts.patInA), "Renamed by an admin");
+    const answer = await kim.patch(`${homeA.url}/plugin-accounts/${patsOwn}`, { name: "Renamed by an admin" });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.equal(await nameOf(patsOwn), "Renamed by an admin");
   } finally {
     await knex("workspace_memberships").where({ workspace_id: homeA.id, user_id: kim.id }).update({ role_sid: "member" });
   }
+});
 
-  const kimAdds = await kim.post(`${homeA.url}/plugins/github/accounts`, { name: "Kim's second" });
-  assert.equal(kimAdds.status, 200, JSON.stringify(kimAdds.body));
-  const added = await knex("plugin_accounts").where({ id: kimAdds.body.accountId }).first("user_id", "workspace_id");
-  assert.deepEqual([String(added.user_id), String(added.workspace_id)], [kim.id, homeA.id], "a member's account is the home's, added by them");
-  await knex("plugin_accounts").where({ id: kimAdds.body.accountId }).del();
+test("any member adds an account, the home's, added by them", async (context) => {
+  const answer = await kim.post(`${homeA.url}/plugins/github/accounts`, { name: "Kim's second" });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  context.after(() => knex("plugin_accounts").where({ id: answer.body.accountId }).del());
+  const added = await knex("plugin_accounts").where({ id: answer.body.accountId }).first("user_id", "workspace_id");
+  assert.deepEqual([String(added.user_id), String(added.workspace_id)], [kim.id, homeA.id]);
 });
 
 test("one account reads as Connect accounts lists it, for the screen waiting for its sign-in", async () => {

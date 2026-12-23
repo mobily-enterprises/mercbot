@@ -454,6 +454,55 @@
         ]
       },
       {
+        "name": "Ticking a habit twice on a day keeps one tick",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "habits",
+            "values": {
+              "name": "Walk 30 minutes",
+              "per_week": 5,
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "name": "Walk 30 minutes"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "habit_checks",
+                  "action": "create",
+                  "values": {
+                    "day": "2026-06-08"
+                  }
+                }
+              ],
+              "shows": [
+                "1 of 5 this week"
+              ]
+            }
+          },
+          {
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "name": "Walk 30 minutes"
+            },
+            "expect": {
+              "saved": [],
+              "notify": "Walk 30 minutes: done today.",
+              "shows": [
+                "1 of 5 this week"
+              ]
+            }
+          }
+        ]
+      },
+      {
         "name": "A paused habit leaves Today",
         "today": "2026-06-08",
         "given": [
@@ -549,7 +598,12 @@
             }
           },
           {
-            "press": "content/4/content/1/do"
+            "press": "content/4/content/1/do",
+            "expect": {
+              "shows": [
+                "Times a week"
+              ]
+            }
           },
           {
             "press": "content/7/content/0/buttons/0/do",
@@ -1021,6 +1075,94 @@
           "expect": {
             "set": {
               "habit_day": null
+            }
+          }
+        },
+        {
+          "name": "a tick the upgrade left without its key takes it once it's that day's only tick",
+          "input": {
+            "action": "update",
+            "record": {
+              "id": "1",
+              "habit": "1",
+              "day": "2026-06-08",
+              "note": "Round the park",
+              "habit_day": null
+            },
+            "previous": {
+              "id": "1",
+              "habit": "1",
+              "day": "2026-06-08",
+              "habit_day": null
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "habits": [
+              {
+                "name": "Walk",
+                "active": true
+              }
+            ],
+            "habit_checks": [
+              {
+                "habit": "1",
+                "day": "2026-06-08"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "habit_day": "1:2026-06-08"
+            }
+          }
+        },
+        {
+          "name": "a tick moved to a day the habit isn't ticked takes that day's key",
+          "input": {
+            "action": "update",
+            "record": {
+              "id": "2",
+              "habit": "1",
+              "day": "2026-06-10"
+            },
+            "previous": {
+              "id": "2",
+              "habit": "1",
+              "day": "2026-06-09",
+              "habit_day": "1:2026-06-09"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Pat"
+            }
+          },
+          "records": {
+            "habits": [
+              {
+                "name": "Walk",
+                "active": true
+              }
+            ],
+            "habit_checks": [
+              {
+                "habit": "1",
+                "day": "2026-06-08"
+              },
+              {
+                "habit": "1",
+                "day": "2026-06-09"
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "habit_day": "1:2026-06-10"
             }
           }
         }

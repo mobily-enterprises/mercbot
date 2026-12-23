@@ -148,6 +148,8 @@ export async function servers(context, { onSocket = false, env = {}, starts = un
   await writeFile(launcher, `#!/bin/sh\nexec '${CHROMIUM}' --no-sandbox --hide-crash-restore-bubble '${onlyThisMachine}' "$@"\n`);
   await chmod(launcher, 0o755);
   const row = { saved: null };
+  // One Vault key, the server's, for its env and its sealed values.
+  const vault = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
   const kept = createBrowserState({
     records: {
       saveBrowser: async (_computerId, changes) => {
@@ -157,10 +159,10 @@ export async function servers(context, { onSocket = false, env = {}, starts = un
       },
       savedBrowser: async () => row.saved
     },
-    env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") },
+    env: vault,
     folderOf: async () => volume,
     settle: async () => {},
-    sealed: sealedValuesFor({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") })
+    sealed: sealedValuesFor(vault)
   });
   // Each snapshot taken is told, so a test waits for the one it moved the clock for.
   const taken = [];

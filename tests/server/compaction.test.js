@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SUMMARY_LIMITS as LIMITS, cutPoint, transcriptText } from "@jskit-ai/agent/server";
 import { MockLanguageModelV4 } from "ai/test";
 import { createMeter } from "../../packages/account/src/server/meter.js";
 import { generateReply, toModelHistory } from "../../packages/bots/src/server/botAgent.js";
@@ -9,21 +8,10 @@ import { createChatModel } from "../../packages/bots/src/server/model.js";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { installFetch } from "../support/routeFetch.mjs";
 
-// Compaction's pure parts: where to cut, what the summariser reads, and how a reply replays an
-// earlier one's tool calls.
+// How a reply replays an earlier one's tool calls, and how much of its chat it reads. Where JSKIT cuts and what its
+// summariser reads are JSKIT's own; Mercbot's sizes for them (HISTORY_LIMITS) are proved in compaction.integration.test.js.
 const turn = (id, text) => ({ id: String(id), kind: "text", role: "user", body: { text } });
 const answer = (id, text, transcript) => ({ id: String(id), kind: "text", role: "bot", body: { text, ...(transcript ? { transcript } : {}) } });
-
-test("the latest turns stay word for word, fewer when they're big", () => {
-  const messages = [turn(1, "a"), answer(2, "b"), turn(3, "c"), answer(4, "d"), turn(5, "e"), answer(6, "f"), turn(7, "g"), answer(8, "h")];
-  const small = messages.map(() => 10);
-  assert.equal(cutPoint(messages, small, { ...LIMITS, keepTurns: 2 }), 4, "keeps the last two turns");
-  assert.equal(cutPoint(messages, small, { ...LIMITS, keepTurns: 10 }), 2, "always leaves the first turn to summarise");
-  const bigLast = [10, 10, 10, 10, 10, 10, 10, 5000];
-  assert.equal(cutPoint(messages, bigLast, { ...LIMITS, keepTurns: 3, keepTokens: 1000 }), 6, "at least the last turn, even when it's big");
-  assert.equal(cutPoint([turn(1, "only")], [10], LIMITS), 0, "a single turn has nothing to summarise");
-  assert.equal(cutPoint([answer(1, "x"), answer(2, "y")], [10, 10], LIMITS), 0, "no turn boundary, no cut");
-});
 
 test("a reply's transcript is replayed as stored: its note, its reasoning, its calls in the model's order and its results whole", () => {
   const transcript = [
@@ -48,12 +36,6 @@ test("a reply's transcript is replayed as stored: its note, its reasoning, its c
   assert.equal(history[3].content[0].output.value, "x".repeat(20000), "a result whole, as it was sent");
   const routine = toModelHistory([{ id: "3", kind: "text", role: "bot", body: { text: "Done", trigger: "Routine: check the price", transcript: [{ role: "assistant", content: "Done" }] } }]);
   assert.deepEqual(routine.map((message) => message.role), ["user", "assistant"], "a routine run replays the prompt that started it");
-
-  const text = transcriptText(history);
-  assert.match(text, /^Person: Open it$/mu);
-  assert.match(text, /Bot used openWebPage\(\{"acknowledgement":"Opening it\.","url":"https:\/\/example\.com"\}\)/u);
-  assert.match(text, /Result of openWebPage: x{100}/u);
-  assert.ok(!text.includes("x".repeat(900)), "the summariser reads results shortened");
 });
 
 test("a reply reads at most 120,000 tokens of its chat, the oldest giving way with a note", async () => {

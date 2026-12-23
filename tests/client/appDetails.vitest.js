@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // Behind an app (Details): its versions come a page at a time, with Older versions. A page that didn't load says so
 // above the tabs, and a later page that does load takes that alert away. The apps routes are stand-ins.
@@ -40,7 +41,8 @@ describe("an app's older versions", () => {
     const seen = [];
     const html = await panel({}, async (setup) => {
       // The first page of versions, which the panel reads as it opens.
-      await vi.waitFor(() => expect(setup.versions.map((version) => version.id)).toEqual(["3"]));
+      await nextTurn();
+      expect(setup.versions.map((version) => version.id)).toEqual(["3"]);
       await setup.olderVersions();
       seen.push(setup.problem);
       await setup.olderVersions();
@@ -69,7 +71,7 @@ describe("an app's details that couldn't load", () => {
     api.first = [async () => { throw Object.assign(new Error("Request failed with status 502."), { status: 502 }); }];
     const seen = [];
     await panel({}, async (setup) => {
-      await vi.waitFor(() => expect(setup.problem).not.toBe(""));
+      await nextTurn();
       seen.push([setup.problem, Boolean(setup.retry)]);
       await setup.tryAgain();
       seen.push([setup.problem, setup.versions.map((version) => version.id)]);
@@ -79,7 +81,7 @@ describe("an app's details that couldn't load", () => {
 
   it("shows Try again beside what didn't load", async () => {
     api.first = [async () => { throw Object.assign(new Error("Details couldn't load."), { status: 502 }); }];
-    const html = await panel({}, (setup) => vi.waitFor(() => expect(setup.problem).not.toBe("")));
+    const html = await panel({}, nextTurn);
     expect(html).toMatch(/data-testid="app-details-problem"[\s\S]*Details couldn't load\.[\s\S]*Try again/u);
   });
 
@@ -101,7 +103,8 @@ describe("pinning an app from its details", () => {
     let setupState = null;
     const html = await panel({ loaded: { ...loaded, canManage: true }, onSaid: (message) => said.push(message) }, async (setup) => {
       setupState = setup;
-      await vi.waitFor(() => expect(setup.pins).toEqual(["9"]));
+      await nextTurn();
+      expect(setup.pins).toEqual(["9"]);
     });
     expect(html).toContain("Pin to sidebar");
     await setupState.togglePin();
@@ -109,7 +112,10 @@ describe("pinning an app from its details", () => {
   });
 
   it("tells a member whether it's pinned, with no Pin or Unpin", async () => {
-    const html = await panel({ loaded: { ...loaded, app: { ...loaded.app, id: "9" }, canManage: false } }, (setup) => vi.waitFor(() => expect(setup.pins).toEqual(["9"])));
+    const html = await panel({ loaded: { ...loaded, app: { ...loaded.app, id: "9" }, canManage: false } }, async (setup) => {
+      await nextTurn();
+      expect(setup.pins).toEqual(["9"]);
+    });
     expect(html).toContain("Pinned");
     expect(html).not.toContain("data-testid=\"app-pin\"");
   });

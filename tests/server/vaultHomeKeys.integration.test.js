@@ -134,11 +134,7 @@ async function setup(context) {
 /** What the code under test warns, kept off the run's output and answered, until the test ends. */
 function caughtWarnings(context) {
   const logged = [];
-  const warn = console.warn;
-  console.warn = (...args) => logged.push(args.join(" "));
-  context.after(() => {
-    console.warn = warn;
-  });
+  context.mock.method(console, "warn", (...args) => logged.push(args.join(" ")));
   return logged;
 }
 
@@ -361,7 +357,18 @@ async function homesWithKeys(knex, cleanup, homeId, count, keeper = "copy") {
   );
 }
 
-test("the upkeep's search for values sealed before home keys reads no more at 2,000 items than at 50", async (context) => {
+/** The upkeep's reads of `table` while `work` runs: how many, through which indexes, and the rows they read. */
+async function searchOf(knex, table, work) {
+  await knex.raw(`analyze ${table}`);
+  const plans = (await plansDuring(knex, work)).filter((plan) => plan.sql.includes(`from "${table}"`));
+  return {
+    statements: plans.length,
+    indexes: plans.flatMap((plan) => [...plan.indexes]).sort(),
+    rows: plans.reduce((sum, plan) => sum + plan.rowsRead, 0)
+  };
+}
+
+test("the upkeep's search for values sealed before home keys reads none of 50 or 2,000 later items, through its index", async (context) => {
   const { knex, homeId, build } = await setup(context);
   const { vaultKeys } = build();
   const sealed = { v: 2, iv: "aXY=", tag: "dGFn", data: "ZGF0YQ==" };
@@ -370,22 +377,22 @@ test("the upkeep's search for values sealed before home keys reads no more at 2,
     [homeId, JSON.stringify(sealed), count]
   );
   await add(50);
-  const few = await rowsRead(knex, "vault_items", () => vaultKeys.reseal());
+  const few = await searchOf(knex, "vault_items", () => vaultKeys.reseal());
   await add(1950);
-  const many = await rowsRead(knex, "vault_items", () => vaultKeys.reseal());
-  assert.equal(many.selects, 1);
-  assert.ok(many.read <= few.read, `read ${many.read} items at 2,000, ${few.read} at 50`);
+  const many = await searchOf(knex, "vault_items", () => vaultKeys.reseal());
+  assert.deepEqual(few, { statements: 1, indexes: ["ix_vault_items_sealed_before"], rows: 0 });
+  assert.deepEqual(many, few);
 });
 
-test("the upkeep's search for keys to move to the keeper in use reads no more at 2,000 homes than at 50", async (context) => {
+test("the upkeep's search for keys to move to the keeper in use reads none of 50 or 2,000 other keepers' keys, through its index", async (context) => {
   const { knex, cleanup, homeId, build } = await setup(context);
   const { vaultKeys } = build(standInKeeper("copy"));
   await homesWithKeys(knex, cleanup, homeId, 50);
-  const few = await rowsRead(knex, "vault_home_keys", () => vaultKeys.rewrap());
+  const few = await searchOf(knex, "vault_home_keys", () => vaultKeys.rewrap());
   await homesWithKeys(knex, cleanup, homeId, 1950);
-  const many = await rowsRead(knex, "vault_home_keys", () => vaultKeys.rewrap());
-  assert.equal(many.selects, 1);
-  assert.ok(many.read <= few.read, `read ${many.read} keys at 2,000 homes, ${few.read} at 50`);
+  const many = await searchOf(knex, "vault_home_keys", () => vaultKeys.rewrap());
+  assert.deepEqual(few, { statements: 1, indexes: ["vault_home_keys_keeper_index"], rows: 0 });
+  assert.deepEqual(many, few);
 });
 
 test("with Mercbot's own keeper in use, the upkeep has no keys to move and reads none", async (context) => {

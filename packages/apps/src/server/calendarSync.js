@@ -279,6 +279,25 @@ function allDayWriter(inChunks) {
   };
 }
 
+/** An event's values once `input` (title, times, notes) is applied to it as kept here (`event`, by key). */
+const changedOf = (event, input) => ({
+  title: String(input.title ?? event.title),
+  starts: input.starts || event.starts,
+  ends: input.ends || event.ends,
+  notes: input.notes ?? event.notes
+});
+
+/** Why a change to an event can't be made, in the person's words, or null: `linked` its link and calendar, or none. */
+function changeProblem(event, values, linked) {
+  if (!values.title.trim()) return "An event needs a title.";
+  if (values.ends && values.starts && new Date(values.ends) < new Date(values.starts)) return "It can't end before it starts.";
+  if (linked && READ_ONLY.includes(linked.calendar.provider)) return READ_ONLY_WORDS;
+  if (linked?.link.all_day && (String(values.starts) !== String(event.starts) || String(values.ends ?? "") !== String(event.ends ?? ""))) {
+    return `This all-day event's days change in ${calendarWords(linked.calendar)}; here you can change its title and notes.`;
+  }
+  return null;
+}
+
 /**
  * @param {object} dependencies
  * @param {(operation: "get" | "list" | "create" | "update", table: string, ...args: unknown[]) => Promise<any>} dependencies.rec
@@ -626,25 +645,6 @@ export function createCalendarSync({
     const [link] = await rec("list", "calendar_events", { where: "=event == params.id", params: { id: eventId }, limit: 1 });
     const calendar = link?.external_id && link.calendar ? await rec("get", "calendars", link.calendar) : null;
     return calendar && LINKED.includes(calendar.provider) ? { link, calendar } : null;
-  }
-
-  /** An event's values once `input` (title, times, notes) is applied to it as kept here (`event`, by key). */
-  const changedOf = (event, input) => ({
-    title: String(input.title ?? event.title),
-    starts: input.starts || event.starts,
-    ends: input.ends || event.ends,
-    notes: input.notes ?? event.notes
-  });
-
-  /** Why a change to an event can't be made, in the person's words, or null: `linked` its link and calendar, or none. */
-  function changeProblem(event, values, linked) {
-    if (!values.title.trim()) return "An event needs a title.";
-    if (values.ends && values.starts && new Date(values.ends) < new Date(values.starts)) return "It can't end before it starts.";
-    if (linked && READ_ONLY.includes(linked.calendar.provider)) return READ_ONLY_WORDS;
-    if (linked?.link.all_day && (String(values.starts) !== String(event.starts) || String(values.ends ?? "") !== String(event.ends ?? ""))) {
-      return `This all-day event's days change in ${calendarWords(linked.calendar)}; here you can change its title and notes.`;
-    }
-    return null;
   }
 
   /**

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { performance } from "node:perf_hooks";
 import { appsHome } from "../support/appsHome.mjs";
 import { ownerMember } from "../support/homeMembers.mjs";
 
@@ -10,41 +9,42 @@ import { ownerMember } from "../support/homeMembers.mjs";
 // keeps its table objects when its 5-second reload finds them unchanged, so that holds past the reload; a saved draft is
 // worked out again.
 
-test("a version's running definition is worked out once while it and the home's tables stay the same", async (context) => {
-  const home = await appsHome(context, { slug: "derived-defs" });
+/** Learn to program installed in a home of its own (`slug`), and its draft as screens run it. */
+async function learnToProgram(context, slug) {
+  const home = await appsHome(context, { slug });
   await ownerMember(home);
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
-  const { apps, registry } = home.apps;
   const { app, errors } = await home.apps.installTemplate(ctx, "learn_to_program", {});
   assert.deepEqual(errors, []);
-  const running = (version) => apps.get(app.slug, { version, botNames: false, running: true }, home.options);
-  const times = [];
-  const timed = async (version) => {
-    const start = performance.now();
-    const loaded = await running(version);
-    times.push(Math.round((performance.now() - start) * 10) / 10);
-    return loaded;
-  };
+  const running = () => home.apps.apps.get(app.slug, { version: "draft", botNames: false, running: true }, home.options);
+  return { home, ctx, app, running };
+}
 
-  const first = await timed("draft");
-  const again = await timed("draft");
-  assert.equal(again.definition, first.definition, "the same running definition, not worked out again");
+test("a version's running definition is worked out once while it and the home's tables stay the same", async (context) => {
+  const { running } = await learnToProgram(context, "derived-defs-once");
+  const first = await running();
+  assert.equal((await running()).definition, first.definition, "the same running definition, not worked out again");
   assert.ok(Object.isFrozen(first.definition.screens), "shared, so frozen");
+});
 
+test("a version's running definition is kept past the registry's reload that finds the tables unchanged", async (context) => {
+  const { home, running } = await learnToProgram(context, "derived-defs-reload");
+  const first = await running();
   // Past the registry's 5 seconds, its reload finds the tables unchanged and keeps them, and so the definition.
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const tables = await registry.loadTables(home.options);
+  const tables = await home.apps.registry.loadTables(home.options);
   context.mock.timers.tick(6000);
-  assert.equal(await registry.loadTables(home.options), tables, "the same tables after a reload that found them unchanged");
-  assert.equal((await timed("draft")).definition, first.definition);
-  context.mock.timers.reset();
+  assert.equal(await home.apps.registry.loadTables(home.options), tables, "the same tables after a reload that found them unchanged");
+  assert.equal((await running()).definition, first.definition);
+});
 
-  // A saved draft is worked out again, as saved.
-  const named = (await apps.get(app.slug, { version: "draft" }, home.options)).definition;
-  const home1 = named.home;
-  await apps.saveDraft(ctx.actor, app.slug, { ...named, screens: { ...named.screens, [home1]: { ...named.screens[home1], title: "Today's code" } } }, "title", home.options, { fromTemplate: true });
-  const saved = await timed("draft");
+test("a saved draft's running definition is worked out again, as saved", async (context) => {
+  const { home, ctx, app, running } = await learnToProgram(context, "derived-defs-saved");
+  const first = await running();
+  const named = (await home.apps.apps.get(app.slug, { version: "draft" }, home.options)).definition;
+  const start = named.home;
+  await home.apps.apps.saveDraft(ctx.actor, app.slug, { ...named, screens: { ...named.screens, [start]: { ...named.screens[start], title: "Today's code" } } }, "title", home.options, { fromTemplate: true });
+  const saved = await running();
   assert.notEqual(saved.definition, first.definition);
-  assert.equal(saved.definition.screens[home1].title, "Today's code");
-  context.diagnostic(`apps.get running (ms): ${times.join(", ")}`);
+  assert.equal(saved.definition.screens[start].title, "Today's code");
 });

@@ -105,10 +105,27 @@ test("a published Mercbot's Prepare keeps a store its host names", () => withPla
   assert.deepEqual(prepare(place, { HOME: path.join(place, "home"), MERCBOT_TOOLS_STORE: store }), [`npm ci --include=dev (store: ${store})`, `npm run tools:install (store: ${store})`]);
 }));
 
-// Running install-tools.sh is a real install (its host checks and downloads), so its use of the store is read here.
-test("install-tools.sh installs into the store tools-store.sh resolves", () => {
-  assert.ok(readFileSync(path.join(ROOT, "scripts/install-tools.sh"), "utf8").split("\n").includes('. "$ROOT/scripts/tools-store.sh"'));
-});
+// Running install-tools.sh whole is a real install (its host checks and downloads), so its own lines up to where it
+// takes its downloads' folder from the store run here, as the tests' tools' install runs them (--test-tools, no host
+// check): the store they end on.
+function installToolsStore(env) {
+  const lines = readFileSync(path.join(ROOT, "scripts/install-tools.sh"), "utf8").split("\n");
+  const head = lines.slice(0, lines.findIndex((line) => line.startsWith("DOWNLOADS=")));
+  const result = spawnSync("bash", ["-c", `${head.join("\n")}\nprintf %s "$STORE"`, path.join(ROOT, "scripts/install-tools.sh"), "--test-tools"], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, MERCBOT_TOOLS_STORE: "", VIBE64_SETUP_CACHE_DIR: "", ...env }
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+test("install-tools.sh installs into the store MERCBOT_TOOLS_STORE names", () => withPlace((place) => {
+  assert.equal(installToolsStore({ MERCBOT_TOOLS_STORE: path.join(place, "store") }), path.join(place, "store"));
+}));
+
+test("install-tools.sh installs into the setup cache's store when only the cache is set", () => withPlace((place) => {
+  assert.equal(installToolsStore({ VIBE64_SETUP_CACHE_DIR: path.join(place, "cache") }), path.join(place, "cache/tools/mercbot-tools"));
+}));
 
 // Where the store is: MERCBOT_TOOLS_STORE when it's set, else the setup cache Vibe64 gives every Workspace setup step
 // (VIBE64_SETUP_CACHE_DIR, sessions and Staging), which outlives a Staging release's fresh source folder, else .tools/store.

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { cleanupStack } from "../support/cleanupStack.mjs";
-import { asOwner, day, holdToday, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
+import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Trip planner, remade on the ready-made pieces (and Packing list's place): an app made from the old template (a timeline
 // and a table of trips, each with line items) takes the new version with Has updates and keeps every trip, plan item and
@@ -36,12 +35,7 @@ test("an app on the old Trip planner takes the new one and keeps every trip, pla
 // and Leave requests' rules). One typed ending before it started was kept, went under Past trips before it began, and
 // read "18 Jun – 10 Jun".
 test("Trip planner refuses a trip that ends before it starts, and keeps a day trip", async (context) => {
-  holdToday(context);
-  const home = await appsHome(cleanupStack(context), { slug: "trips-dates" });
-  const ctx = await asOwner(home);
-  const { app, errors } = await home.apps.installTemplate(ctx, "trips");
-  assert.deepEqual(errors, []);
-  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { home, ctx, app } = await freshTemplateApp(context, "trips", "trips-dates");
   const { gate, runtime } = home.apps;
   const refused = { code: "apps_rule_refused", message: "A trip ends on the day it starts or after it: check its start and end dates." };
   await assert.rejects(gate.create(ctx, "trips", { name: "Backwards", starts: day(10), ends: day(2) }), refused);

@@ -49,7 +49,7 @@ export const STORAGE_TYPES = {
 
 export const OBSOLETE = "obsolete_at";
 // The newest records of each table a practice copy starts with (D-71).
-const PRACTICE_RECORDS = 1000;
+export const PRACTICE_RECORDS = 1000;
 // The most homes' instances one server keeps: past it, the one used longest ago goes (and stops hearing its notices), built
 // again on its next read.
 const MAX_INSTANCES = 500;

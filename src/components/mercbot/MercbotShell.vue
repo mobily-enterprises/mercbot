@@ -48,7 +48,7 @@ import { useAmazingShell } from "./useAmazingShell.js";
 import { unnamedChatShown } from "./amazingPlaces.js";
 import { useWhileAway } from "./useWhileAway.js";
 import { useOffline } from "./useOffline.js";
-import { interrupt } from "./morph.js";
+import { interrupt, movesLanded } from "./morph.js";
 import { useAppDock } from "./useAppDock.js";
 import { useOpenApp } from "../apps/useOpenApps.js";
 import { useChatEvents } from "./useChatEvents.js";
@@ -162,11 +162,14 @@ const team = useTeam({ homeSlug: currentHome, reportFailure });
 team.load();
 
 // The home's public rooms the person isn't in, listed faded: read as the shell opens and after a reconnect; a chat's
-// news takes that one room in or out (withFadedRoom).
+// news takes that one room in or out (withFadedRoom). Read while a move plays, they go in once it has landed
+// (morph.js movesLanded), as the home's other lists do.
 const publicRooms = ref([]);
 async function loadPublicRooms() {
   try {
-    publicRooms.value = (await chatsApi.publicRooms()).chats.map(toChatRow);
+    const read = (await chatsApi.publicRooms()).chats.map(toChatRow);
+    await movesLanded();
+    publicRooms.value = read;
   } catch {
     // The faded rooms stay as they were until the next news.
   }

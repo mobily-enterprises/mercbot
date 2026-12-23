@@ -445,6 +445,36 @@
             }
           }
         ]
+      },
+      {
+        "name": "A workout's page shows its minutes a km",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "workouts",
+            "values": {
+              "on": "2026-06-08",
+              "kind": "Run",
+              "minutes": 32,
+              "distance_km": 5.2
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "kind": "Run"
+            },
+            "expect": {
+              "screen": "workout",
+              "shows": [
+                "Minutes a km",
+                "6.2"
+              ]
+            }
+          }
+        ]
       }
     ]
   },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { appsHome, appsParts, holdRegistryClock } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
@@ -30,6 +30,8 @@ const dayOf = (number) => new Date(DAY + number * 86400000).toISOString().slice(
 const itemOf = (number) => `item ${String(number).padStart(3, "0")}`;
 
 test("a screen's totals past 100 groups", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-totals-capped" });
   const { knex, userId, options } = home;

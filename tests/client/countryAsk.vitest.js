@@ -170,9 +170,6 @@ describe("a home's gate for someone without a country", () => {
   beforeEach(() => {
     vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
   });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
 
   it("shows Where are you? instead of the home, and the home once it's saved", async () => {
     const { HomeGate } = await page();

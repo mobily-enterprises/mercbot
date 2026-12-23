@@ -140,6 +140,14 @@ test("bots use the home's data; the Builder drafts apps", async (context) => {
     assert.deepEqual(again.status, "unchanged");
     assert.equal(after.length, cards, "no card for a draft not saved");
     assert.equal((await apps.apps.find("suppliers", call)).draftVersionId, null);
+    // The live version sent back with every object's keys in the other order (as a model may write it, or jsonb read
+    // it) is the live version still.
+    const reversed = (value) => (Array.isArray(value) ? value.map(reversed)
+      : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).reverse().map((key) => [key, reversed(value[key])])) : value);
+    const reordered = reversed(live.definition);
+    assert.notEqual(JSON.stringify(reordered), JSON.stringify(live.definition), "the keys are in another order");
+    assert.deepEqual((await run(builder.appSaveDraft, { slug: "suppliers", definition: reordered, summary: "Same, keys reordered" })).status, "unchanged");
+    assert.deepEqual([after.length, (await apps.apps.find("suppliers", call)).draftVersionId], [cards, null]);
     const changed = { ...live.definition, brief: "Suppliers and what they sell." };
     assert.equal((await run(builder.appSaveDraft, { slug: "suppliers", definition: changed, summary: "A brief" })).status, "draft saved");
     const waiting = await run(builder.appGet, { slug: "suppliers", version: "live" });

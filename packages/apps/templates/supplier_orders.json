@@ -568,6 +568,39 @@
                 "It was expected 3 days ago."
               ]
             }
+          }
+        ]
+      },
+      {
+        "name": "Receiving an order",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Bean Brothers"
+            }
+          },
+          {
+            "table": "supplier_orders",
+            "values": {
+              "number": "PO-2206",
+              "supplier": "Bean Brothers",
+              "ordered_on": "2026-06-01",
+              "expected": "2026-06-05",
+              "status": "Ordered"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "PO-2206"
+            },
+            "expect": {
+              "screen": "order"
+            }
           },
           {
             "press": "Move to Received",
@@ -611,7 +644,8 @@
                   "table": "organisations",
                   "action": "create",
                   "values": {
-                    "name": "Bean Brothers"
+                    "name": "Bean Brothers",
+                    "tags": "supplier"
                   }
                 }
               ],
@@ -698,6 +732,62 @@
             "expect": {
               "shows": [
                 "Nothing due in the next week."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An order's total is its lines' costs added up",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Bean Brothers"
+            }
+          },
+          {
+            "table": "supplier_orders",
+            "values": {
+              "number": "PO-2210",
+              "supplier": "Bean Brothers",
+              "ordered_on": "2026-06-01",
+              "status": "Ordered"
+            }
+          },
+          {
+            "table": "supplier_order_lines",
+            "values": {
+              "supplier_order": "PO-2210",
+              "item": "Coffee beans",
+              "quantity": 3,
+              "unit_cost": 4500,
+              "line_cost": 13500
+            }
+          },
+          {
+            "table": "supplier_order_lines",
+            "values": {
+              "supplier_order": "PO-2210",
+              "item": "Filters",
+              "quantity": 2,
+              "unit_cost": 7500,
+              "line_cost": 15000
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "PO-2210"
+            },
+            "expect": {
+              "screen": "order",
+              "shows": [
+                "285.00",
+                "Total"
               ]
             }
           }

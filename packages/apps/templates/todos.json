@@ -881,6 +881,168 @@
             }
           }
         ]
+      },
+      {
+        "name": "A to-do I add is assigned to me",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "todos",
+            "values": {
+              "title": "Call Ana",
+              "status": "To do"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Assigned to me",
+                "Nothing is assigned to you."
+              ]
+            }
+          },
+          {
+            "press": "Add a to-do"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "title": "Mow the lawn"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "todos",
+                  "action": "create",
+                  "values": {
+                    "title": "Mow the lawn"
+                  }
+                }
+              ],
+              "hides": [
+                "Nothing is assigned to you."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A to-do says how many of its subtasks are open",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "todos",
+            "values": {
+              "title": "Plan the party",
+              "status": "To do"
+            }
+          },
+          {
+            "table": "todos",
+            "values": {
+              "title": "Book the hall",
+              "status": "To do",
+              "parent": "Plan the party"
+            }
+          },
+          {
+            "table": "todos",
+            "values": {
+              "title": "Send invites",
+              "status": "Done",
+              "parent": "Plan the party"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "1 subtask",
+                "Plan the party"
+              ],
+              "hides": [
+                "Book the hall",
+                "Send invites"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An archived list is apart, and its page says so",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "todo_lists",
+            "values": {
+              "name": "Garden",
+              "colour": "Green"
+            }
+          },
+          {
+            "table": "todo_lists",
+            "values": {
+              "name": "Old office",
+              "archived": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "lists",
+            "expect": {
+              "shows": [
+                "Garden",
+                "Archived lists",
+                "Old office"
+              ]
+            }
+          },
+          {
+            "screen": "lists",
+            "press": "(open an item)",
+            "list": "Archived lists",
+            "row": {
+              "name": "Old office"
+            },
+            "expect": {
+              "screen": "todo_list",
+              "shows": [
+                "Archived",
+                "This list is archived, so it's left off the Lists screen. Edit it to bring it back."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Departments lists each team",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "departments",
+            "values": {
+              "name": "Sales",
+              "description": "Selling to shops"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "departments",
+            "expect": {
+              "shows": [
+                "Sales"
+              ],
+              "hides": [
+                "No departments yet: add the teams your lists belong to."
+              ]
+            }
+          }
+        ]
       }
     ]
   },

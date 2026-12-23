@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { keysIn, menuKeys, menusIn } from "./menuPattern.js";
 import { renderedWithPresses } from "./ssrPresses.js";
+import { nextTurn } from "./settle.js";
 
 // A file's or a folder's ⋮ in the file browser (D-47), as a screen reader and the keyboard meet it (docs/ui-style.md,
 // "Menus"): its button says it opens a menu, the menu is named by it ("More for budget.xlsx") and holds menu items, and
@@ -19,7 +20,10 @@ const { default: FileBrowser } = await import("../../src/components/files/FileBr
 
 /** The browser at Home files once its folder has come: its HTML and what it drew. */
 const browser = () => renderedWithPresses(FileBrowser, {}, {
-  drive: async (setup) => { await vi.waitFor(() => expect(setup.current).toBeTruthy()); },
+  drive: async (setup) => {
+    await nextTurn();
+    expect(setup.current).toBeTruthy();
+  },
   clientWidth: 1280
 });
 

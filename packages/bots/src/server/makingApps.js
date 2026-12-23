@@ -63,7 +63,7 @@ export function buildMakingAppsTools({ handOffApp, before }) {
  *   the bot answers its own brief there (botReplies.js answerBrief)
  */
 export function createMakingApps({ records, notices, systemContext, answerBrief }) {
-  const { personOf } = createCallerReaders();
+  const { homeOf, personOf } = createCallerReaders();
   const tell = (userId, event) => notices.publishEach("bots", [String(userId)], event)
     .catch((error) => console.warn("Telling a person about their Making apps chat failed; they see it on their next read.", error));
 
@@ -75,7 +75,7 @@ export function createMakingApps({ records, notices, systemContext, answerBrief 
    */
   async function open(botId, options) {
     const { chat, made } = await records.chats.makingApps(String(botId), options);
-    if (made) await tell(personOf(options), { type: "chat", chatId: String(chat.id), change: "created" });
+    if (made) await tell(personOf(options), { type: "chat", chatId: String(chat.id), change: "created", homeId: String(homeOf(options)) });
     return chat;
   }
 

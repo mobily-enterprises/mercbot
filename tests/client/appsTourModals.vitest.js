@@ -178,7 +178,6 @@ describe("the apps tour on a first open", () => {
   });
   afterEach(() => {
     notifyNudge.asking = false;
-    vi.unstubAllGlobals();
   });
 
   function mount({ held = false } = {}) {

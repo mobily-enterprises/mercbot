@@ -85,43 +85,72 @@ test("a calendar's changes come a page at a time from one token, a repeating eve
   assert.deepEqual(await caldav.calendarChanges(key, { calendarId: FAMILY, syncToken: "w2970~tok-0" }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
 });
 
-test("an event is added in UTC, changed only if no one changed it there meanwhile, and removed; one date of a series isn't", async () => {
+/** A CalDAV account with one event added to the family calendar: the account, its server and the event. */
+async function withLunch() {
   const { key, server } = account();
   const added = await caldav.addCalendarEvent(key, { calendarId: FAMILY, title: "Lunch, with Kim", start: "2030-03-04T12:00:00Z", end: "2030-03-04T13:00:00Z" });
+  return { key, server, added };
+}
+
+test("an event is added in UTC, as its own object, with its tag", async () => {
+  const { server, added } = await withLunch();
   assert.match(added.id, new RegExp(`^${FAMILY}[0-9a-f-]{36}\\.ics$`, "u"));
   const stored = server.objects.get(added.id);
   assert.match(stored.data, /\r\nDTSTART:20300304T120000Z\r\nDTEND:20300304T130000Z\r\nSUMMARY:Lunch\\, with Kim\r\nEND:VEVENT\r\n/u);
   assert.equal(added.etag, stored.etag);
+});
 
+test("an event is changed only if no one changed it there since it was read", async () => {
+  const { key, server, added } = await withLunch();
+  const { etag } = server.objects.get(added.id);
   const changed = await caldav.changeCalendarEvent(key, { eventId: added.id, title: "Lunch moved", start: "2030-03-04T13:00:00Z", end: "2030-03-04T14:00:00Z" });
-  assert.deepEqual([changed.title, changed.start, server.asked.at(-1).ifMatch], ["Lunch moved", "2030-03-04T13:00:00.000Z", stored.etag]);
+  assert.deepEqual([changed.title, changed.start, server.asked.at(-1).ifMatch], ["Lunch moved", "2030-03-04T13:00:00.000Z", etag]);
   assert.match(server.objects.get(added.id).data, /SUMMARY:Lunch moved/u);
+});
 
-  // Someone changed it there between the read and the write: refused, and said.
+test("a change refused because someone changed the event there meanwhile says so", async () => {
+  const { key, added } = await withLunch();
   const fetch = key.fetch;
   const racing = { ...key, fetch: async (url, init = {}) => (init.method === "PUT" ? new Response("", { status: 412 }) : fetch(url, init)) };
   await assert.rejects(caldav.changeCalendarEvent(racing, { eventId: added.id, title: "Again" }), {
     message: "The event changed in the calendar meanwhile: read it again, then change it."
   });
+});
+
+test("one date of a repeating event isn't changed here", async () => {
+  const { key, added } = await withLunch();
   await assert.rejects(caldav.changeCalendarEvent(key, { eventId: `${added.id}#20300304T130000Z`, title: "One date" }), {
     message: "That's one date of a repeating event: change it in the calendar app, where its repeats are."
   });
+});
+
+test("one date of a repeating event isn't removed here", async () => {
+  const { key, added } = await withLunch();
   await assert.rejects(caldav.deleteCalendarEvent(key, { eventId: `${added.id}#20300304T130000Z` }), {
     message: "That's one date of a repeating event: remove it in the calendar app, where its repeats are."
   });
+});
 
-  // A change inviting guests is refused as the add is, nothing sent, rather than made with nobody invited.
+test("a change inviting guests is refused, nothing sent, rather than made with nobody invited", async () => {
+  const { key, server, added } = await withLunch();
   const before = server.asked.length;
   await assert.rejects(caldav.changeCalendarEvent(key, { eventId: added.id, title: "Meeting", attendees: ["kim@example.com"] }), {
     message: "Invitations aren't sent from a CalDAV calendar here: change the event, then invite people from the calendar app."
   });
-  assert.equal(server.asked.length, before, "nothing is sent");
+  assert.equal(server.asked.length, before);
+});
 
-  assert.deepEqual(await caldav.deleteCalendarEvent(key, { eventId: added.id }), { removed: true });
-  assert.equal(server.objects.has(added.id), false);
+test("an event added with guests is refused", async () => {
+  const { key } = account();
   await assert.rejects(caldav.addCalendarEvent(key, { calendarId: FAMILY, title: "Meeting", start: "2030-03-04T12:00:00Z", attendees: ["kim@example.com"] }), {
     message: "Invitations aren't sent from a CalDAV calendar here: add the event, then invite people from the calendar app."
   });
+});
+
+test("an event is removed", async () => {
+  const { key, server, added } = await withLunch();
+  assert.deepEqual(await caldav.deleteCalendarEvent(key, { eventId: added.id }), { removed: true });
+  assert.equal(server.objects.has(added.id), false);
 });
 
 test("CalDAV sends no notices, so the layer's watch is answered none", async () => {
@@ -207,6 +236,20 @@ test("a calendar's own time zone never replaces one already known: another's UTC
   const page = await caldav.calendarChanges(key, { calendarId: FAMILY, pageSize: 50 });
   const ours = page.events.find((event) => event.title === "Ours");
   assert.equal(ours.start, "2026-12-08T09:00:00.000Z", "UTC is still UTC");
+});
+
+test("an event removed in the calendar between the read and the write isn't written back, and that is said", async () => {
+  const { key, server } = account();
+  const added = await caldav.addCalendarEvent(key, { calendarId: FAMILY, title: "Lunch", start: "2030-03-04T12:00:00Z", end: "2030-03-04T13:00:00Z" });
+  // Removed there as the change is written: the change still names the version it read (If-Match).
+  const removing = { ...key, fetch: async (url, init = {}) => {
+    if (init.method === "PUT") server.objects.delete(String(url));
+    return key.fetch(url, init);
+  } };
+  await assert.rejects(caldav.changeCalendarEvent(removing, { eventId: added.id, title: "Lunch moved" }), {
+    message: "The event changed in the calendar meanwhile: read it again, then change it."
+  });
+  assert.equal(server.objects.has(added.id), false, "nothing written back");
 });
 
 test("a first read a page at a time goes on after the last event it handed out: one removed meanwhile never skips another", async (context) => {

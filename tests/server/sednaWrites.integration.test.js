@@ -19,12 +19,14 @@ const TEST_COPY = { ...testServerEnv(), APP_ENV: "test" };
 const SENT = "Sent \"Re: Fixture recap VOY-101\" from Chartering in Sedna as Pat Doe to kim@brokers.example. Sent as a new message with the " +
   "answered one quoted: Sedna's API has no field for answering a message, so it may show outside that conversation's thread in Sedna.";
 
+const SEDNA_NOW = Date.parse("2026-12-04T12:00:00.000Z");
+
 /**
  * Pat and Kim's home with Pat's bot, Pat's direct chat with it and a public chat of the three; the home's Sedna,
  * connected, with Pat matched to the person by email (D-93). `service(env, reply)` is the turns in a copy of `env`.
  */
-async function setup(context, { appPerson = async () => ({ person: PAT, via: "email" }), skip = {} } = {}) {
-  const fake = await startFakeSedna();
+async function setup(context, { appPerson = async () => ({ person: PAT, via: "email" }), skip = {}, sednaNow = Date.now } = {}) {
+  const fake = await startFakeSedna({ now: sednaNow });
   const api = `${fake.url}/acme/platform/2019-01-01`;
   const mint = async () => {
     const form = new URLSearchParams({ grant_type: "client_credentials", client_id: fake.clientId, client_secret: fake.clientSecret });
@@ -60,7 +62,8 @@ const REPLY = {
 };
 
 test("Send on a Sedna draft card sends it once as the person, from their team", async (context) => {
-  const { bot, fake, service, card, as } = await setup(context);
+  // The stand-in's clock stands still, so the message replied to was received at a time the test knows (09:00 UTC).
+  const { bot, fake, service, card, as } = await setup(context, { sednaNow: () => SEDNA_NOW });
   const bots = await service(LIVE);
   const pending = await card(bot.conversation_id, REPLY);
   const sent = await bots.chat.settleDraft(bot.conversation_id, pending.id, { action: "send", text: "Kim, laycan 3-5 Dec works for owners." }, as);
@@ -68,7 +71,7 @@ test("Send on a Sedna draft card sends it once as the person, from their team", 
   assert.equal(sent.messages[1].body.text, "Sent from Sedna: Re: Fixture recap VOY-101");
   assert.equal(fake.sent.length, 1);
   assert.deepEqual([fake.sent[0].from, fake.sent[0].team, fake.sent[0].to.map((entry) => entry.email)], ["201", "11", ["kim@brokers.example"]]);
-  assert.match(fake.sent[0].html, /^<p>Kim, laycan 3-5 Dec works for owners\.<\/p><p>On \w{3}, \d{2} \w{3} \d{4} [\d:]{8} GMT, Kim Broker &lt;kim@brokers\.example&gt; wrote:<\/p><blockquote/u);
+  assert.equal(fake.sent[0].html, "<p>Kim, laycan 3-5 Dec works for owners.</p><p>On Fri, 04 Dec 2026 09:00:00 GMT, Kim Broker &lt;kim@brokers.example&gt; wrote:</p><blockquote style=\"margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex\"><p>Recap attached. Laycan 3-5 Dec.</p></blockquote>");
   await assert.rejects(bots.chat.settleDraft(bot.conversation_id, pending.id, { action: "send" }, as), { statusCode: 409 });
   assert.equal(fake.sent.length, 1, "a second press sends nothing");
 });

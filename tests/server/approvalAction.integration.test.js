@@ -4,7 +4,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
 import { testBot } from "../support/homes.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
-import { within } from "../support/within.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
 // An approved web step runs on the chat's computer, which saves a screenshot through its own
 // database connection. Approving must finish, not wait on a lock the approval itself holds.
@@ -44,9 +44,12 @@ test("an approved computer step can write screenshots while it runs", async (con
     body: { purpose: "approval", question: "Shall I?", options: ["Go ahead", "Don't do it"], multi: false, chosen: null, action: { id: "use_web_page", args: { instruction: "submit the form" } }, for: { id: String(userId), name: "Pat" } }
   }).returning("*");
 
-  // A bound on the approval: one that waits on its own lock never finishes.
-  const result = await within(bots.chat.answerChoice(bot.conversation_id, String(card.id), ["Go ahead"], memberOptions({ userId, homeId: bot.workspace_id })), 10000, null);
-  assert.ok(result, "approving finished within 10s");
+  // A bound on the approval, well inside the test's own 10 s, so one that waits on its own lock fails by these words.
+  const result = await withinOrFail(
+    bots.chat.answerChoice(bot.conversation_id, String(card.id), ["Go ahead"], memberOptions({ userId, homeId: bot.workspace_id })),
+    "approving the step (one waiting on a lock it holds itself never finishes)",
+    5_000
+  );
   assert.equal(result.messages[0].body.chosen, "Go ahead");
   assert.equal(result.messages[1].body.text, "Done on the web page: submit the form");
   assert.equal(String(actedOn), String(bot.conversation_id), "the computer is the chat's (D-197)");

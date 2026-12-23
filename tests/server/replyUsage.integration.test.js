@@ -90,14 +90,13 @@ async function botAndChat(base) {
   return { bot, chatId: direct.body.chat.id, chat: `${base}/chats/${direct.body.chat.id}` };
 }
 
-test("a bot's reply records each AI call's cost as its provider reported it, else unknown, and however much the home has used, nothing is refused", async () => {
+test("a bot's reply records each AI call's cost as its provider reported it, else unknown, counted apart in the day's totals", async () => {
   const base = `/api/w/${person.home}`;
   const { bot, chat } = await botAndChat(base);
-  const calls = () => knex("usage_events").where({ bot_id: bot.id }).orderBy("id");
 
   const first = await talk(chat, "Hello! Our brand is calm, plain and friendly.");
   assert.deepEqual(first.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied");
-  const recorded = await calls();
+  const recorded = await knex("usage_events").where({ bot_id: bot.id }).orderBy("id");
   // Each step on the premium AI a chat reply runs on, with the stand-in's own figures (100 tokens in, 20 out, none
   // cached), and no cost: the stand-in reports none, so it's unknown, never $0 (D-272: Mercbot keeps no price list).
   assert.deepEqual(
@@ -105,20 +104,21 @@ test("a bot's reply records each AI call's cost as its provider reported it, els
     Array(2).fill(["done", "together", 0, 100, 20, null]),
     "its AI calls were recorded: the stand-in's two steps"
   );
-  const homeId = recorded[0].workspace_id;
-  const daily = await knex("usage_daily").where({ workspace_id: homeId, bot_id: bot.id }).sum({ cost: "cost_nano", unknown: "unknown_cost_calls" }).first();
-  assert.deepEqual([Number(daily.cost), Number(daily.unknown)], [0, 2], "and counted apart in the day's totals");
+  const daily = await knex("usage_daily").where({ workspace_id: recorded[0].workspace_id, bot_id: bot.id }).sum({ cost: "cost_nano", unknown: "unknown_cost_calls" }).first();
+  assert.deepEqual([Number(daily.cost), Number(daily.unknown)], [0, 2]);
+});
 
-  // A home that has used a fortune this month: the next reply comes all the same, and Spending has nothing to act on.
+test("a home that has used a fortune this month is never refused a reply, and Spending has nothing to act on", async () => {
+  const base = `/api/w/${person.home}`;
+  const { bot, chat } = await botAndChat(base);
+  const homeId = (await knex("bots").where({ id: bot.id }).first("workspace_id")).workspace_id;
   await knex("usage_monthly").insert({ workspace_id: homeId, month: `${new Date().toISOString().slice(0, 7)}-01`, bot_id: 0, user_id: 0, kind: "premium", calls: 1, cost_nano: 1e15 });
-  const next = await talk(chat, "Please make this friendlier: Your order has shipped.");
-  assert.deepEqual(next.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied again");
-  assert.equal((await calls()).length, 3, "and its call was recorded");
+  const replied = await talk(chat, "Please make this friendlier: Your order has shipped.");
+  assert.deepEqual(replied.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied");
+  assert.equal((await knex("usage_events").where({ bot_id: bot.id })).length, 2, "and its calls were recorded");
   const usage = await person.request("GET", `${base}/usage`);
-  assert.equal(usage.status, 200);
-  assert.deepEqual([usage.body.note, usage.body.attention, usage.body.action], [null, false, null]);
   const spent = await knex("usage_events").where({ workspace_id: homeId }).sum({ cost: "cost_nano" }).first();
-  assert.equal(usage.body.monthNano, 1e15 + Number(spent.cost), "the month's fortune and the replies' calls");
+  assert.deepEqual([usage.status, usage.body.note, usage.body.attention, usage.body.action, usage.body.monthNano], [200, null, false, null, 1e15 + Number(spent.cost)]);
 });
 
 test("a bot's reply keeps what it thought at each step, in its chat, outside production (D-178)", async () => {

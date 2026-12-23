@@ -7,7 +7,7 @@ import { theme } from "../../src/theme/index.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { nextTurn } from "./settle.js";
 import { rendered, textOf } from "./ssrRendered.js";
-import { stylesOf } from "./componentStyles.js";
+import { rule, stylesOf } from "./componentStyles.js";
 import { menusIn } from "./menuPattern.js";
 
 // Chat details (plan 4.4): the chat's name, whether it's Public or Private and what that means, its people (you among
@@ -308,8 +308,8 @@ describe("Chat details' small round buttons on keyboard focus", () => {
   // A bot's Make leader star (D-197) and its Remove: the secondary focus ring, 2px and set 2px off (docs/ui-style.md, 10).
   it("show the secondary focus ring", async () => {
     const css = stylesOf("MercbotChatDetails.vue");
-    const body = /\.mb-chat-details__remove:focus-visible,\s*\.mb-chat-details__lead:focus-visible\s*\{([^}]*)\}/u.exec(css)?.[1] || "";
-    expect(body.replace(/\s+/gu, " ").trim()).toBe("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
+    const ring = { outline: "2px solid rgb(var(--v-theme-secondary))", "outline-offset": "2px" };
+    expect([rule(css, ".mb-chat-details__remove:focus-visible"), rule(css, ".mb-chat-details__lead:focus-visible")]).toEqual([ring, ring]);
   });
 });
 

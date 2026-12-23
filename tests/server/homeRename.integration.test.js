@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { createServer } from "../../server.js";
-import { createNotices } from "../../packages/notices/src/server/notices.js";
 import { browser } from "../support/browser.mjs";
+import { listenedNotices } from "../support/noticesListening.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
-import { within } from "../support/within.mjs";
+import { within, withinOrFail } from "../support/within.mjs";
 
 // Renaming a home (D-103), through the app's real routes on the disposable test database: JSKIT's own route for a
 // workspace's profile (PATCH /api/w/<home>, workspace.workspaces.update) renames it for its owners and admins, and every
@@ -90,19 +90,10 @@ test("a home's owners and admins rename it for everyone in it; a member, an outs
   assert.equal((await namesSeenBy(ben)).get(slug), "Shop team");
 
   // Everyone in the home hears of a rename on their bot events (from any server), so their open pages read their homes
-  // again. The listener connects in the background: a probe notice, sent until it's heard, says it is listening.
-  const notices = createNotices({ knex });
+  // again. The listener connects in the background, and hears every notice once its LISTEN is answered.
+  const { notices, listened } = listenedNotices(knex);
   context.after(() => notices.close());
-  // A probe sent before it listens is lost, so it's sent again each time it goes unheard for a moment.
-  let listening;
-  const probe = new Promise((resolve) => (listening = resolve));
-  notices.subscribe("bots", `probe-${homeId}`, () => listening(true));
-  let heardProbe = false;
-  for (let tries = 0; tries < 25 && !heardProbe; tries += 1) {
-    await notices.publish("bots", `probe-${homeId}`, { type: "probe" });
-    heardProbe = await within(probe, 200, false);
-  }
-  assert.ok(heardProbe, "the test's listener hears notices");
+  await withinOrFail(listened, "the listener's LISTEN answered");
   const heard = [];
   let toldOfRename;
   const renameHeard = new Promise((resolve) => (toldOfRename = resolve));

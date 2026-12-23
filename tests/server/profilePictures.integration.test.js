@@ -15,7 +15,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // so this file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`). One server for the file;
 // each test signs up a person of its own. How the volume keeps pictures is proved in profilePictures.test.js; these
 // prove the real server's routes reach it, and that the folder pictures move from is the one JSKIT kept them in.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 let dir;
 let files;

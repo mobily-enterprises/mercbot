@@ -6,9 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { stubGlobalForFile } from "./fileGlobals.js";
 
-// An app's first open shows one loading shape (D-224, UX pass): the frame, while the app loads, draws the same bones as
-// the page's first paint (index.html's app look, AppOpening.vue), a heading and rows of four, never a second, different
-// skeleton. The frame's collaborators are stand-ins.
+// An app's frame as it first opens. It shows one loading shape (D-224, UX pass): while the app loads, it draws the same
+// bones as the page's first paint (index.html's app look, AppOpening.vue), a heading and rows of four, never a second,
+// different skeleton. A change in a connected app that a button asked for and the person's approval rules ask about
+// (D-136) is confirmed with Go ahead, as a bot's card does, never a bare "Confirm" (UX pass). The frame's collaborators
+// are stand-ins; the confirmation dialogs are caught with what they're given. Both share one load of the frame, the
+// whole app runtime.
 stubGlobalForFile("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
 const caught = vi.hoisted(() => ({ closes: null, path: [], route: null, update: null, dialogs: [] }));
 vi.mock("vue-router", () => ({
@@ -78,5 +81,16 @@ describe("an app loading in its frame", () => {
     const rows = html.match(/class="app-opening__row"[^]*?<\/div>/gu) || [];
     expect(rows.length).toBe(6);
     expect(rows[0].match(/app-opening__bone/gu).length).toBe(4);
+  });
+});
+
+describe("confirming a change in a connected account", () => {
+  it("says Go ahead on its button", async () => {
+    caught.dialogs = [];
+    const app = createSSRApp({ render: () => h(AppFrame) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    await renderToString(app);
+    const connected = caught.dialogs.find((attrs) => attrs.text === "It's done as you, in this app's connected account.");
+    expect(connected["confirm-label"] ?? connected.confirmLabel).toBe("Go ahead");
   });
 });
