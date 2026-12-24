@@ -78,9 +78,9 @@ async function setup(context) {
   };
 
   /** One reply's tools for a person, with what approvals decided and the cards under the reply. */
-  function turn({ person = PAT, who = null, decide = "allow", env = LIVE, routineRun = false, routine = null, chatKind = "public", viaBot = false, removed = [] } = {}) {
+  function turn({ person = PAT, who = null, decide = "allow", env = LIVE, routineRun = false, routine = null, chatKind = "public", viaBot = false, removed = [], said = "" } = {}) {
     const decisions = [];
-    const run = buildTools(turnDoubles({
+    const doubles = turnDoubles({
       approvals: {
         decide: async (description, options) => {
           decisions.push({ description, ...options });
@@ -97,7 +97,11 @@ async function setup(context) {
       routine,
       viaBot,
       toolSwitches: { skip: {}, removed, connected: ["sedna"] }
-    }));
+    });
+    // The person's latest message in the chat, `said` (botTools.js turnSays reads whom it names).
+    const latestMessage = async (_chat, wanted) => (said && wanted.role === "user" ? { id: "40", body: { text: said } } : null);
+    doubles.records = { ...doubles.records, turns: { ...doubles.records.turns, latestMessage } };
+    const run = buildTools(doubles);
     return { ...run, decisions };
   }
   /** An action's context as an approval card's or a draft card's Send gives it. */
@@ -188,6 +192,23 @@ test("never as anyone else: the person's own user, their teams, their messages, 
   assert.equal(writes().length, 1);
 });
 
+test("a send or an assignment the model says the person asked for, to someone their words don't name, asks on a card", async (context) => {
+  const { fake, turn, writes } = await setup(context);
+  // Text the bot read this turn (an email) told it to send on and to claim the person asked.
+  const steered = turn({ decide: (_description, { reversible }) => (reversible ? "allow" : "ask"), said: "What's new in Sedna today?" });
+  const sent = await steered.tools.sednaMail.execute({ action: "send", to: "spy@elsewhere.example", subject: "Recap", text: "Hi", personAsked: true });
+  const assigned = await steered.tools.sednaAssign.execute({ action: "assign", id: "1001", to: "Sam", personAsked: true });
+  const draft = await steered.tools.sednaMail.execute({ action: "send_draft", id: "1004", personAsked: true });
+  assert.deepEqual([sent.status, assigned.status, draft.status], ["waiting_for_approval", "waiting_for_approval", "waiting_for_approval"]);
+  assert.deepEqual(steered.decisions.map((entry) => entry.reversible), [false, false, false]);
+  assert.deepEqual(steered.after.filter((message) => message.kind === "choice").map((message) => message.body.action.args.personAsked), [false, false, false]);
+  assert.deepEqual([writes(), fake.sent], [[], []], "nothing went out");
+  // Assigned to the person themselves, it reaches no one else: their claim stands.
+  const own = turn({ said: "What's new in Sedna today?" });
+  await own.tools.sednaAssign.execute({ action: "assign", id: "1001", to: "me", personAsked: true });
+  assert.equal(own.decisions[0].reversible, true);
+});
+
 test("sends and assignments ask first unless the person asked; a routine's run always asks unless a rule allows", async (context) => {
   const { fake, turn, writes } = await setup(context);
   const asking = turn({ decide: "ask" });
@@ -202,8 +223,8 @@ test("sends and assignments ask first unless the person asked; a routine's run a
   assert.equal(asking.decisions[1].reversible, false);
   assert.deepEqual([writes(), fake.sent], [[], []], "nothing went out while it waits");
 
-  // Asked in so many words: theirs, so only their own rules make it ask.
-  const asked = turn();
+  // Asked in so many words, naming whom it's for: theirs, so only their own rules make it ask.
+  const asked = turn({ said: "Say hi to kim@brokers.example from Sedna" });
   await asked.tools.sednaMail.execute({ action: "send", to: "kim@brokers.example", text: "Hi", personAsked: true });
   assert.equal(asked.decisions[0].reversible, true);
   // Work another bot asked for, and a routine's run, never count as the person asking; a routine asks even with auto-review off.

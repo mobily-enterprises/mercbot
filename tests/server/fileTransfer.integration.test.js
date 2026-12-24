@@ -130,8 +130,9 @@ test("files copy and move between the home's, a bot's and a chat's files, every 
     }
   }
 
-  // A whole folder, into a folder of a public room Anna isn't in (she can open it), sub-folders and all.
-  const lobby = await seedChat(f.knex, { homeId: f.homeId, kind: "public", title: "Lobby", people: [f.ben] });
+  // A whole folder, into a folder of another public room of Anna's, sub-folders and all (one she only reads takes nothing
+  // in: "someone who reads a public room without joining it…" below).
+  const lobby = await seedChat(f.knex, { homeId: f.homeId, kind: "public", title: "Lobby", people: [f.ben, f.anna] });
   await f.put(f.places.chat(f.family.id), "/files/chat/Trip/days/monday.txt", "Rome");
   await f.put(f.places.chat(f.family.id), "/files/chat/Trip/budget.txt", "300");
   await f.put(f.places.chat(lobby.id), "/files/chat/Shared/.keep", "");
@@ -569,4 +570,32 @@ test("a transfer card's room named like the person is found behind 3 and behind 
   assert.equal(await transfer.chatNamed(name, { userId: f.anna }, call), room.id, "behind 25");
   assert.equal(await chatRowsDuring(f.knex, () => transfer.chatNamed(name, { userId: f.anna }, call)), 1, "only the room so named is read");
   assert.equal(await transfer.chatNamed("Person 7", { userId: f.anna }, call), (await f.knex("conversations").where({ workspace_id: f.homeId, direct_person_id: others[7] }).first("id")).id.toString(), "a chat with a person by their name");
+});
+
+// Copy to… and Move to… change a chat's files only for one of its people (D-74 amended 2026-12-23), as uploading and
+// moving inside it do: Ben, who can open the public room Family but has left it, copies out of it, and nothing else.
+test("someone who reads a public room without joining it copies out of it, but copies or moves nothing into it, nor moves out of it", async (context) => {
+  const f = await transferHome(context);
+  await f.knex("chat_people").where({ conversation_id: f.family.id, user_id: f.ben }).del();
+  await f.put(f.places.chat(f.family.id), "/files/chat/menu.txt", "Menu");
+  await f.put(f.places.home, "/files/shared/plan.txt", "Plan");
+  const home = { kind: "home" };
+  const family = { kind: "chat", chatId: f.family.id };
+  const tries = [
+    ["copy", { place: home, path: "/files/shared/plan.txt" }, { place: family, folder: "/files/chat" }],
+    ["move", { place: home, path: "/files/shared/plan.txt" }, { place: family, folder: "/files/chat" }],
+    ["move", { place: family, path: "/files/chat/menu.txt" }, { place: home, folder: "/files/shared" }]
+  ];
+  for (const [mode, from, to] of tries) {
+    assert.deepEqual(said(await f.transfer({ mode, from, to }, f.ben)), [403, "bots_chat_join_first"], `${mode} ${from.path} → ${to.folder}`);
+  }
+  const inFamily = f.places.chat(f.family.id);
+  assert.deepEqual(
+    [await f.read(inFamily, "/files/chat/plan.txt"), await f.read(inFamily, "/files/chat/menu.txt"), await f.read(f.places.home, "/files/shared/plan.txt"), await f.read(f.places.home, "/files/shared/menu.txt")],
+    [null, "Menu", "Plan", null],
+    "nothing went in or out"
+  );
+  const out = await f.transfer({ mode: "copy", from: { place: family, path: "/files/chat/menu.txt" }, to: { place: home, folder: "/files/shared" } }, f.ben);
+  assert.deepEqual({ status: out.status, body: out.body }, { status: 200, body: { path: "/files/shared/menu.txt" } });
+  assert.equal(await f.read(f.places.home, "/files/shared/menu.txt"), "Menu");
 });

@@ -272,6 +272,11 @@
             "measure": "count",
             "where": "=status == \"Posted\""
           }
+        },
+        {
+          "key": "reapproving",
+          "type": "yesno",
+          "label": "Posts to approve again"
         }
       ]
     },
@@ -496,7 +501,7 @@
           "update"
         ]
       },
-      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a person's new one with no status is Queued\n// (a person adding one approves it), and a bot's (or a job's) new one is a Draft, whatever it asks: only a person approves.\n// Nor does a bot take a draft out of Draft (queued, typed in or posted): a person does, by hand or with Approve all,\n// whose script only a person's button runs. An approved post (Queued, Typed in, or Failed or Posted, which can be queued\n// again) whose words, picture, link or channel a bot changes goes back to Draft, for a person to approve again: what goes\n// out is what a person saw. A post can't be queued too long for its channel, without a picture where the channel needs one,\n// or with one where it takes words only. A post that goes out is dated (its day for the charts), dated again when its\n// time is corrected, and one taken back from Posted loses its dates. What went wrong is a failed post's alone: out,\n// typed in or queued again, it no longer keeps one.\nconst HEADLINE_WORDS = 8;\n// What a person approves: the words, picture and link that go out, and where.\nconst APPROVED = [\"title\", \"subtitle\", \"text\", \"alt_text\", \"hashtags\", \"picture\", \"link\", \"channel\"];\n// The statuses of a post a person approved.\nconst APPROVED_STATUSES = [\"Queued\", \"Typed in\", \"Failed\", \"Posted\"];\nfunction shown(value) {\n  const empty = value === null || value === undefined || value === \"\" || (Array.isArray(value) && !value.length);\n  return empty ? \"\" : JSON.stringify(value);\n}\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const actor = input.actor || {};\n  const byPerson = actor.type === \"person\";\n  let status = byPerson ? post.status || \"Queued\" : input.action === \"create\" ? \"Draft\" : post.status || \"Draft\";\n  const before = input.previous;\n  const changed = (key) => shown(post[key]) !== shown(before[key]);\n  const rewritten = Boolean(before) && APPROVED_STATUSES.includes(before.status) && APPROVED.some(changed);\n  if (!byPerson && actor.type !== \"script\" && rewritten) status = \"Draft\";\n  const wasDraft = Boolean(input.previous) && (input.previous.status || \"Draft\") === \"Draft\";\n  if (!byPerson && actor.type !== \"script\" && wasDraft && status !== \"Draft\") {\n    return { refuse: `Only a person approves a post: “${post.title || set.title}” stays a draft until someone approves it.` };\n  }\n  if (status !== post.status) set.status = status;\n  if (status !== \"Failed\" && post.problem) set.problem = null;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    // A time corrected after it went out moves its day with it.\n    const retimed = Boolean(post.posted_at && input.previous && input.previous.status === \"Posted\" && input.previous.posted_at !== post.posted_at);\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on || retimed) set.posted_on = post.posted_at ? homeDay(post.posted_at) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
+      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a person's new one with no status is Queued\n// (a person adding one approves it), and a bot's (or a job's) new one is a Draft, whatever it asks: only a person approves.\n// Nor does a bot take a draft out of Draft (queued, typed in or posted): a person does, by hand or with Approve all,\n// whose script only a person's button runs. An approved post (Queued, Typed in, or Failed or Posted, which can be queued\n// again) whose words, picture, link or channel a bot changes goes back to Draft, for a person to approve again: what goes\n// out is what a person saw. A post can't be queued too long for its channel, without a picture where the channel needs one,\n// or with one where it takes words only. A post that goes out is dated (its day for the charts), dated again when its\n// time is corrected, and one taken back from Posted loses its dates. What went wrong is a failed post's alone: out,\n// typed in or queued again, it no longer keeps one.\nconst HEADLINE_WORDS = 8;\n// What a person approves: the words, picture and link that go out, where, and what whoever posts it is told.\nconst APPROVED = [\"title\", \"subtitle\", \"text\", \"alt_text\", \"hashtags\", \"picture\", \"link\", \"channel\", \"notes\"];\n// The statuses of a post a person approved.\nconst APPROVED_STATUSES = [\"Queued\", \"Typed in\", \"Failed\", \"Posted\"];\nfunction shown(value) {\n  const empty = value === null || value === undefined || value === \"\" || (Array.isArray(value) && !value.length);\n  return empty ? \"\" : JSON.stringify(value);\n}\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const actor = input.actor || {};\n  const byPerson = actor.type === \"person\";\n  let status = byPerson ? post.status || \"Queued\" : input.action === \"create\" ? \"Draft\" : post.status || \"Draft\";\n  const before = input.previous;\n  const changed = (key) => shown(post[key]) !== shown(before[key]);\n  const rewritten = Boolean(before) && APPROVED_STATUSES.includes(before.status) && APPROVED.some(changed);\n  if (!byPerson && actor.type !== \"script\" && rewritten) status = \"Draft\";\n  const wasDraft = Boolean(input.previous) && (input.previous.status || \"Draft\") === \"Draft\";\n  if (!byPerson && actor.type !== \"script\" && wasDraft && status !== \"Draft\") {\n    return { refuse: `Only a person approves a post: “${post.title || set.title}” stays a draft until someone approves it.` };\n  }\n  if (status !== post.status) set.status = status;\n  if (status !== \"Failed\" && post.problem) set.problem = null;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    // A time corrected after it went out moves its day with it.\n    const retimed = Boolean(post.posted_at && input.previous && input.previous.status === \"Posted\" && input.previous.posted_at !== post.posted_at);\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on || retimed) set.posted_on = post.posted_at ? homeDay(post.posted_at) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
       "tests": [
         {
           "name": "a queued post takes its brand, kind and limit from its channel",
@@ -2338,6 +2343,549 @@
       ]
     },
     {
+      "key": "channel_reapproval",
+      "kind": "rule",
+      "summary": "Ticks a channel's Posts to approve again when a bot changes where or how its posts go, so none of them is handed out to publish until a person approves it again.",
+      "settings": {
+        "table": "publishing_channels",
+        "on": [
+          "update"
+        ]
+      },
+      "code": "// Where an approved post goes is what a person approved (D-66, amended 2026-12-23): a bot's change to a channel's\n// handle, profile address, how to reach it, who posts, brand or kind ticks its Posts to approve again (reapproving), so\n// due_now leaves its approved posts out from that moment, before the watching job posts_reapproved_on_channel_change\n// has sent them back to Draft and cleared it. A bot never clears the tick itself (it would hand due_now those posts\n// again): only a person, or the app's own job, does. A person's change, or a script's, leaves it as it was.\nconst WHERE = [\"handle\", \"address\", \"how\", \"posted_by\", \"brand\", \"kind\"];\nfunction shown(value) {\n  return value === null || value === undefined || value === \"\" ? \"\" : JSON.stringify(value);\n}\n\nasync function main(input) {\n  const actor = input.actor || {};\n  const before = input.previous || {};\n  const channel = input.record || {};\n  if (actor.type !== \"bot\") return {};\n  const unticked = before.reapproving === true && channel.reapproving !== true;\n  if (!unticked && !WHERE.some((key) => shown(channel[key]) !== shown(before[key]))) return {};\n  return { set: { reapproving: true } };\n}\n",
+      "tests": [
+        {
+          "name": "a bot's new handle ticks the channel's posts to approve again",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern_c0ffee",
+              "notes": ""
+            },
+            "previous": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern",
+              "notes": ""
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "reapproving": true
+            }
+          }
+        },
+        {
+          "name": "a person's new handle leaves it",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern_coffee",
+              "notes": ""
+            },
+            "previous": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern",
+              "notes": ""
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a bot's change to the channel's notes leaves it",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern",
+              "notes": "Mornings"
+            },
+            "previous": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern",
+              "notes": ""
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a script's change leaves it",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern_x",
+              "notes": ""
+            },
+            "previous": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern",
+              "notes": ""
+            },
+            "actor": {
+              "type": "script",
+              "id": "s1",
+              "name": "Sends posts back",
+              "role": "script"
+            }
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a bot's clearing of the tick puts it back",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern_c0ffee",
+              "notes": "",
+              "reapproving": false
+            },
+            "previous": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern_c0ffee",
+              "notes": "",
+              "reapproving": true
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Chorus",
+              "role": "bot"
+            }
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "reapproving": true
+            }
+          }
+        },
+        {
+          "name": "a person's clearing of the tick is kept",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern",
+              "notes": "",
+              "reapproving": false
+            },
+            "previous": {
+              "name": "Lantern on X",
+              "brand": "10",
+              "kind": "20",
+              "handle": "@lantern",
+              "notes": "",
+              "reapproving": true
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ]
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
+      "key": "posts_reapproved_on_channel_change",
+      "kind": "job",
+      "summary": "Sends a channel's approved posts not yet out back to Draft when a bot changes where or how they go.",
+      "settings": {
+        "watch": {
+          "table": "publishing_channels",
+          "on": "update",
+          "condition": "=\"handle\" in changed || \"address\" in changed || \"how\" in changed || \"posted_by\" in changed || \"brand\" in changed || \"kind\" in changed"
+        }
+      },
+      "code": "// Where an approved post goes is what a person approved, as much as its words: a channel's handle, profile address, how\n// to reach it, who posts, brand or kind that a bot changed (input.changes' byKind) sends the channel's approved posts\n// not yet out, Queued or Typed in, back to Draft, for a person to approve again (D-66, amended 2026-12-23). A person's\n// change, or a script's, leaves them as they were. Once its posts are all back in Draft, the channel's Posts to approve\n// again (reapproving, which its rule ticks as the bot changes it, so due_now hands out none of them meanwhile) is cleared. The channels' posts are read 100 channels and a page (100) at a time\n// and a page's are saved in one records.updateMany, as many as a run's 200 record calls allow; a run told of more than\n// 100 changed channels reads the first 100 and says the rest weren't read.\nconst CALLS = 200;\nconst P = \"publishing_posts\";\nconst WHERE = [\"handle\", \"address\", \"how\", \"posted_by\", \"brand\", \"kind\"];\nlet calls = 0;\n\nfunction botChanged(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    const where = (change.changed || []).some((key) => WHERE.includes(key));\n    if (id && where && change.byKind === \"bot\" && !ids.includes(id)) ids.push(id);\n  }\n  return ids.slice(0, 100);\n}\n\nasync function main(input) {\n  const ids = botChanged(input);\n  let drafted = 0;\n  let unfinished = false;\n  while (ids.length) {\n    if (calls + 1 > CALLS) {\n      unfinished = true;\n      break;\n    }\n    calls += 1;\n    const posts = await records.list(P, { where: \"=channel in params.ids && (status == \\\"Queued\\\" || status == \\\"Typed in\\\")\", params: { ids }, sort: \"id\", limit: 100 });\n    if (!posts.length) break;\n    const room = CALLS - calls;\n    const saving = posts.slice(0, room);\n    if (saving.length) {\n      calls += saving.length;\n      await records.updateMany(P, saving.map((post) => ({ id: post.id, values: { status: \"Draft\" } })));\n      drafted += saving.length;\n    }\n    // The posts saved leave the list (they're Drafts now), so the next read is the next page's.\n    if (saving.length < posts.length) {\n      unfinished = true;\n      break;\n    }\n    if (posts.length < 100) break;\n  }\n  if (!unfinished && ids.length && calls + ids.length <= CALLS) {\n    calls += ids.length;\n    await records.updateMany(\"publishing_channels\", ids.map((id) => ({ id, values: { reapproving: false } })));\n  } else if (ids.length) {\n    unfinished = true;\n  }\n  const result = { drafted };\n  const notes = [];\n  if (unfinished) notes.push(\"Some approved posts of a channel a bot changed are still approved: a run saves what its 200 record calls allow, and the channel's next change carries on.\");\n  if (Number(input && input.more) > 0) {\n    unfinished = true;\n    notes.push(\"Some changed channels weren't read this run (more than 100 changed at once): their approved posts stay approved until someone looks at them.\");\n  }\n  if (unfinished) result.unfinished = true;\n  if (notes.length) {\n    result.note = notes.join(\" \");\n    console.log(result.note);\n  }\n  return result;\n}\n",
+      "tests": [
+        {
+          "name": "a bot's new handle sends the channel's queued and typed in posts back to Draft",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "by": "Chorus (bot)",
+                "byKind": "bot",
+                "changed": [
+                  "handle"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ],
+            "publishing_channels": [
+              {
+                "name": "Lantern on X",
+                "brand": "1",
+                "kind": "1",
+                "handle": "@lantern",
+                "reapproving": true
+              },
+              {
+                "name": "Lantern blog",
+                "brand": "1",
+                "kind": "1"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "title": "Soon",
+                "text": "Soon.",
+                "channel": "1",
+                "status": "Queued"
+              },
+              {
+                "title": "Typed",
+                "text": "Typed.",
+                "channel": "1",
+                "status": "Typed in"
+              },
+              {
+                "title": "Idea",
+                "text": "Idea.",
+                "channel": "1",
+                "status": "Draft"
+              },
+              {
+                "title": "Out",
+                "text": "Out.",
+                "channel": "1",
+                "status": "Posted"
+              },
+              {
+                "title": "Elsewhere",
+                "text": "Elsewhere.",
+                "channel": "2",
+                "status": "Queued"
+              }
+            ]
+          },
+          "expect": {
+            "drafted": 2
+          }
+        },
+        {
+          "name": "a person's new handle leaves the posts approved",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "by": "Pat",
+                "byKind": "person",
+                "changed": [
+                  "handle"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ],
+            "publishing_channels": [
+              {
+                "name": "Lantern on X",
+                "brand": "1",
+                "kind": "1",
+                "handle": "@lantern",
+                "reapproving": false
+              },
+              {
+                "name": "Lantern blog",
+                "brand": "1",
+                "kind": "1"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "title": "Soon",
+                "text": "Soon.",
+                "channel": "1",
+                "status": "Queued"
+              },
+              {
+                "title": "Typed",
+                "text": "Typed.",
+                "channel": "1",
+                "status": "Typed in"
+              },
+              {
+                "title": "Idea",
+                "text": "Idea.",
+                "channel": "1",
+                "status": "Draft"
+              },
+              {
+                "title": "Out",
+                "text": "Out.",
+                "channel": "1",
+                "status": "Posted"
+              },
+              {
+                "title": "Elsewhere",
+                "text": "Elsewhere.",
+                "channel": "2",
+                "status": "Queued"
+              }
+            ]
+          },
+          "expect": {
+            "drafted": 0
+          }
+        },
+        {
+          "name": "a bot's change to the channel's notes leaves the posts approved",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "by": "Chorus (bot)",
+                "byKind": "bot",
+                "changed": [
+                  "notes",
+                  "per_week"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              }
+            ]
+          },
+          "records": {
+            "publishing_brands": [
+              {
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ],
+            "publishing_channels": [
+              {
+                "name": "Lantern on X",
+                "brand": "1",
+                "kind": "1",
+                "handle": "@lantern",
+                "reapproving": false
+              },
+              {
+                "name": "Lantern blog",
+                "brand": "1",
+                "kind": "1"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "title": "Soon",
+                "text": "Soon.",
+                "channel": "1",
+                "status": "Queued"
+              },
+              {
+                "title": "Typed",
+                "text": "Typed.",
+                "channel": "1",
+                "status": "Typed in"
+              },
+              {
+                "title": "Idea",
+                "text": "Idea.",
+                "channel": "1",
+                "status": "Draft"
+              },
+              {
+                "title": "Out",
+                "text": "Out.",
+                "channel": "1",
+                "status": "Posted"
+              },
+              {
+                "title": "Elsewhere",
+                "text": "Elsewhere.",
+                "channel": "2",
+                "status": "Queued"
+              }
+            ]
+          },
+          "expect": {
+            "drafted": 0
+          }
+        }
+      ]
+    },
+    {
       "key": "channel_week",
       "kind": "source",
       "summary": "Each channel's week against its posts a week: out, queued, to approve, how many short and the days still free.",
@@ -3202,7 +3750,7 @@
           "input": {}
         }
       },
-      "code": "// What's due to go out, for whoever publishes: each approved post (Queued or Typed in) whose ideal time is today or\n// earlier, or that has none, the earliest first, with everything needed to publish it and its channel's way in.\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records with these ids, by id, 100 ids a read.\nasync function byId(table, ids) {\n  const found = new Map();\n  for (let start = 0; start < ids.length; start += 100) {\n    const rows = await records.list(table, { where: \"=id in params.ids\", params: { ids: ids.slice(start, start + 100) }, limit: 100 });\n    for (const row of rows) found.set(String(row.id), row);\n  }\n  return found;\n}\n\nasync function main() {\n  const day = today();\n  // Only the due ones are read: a time is compared with a day at midnight UTC, so the read stops two days on, after the\n  // end of today in every time zone, and the home's own day (homeDay) leaves out what's left of tomorrow.\n  const posts = await everyRecord(P, { where: '=(status == \"Queued\" || status == \"Typed in\") && (ideal_at == \"\" || ideal_at < params.until)', params: { until: addDays(day, 2) }, sort: \"ideal_at\", titles: true });\n  const due = posts.filter((post) => !post.ideal_at || homeDay(post.ideal_at) <= day);\n  if (!due.length) return [];\n  const channels = await byId(\"publishing_channels\", [...new Set(due.map((post) => String(post.channel)))]);\n  const kinds = await byId(\"publishing_kinds\", [...new Set([...channels.values()].map((channel) => String(channel.kind || \"\")).filter(Boolean))]);\n  return due.map((post) => {\n    const channel = channels.get(String(post.channel)) || {};\n    const kind = kinds.get(String(channel.kind)) || {};\n    return {\n      id: String(post.id),\n      title: post.title,\n      status: post.status,\n      ideal_at: post.ideal_at || null,\n      channel: (post.titles && post.titles.channel) || channel.name || \"\",\n      brand: (post.titles && post.titles.brand) || \"\",\n      kind: post.kind || kind.name || \"\",\n      text: post.text || \"\",\n      subtitle: post.subtitle || \"\",\n      picture: post.picture ? String(post.picture) : null,\n      alt_text: post.alt_text || \"\",\n      link: post.link || \"\",\n      hashtags: post.hashtags || [],\n      notes: post.notes || \"\",\n      handle: channel.handle || \"\",\n      address: channel.address || \"\",\n      who_posts: channel.posted_by || \"\",\n      how: channel.how || \"\",\n      channel_notes: channel.notes || \"\",\n      links: kind.links || \"\",\n      best_times: kind.best_times || \"\"\n    };\n  });\n}",
+      "code": "// What's due to go out, for whoever publishes: each approved post (Queued or Typed in) whose ideal time is today or\n// earlier, or that has none, the earliest first, with everything needed to publish it and its channel's way in; none of\n// a channel a bot changed since, until a person approves them again.\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records with these ids, by id, 100 ids a read.\nasync function byId(table, ids) {\n  const found = new Map();\n  for (let start = 0; start < ids.length; start += 100) {\n    const rows = await records.list(table, { where: \"=id in params.ids\", params: { ids: ids.slice(start, start + 100) }, limit: 100 });\n    for (const row of rows) found.set(String(row.id), row);\n  }\n  return found;\n}\n\nasync function main() {\n  const day = today();\n  // Only the due ones are read: a time is compared with a day at midnight UTC, so the read stops two days on, after the\n  // end of today in every time zone, and the home's own day (homeDay) leaves out what's left of tomorrow.\n  const posts = await everyRecord(P, { where: '=(status == \"Queued\" || status == \"Typed in\") && (ideal_at == \"\" || ideal_at < params.until)', params: { until: addDays(day, 2) }, sort: \"ideal_at\", titles: true });\n  const timely = posts.filter((post) => !post.ideal_at || homeDay(post.ideal_at) <= day);\n  if (!timely.length) return [];\n  const channels = await byId(\"publishing_channels\", [...new Set(timely.map((post) => String(post.channel)))]);\n  // A channel a bot changed since its posts were approved (reapproving, its rule's tick) hands out none of them: where they\n  // go is for a person to approve again, before its job sends them back to Draft (D-66, amended 2026-12-23).\n  const due = timely.filter((post) => !(channels.get(String(post.channel)) || {}).reapproving);\n  if (!due.length) return [];\n  const kinds = await byId(\"publishing_kinds\", [...new Set([...channels.values()].map((channel) => String(channel.kind || \"\")).filter(Boolean))]);\n  return due.map((post) => {\n    const channel = channels.get(String(post.channel)) || {};\n    const kind = kinds.get(String(channel.kind)) || {};\n    return {\n      id: String(post.id),\n      title: post.title,\n      status: post.status,\n      ideal_at: post.ideal_at || null,\n      channel: (post.titles && post.titles.channel) || channel.name || \"\",\n      brand: (post.titles && post.titles.brand) || \"\",\n      kind: post.kind || kind.name || \"\",\n      text: post.text || \"\",\n      subtitle: post.subtitle || \"\",\n      picture: post.picture ? String(post.picture) : null,\n      alt_text: post.alt_text || \"\",\n      link: post.link || \"\",\n      hashtags: post.hashtags || [],\n      notes: post.notes || \"\",\n      handle: channel.handle || \"\",\n      address: channel.address || \"\",\n      who_posts: channel.posted_by || \"\",\n      how: channel.how || \"\",\n      channel_notes: channel.notes || \"\",\n      links: kind.links || \"\",\n      best_times: kind.best_times || \"\"\n    };\n  });\n}",
       "tests": [
         {
           "name": "approved posts due today or before, or at any time, the earliest first, with how to publish them",
@@ -3402,6 +3950,89 @@
           "input": {},
           "records": {},
           "expect": []
+        },
+        {
+          "name": "a channel a bot changed hands out none of its approved posts",
+          "today": "2026-06-10",
+          "input": {},
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "handle": "@lanterncoffee",
+                "reapproving": true
+              },
+              {
+                "id": "2",
+                "name": "Lantern blog",
+                "brand": "10",
+                "kind": "20",
+                "handle": "@blog"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280
+              }
+            ],
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "id": "100",
+                "channel": "1",
+                "brand": "10",
+                "kind": "X post",
+                "status": "Queued",
+                "title": "Moved",
+                "text": "Where?"
+              },
+              {
+                "id": "101",
+                "channel": "2",
+                "brand": "10",
+                "kind": "X post",
+                "status": "Queued",
+                "title": "Staying",
+                "text": "Here."
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "101",
+              "title": "Staying",
+              "status": "Queued",
+              "ideal_at": null,
+              "channel": "Lantern blog",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "text": "Here.",
+              "subtitle": "",
+              "picture": null,
+              "alt_text": "",
+              "link": "",
+              "hashtags": [],
+              "notes": "",
+              "handle": "@blog",
+              "address": "",
+              "who_posts": "",
+              "how": "",
+              "channel_notes": "",
+              "links": "",
+              "best_times": ""
+            }
+          ]
         }
       ]
     },

@@ -10,6 +10,7 @@ import { SCRIPT_GUIDE, writeScript } from "./scriptWriter.js";
 import { buildBuilderTemplateTools } from "./builderTemplateTools.js";
 import { buildBuilderTestTools } from "./builderTestTools.js";
 import { lookAtPicture } from "./botAgent.js";
+import { fileWith } from "./openedFiles.js";
 
 // The home's Builder's own apps tools (D-35, D-48), beyond the records and watches every bot has:
 // it makes tables, fields, apps and scripts; its app changes are drafts a person previews and
@@ -520,9 +521,11 @@ export function buildBuilderTools({
       // In a private chat, its folder's only picture the bot may put on a tile is one it drew in this reply.
       const own = drewPicture(String(picture));
       if (privateChat && /^\/files\/chat(?:\/|$)/u.test(String(picture)) && !own) return { error: PRIVATE_PICTURE };
-      const { real, folder } = await fileAt(picture);
-      if (privateChat && folder === "chat" && !own) return { error: PRIVATE_PICTURE };
-      return { status: "changed", ...(await apps.icons.putPicture(await actor(), app, { source: real, name: picture.split("/").pop(), color }, call)) };
+      // The picture opened is the one kept, never its path read again (openedFiles.js).
+      return await fileWith(fileAt, picture, async ({ real, folder }) => {
+        if (privateChat && folder === "chat" && !own) return { error: PRIVATE_PICTURE };
+        return { status: "changed", ...(await apps.icons.putPicture(await actor(), app, { source: real, name: picture.split("/").pop(), color }, call)) };
+      });
     } catch (error) {
       return failed(error);
     }

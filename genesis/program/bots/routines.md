@@ -100,7 +100,9 @@ watches they made are paused first with a "Paused: its maker left" line (`workPa
   chat pauses it; only the person it runs as resumes it (403 `bots_routine_resume_forbidden` "Only the person who made
   this routine can resume it: it runs as them."), never while its bot (409 `bots_bot_archived`) or chat (409
   `bots_chat_archived`) is archived. Resuming clears its failures in a row and counts its next run from now.
-- `DELETE …/routines/:routineId`: by anyone who can open its chat. A routine the person can't reach answers 404
+- `DELETE …/routines/:routineId`: by the person it runs as, or the home's owners and admins, who can open its chat; anyone
+  else there is refused 403 `bots_routine_delete_forbidden` ("Only the person who made this routine, or an owner or admin
+  of the home, can delete it. You can pause it.": a delete can't be undone). A routine the person can't reach answers 404
   `bots_routine_not_found`.
 
 **On the page** (D-323): every place a recurring task shows uses one row, `MercbotRecurringTaskRow.vue`, and one set of
@@ -110,7 +112,8 @@ chat, a switch named "Pause “<name>”" or "Resume “<name>”" (anyone pause
 disabled with "Only the person who set it up can resume it."; for a job, "Only the home's owners and admins can switch
 an app's jobs."; one press at a time, a second waiting for the answer), and a ⋯ or right-click menu (`MercbotMenu`):
 Pause or Resume, Open chat or Open app, Edit for the maker's routines, Delete, each only when `can` allows (a job has
-no Delete). Delete asks one question everywhere, "Delete “<name>”?" with "It stops for good. This can't be undone."; a
+no Delete; a routine's Delete is its maker's and the home's owners' and admins', `can.delete` in Settings and
+`canDelete` on a chat's or a bot's routines, which `routineTask` maps). Delete asks one question everywhere, "Delete “<name>”?" with "It stops for good. This can't be undone."; a
 pause says "Paused “<name>”" with Undo for whoever may resume it (D-237), a delete "Deleted “<name>”". Cost shows only
 where the parent passes it (Settings). Chat details → **Recurring tasks** lists the chat's routines this way, with
 their bot (`routinesIn`, mapped by `routineTask`), and under them "See all, with what they cost →", which opens
@@ -135,7 +138,7 @@ removed or made private, its bot or chat archived, its maker gone; `watches.js`,
 totals (`meter.taskCosts`, below), `{ nano: 0, runs: 0 }` when nothing is counted and null when the person can't see it:
 owners and admins see every task's (`costScope: "home"`), a member only those that run as them (`"own"`). Apps' jobs
 run without AI. `can` says which of the existing routes the person may use: a routine's and a watch's switch (pause:
-anyone who can open its chat; resume: its maker) and delete; edit (a routine's maker, neither its chat nor its bot archived, as Chat details' Edit, through its chat); a job's switch,
+anyone who can open its chat; resume: its maker) and delete (a routine's: its maker, owners and admins); edit (a routine's maker, neither its chat nor its bot archived, as Chat details' Edit, through its chat); a job's switch,
 owners and admins only. Owners and admins also get `others: { count, costNano }` (and `unknownCalls` when there are some), the routines and watches in chats
 they can't open, unnamed (read with the bots' system context), and everyone `notListedNano` and `notListedUnknownCalls`, what tasks since deleted
 (and, for a member, theirs in chats they've left) cost; the screen shows each, and the total, as "$X + unknown" or "Unknown" where calls' cost is unknown. Its reads are the same number however many tasks, apart from the costs, read a page of 100 tasks' totals at a

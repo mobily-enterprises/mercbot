@@ -41,6 +41,7 @@
     {
       "key": "job_openings",
       "label": "Job openings",
+      "access": "managers",
       "fields": [
         {
           "key": "title",
@@ -101,6 +102,7 @@
     {
       "key": "candidates",
       "label": "Candidates",
+      "access": "managers",
       "fields": [
         {
           "key": "name",
@@ -188,6 +190,10 @@
   ],
   "appTemplate": "hiring",
   "changes": [
+    {
+      "date": "2026-12-23",
+      "text": "Its Job openings and Candidates tables are kept to the home's owners and admins from the start."
+    },
     {
       "date": "2026-12-22",
       "text": "Its tables' statuses move as its app's do, so it keeps the same rules whoever made the tables."

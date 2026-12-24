@@ -7,6 +7,7 @@ import { createHomeZone, onDay } from "../../packages/apps/src/server/homeZone.j
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
+import { __testables } from "../../packages/apps/src/server/templates.js";
 
 // The Calendar app on the home's calendar layer (D-214, D-246): its Calendars screen lists the home's Google and Outlook
 // calendars and links one with a switch, its events coming in and its changes coming live; Today shows each event in
@@ -16,6 +17,7 @@ import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedul
 // (a form, the Data tab, a bot's record tools), so the two never drift apart. Stand-ins answer for Google and Outlook.
 
 const BEFORE = await templateBefore("calendarTemplateBefore.json");
+const { TEMPLATES } = __testables;
 const FAR = "2099-01-01T00:00:00.000Z";
 /** The day Today is asked on (the home's day, on the clock an app's test sets, homeZone.js `onDay`), and a moment in it. */
 const today = "2030-03-04";
@@ -679,15 +681,104 @@ test("an app on the old Calendar takes the new one: its calendars and its events
     [String(fair.id), calendars[0].id, "g-2", "\"8\"", true, "2030-03-06", true]
   ]);
   // A linked event still changes in its calendar first (no Google is connected here); one of the home's own changes freely.
+  // The connected apps' stand-in throws a plain error, which is no worded refusal, so the layer says the fixed sentence
+  // and never the error's own words (D-140, amended 2026-12-23).
   await assert.rejects(gate.update(ctx, "events", swim.id, { title: "Swim at 9" }), {
     statusCode: 422,
     code: "apps_layer_refused",
-    message: "Google Calendar didn't take the change, so nothing changed: These apps tests have no connected accounts."
+    message: "Google Calendar didn't take the change, so nothing changed: the server couldn't do this just now, so try again later."
   }, "asked as the person changing it, the old Calendar having kept no one who linked it, and no Google here to take it");
   await gate.update(ctx, "events", lunch.id, { title: "Long lunch" });
   // A calendar is linked, so Month no longer asks to bring calendars in.
   const linked = await home.apps.runtime.query(ctx, { slug: app.slug, screen: "month", query: "linked" });
   assert.deepEqual(linked.totals.map((group) => [group.key, group.count]), [["Google", 1]]);
+});
+
+// The old Calendar kept each calendar's channel secret (the token Google sends back with each live notice) and its sync
+// positions in its own table, which the home's members, its bot and other apps read: the update's upgrade
+// old-calendars-secrets empties them there, after calendar-layer moved what's needed, in every old calendar, put away
+// too; their history says they were emptied, never what they held.
+const SECRETS = ["channel_token", "sync_token", "page_token"];
+/** An old Calendar's calendar as its releases stored it, and one put away, in the home of `old` (oldTemplateApp). */
+async function oldCalendarsWithSecrets({ home, ctx }) {
+  const { gate } = home.apps;
+  const family = await gate.create(ctx, "cal_calendars", {
+    name: "Family", source: "Google", account: "pat@example.com", external_id: "family@group", sync_token: "t9", page_token: "p2", events_in: 2,
+    channel_id: "ch-old", channel_token: "old-secret", channel_resource: "res-9", channel_ends: "2030-03-10T00:00:00.000Z", synced: "2030-03-04T09:00:00.000Z"
+  });
+  const gone = await gate.create(ctx, "cal_calendars", { name: "Gone", source: "Google", sync_token: "t1", channel_token: "gone-secret" });
+  await gate.markObsolete(ctx, "cal_calendars", gone.id);
+  return [String(family.id), String(gone.id)];
+}
+/** The old calendars' secrets and names, put away ones too, as the home's table holds them (by field key), in id order. */
+async function oldSecrets({ home, ctx, knex }) {
+  const table = (await home.apps.registry.loadTables(home.options)).find((entry) => entry.key === "cal_calendars");
+  const { records } = await home.apps.gate.read(ctx, "cal_calendars", { page: { size: 10, number: 1 }, includeObsolete: true });
+  const idOf = (key) => table.fields.find((field) => field.key === key).id;
+  const values = records.sort((a, b) => Number(a.id) - Number(b.id)).map((record) => [record[idOf("name")], ...SECRETS.map((key) => record[idOf(key)] ?? null)]);
+  const audits = await knex("audit_events").where({ workspace_id: home.workspaceId, table_id: table.id, action: "update" }).orderBy("id").select("record_id", "changes", "via");
+  const byRecord = audits.map((audit) => [String(audit.record_id), audit.changes, audit.via?.upgrade]).sort((a, b) => Number(a[0]) - Number(b[0]));
+  return { values, audits: byRecord, ids: SECRETS.map(idOf) };
+}
+
+test("an old Calendar's update empties its old calendars' channel secrets and sync positions, put away ones too, keeping no value in their history", async (context) => {
+  const old = await oldTemplateApp(context, { key: "calendar", slug: "calendar-secrets", before: BEFORE });
+  const [family, gone] = await oldCalendarsWithSecrets(old);
+  assert.deepEqual(await old.takeUpdate(), { updated: true, forked: false });
+  const { values, audits, ids } = await oldSecrets(old);
+  assert.deepEqual(values, [["Family", null, null, null], ["Gone", null, null, null]]);
+  const emptied = Object.fromEntries(ids.map((id) => [id, [null, null]]));
+  assert.deepEqual(audits.filter(([, , upgrade]) => upgrade === "old-calendars-secrets"), [[family, emptied, "old-calendars-secrets"], [gone, emptied, "old-calendars-secrets"]]);
+});
+
+/**
+ * The old calendars' history entries that name a secret (put away ones' too), by action, then record: each as its record,
+ * action, and its name and secrets' changes (by field key).
+ */
+async function secretHistory({ home, knex }) {
+  const table = (await home.apps.registry.loadTables(home.options)).find((entry) => entry.key === "cal_calendars");
+  const idOf = (key) => table.fields.find((field) => field.key === key).id;
+  const keys = ["name", ...SECRETS];
+  const entries = await knex("audit_events").where({ workspace_id: home.workspaceId, table_id: table.id }).orderBy("id").select("record_id", "action", "changes");
+  return entries
+    .filter((entry) => SECRETS.some((key) => entry.changes[idOf(key)] !== undefined))
+    .map((entry) => [String(entry.record_id), entry.action, Object.fromEntries(keys.filter((key) => entry.changes[idOf(key)] !== undefined).map((key) => [key, entry.changes[idOf(key)]]))])
+    .sort((one, other) => one[1].localeCompare(other[1]) || Number(one[0]) - Number(other[0]));
+}
+
+// What the old Calendar's releases wrote to those fields stayed in the records' history, which the home's people read in a
+// record's Activity: the clear blanks them there too, each entry still saying the field changed, never what it held, and
+// every other change kept (a home that takes the update after the release's one-off history migration ran).
+test("an old Calendar's update blanks its old calendars' channel secrets and sync positions in their history, keeping the entries", async (context) => {
+  const old = await oldTemplateApp(context, { key: "calendar", slug: "calendar-secrets-history", before: BEFORE });
+  const [family, gone] = await oldCalendarsWithSecrets(old);
+  assert.deepEqual(await secretHistory(old), [
+    [family, "create", { name: [null, "Family"], channel_token: [null, "old-secret"], sync_token: [null, "t9"], page_token: [null, "p2"] }],
+    [gone, "create", { name: [null, "Gone"], channel_token: [null, "gone-secret"], sync_token: [null, "t1"] }]
+  ]);
+  assert.deepEqual(await old.takeUpdate(), { updated: true, forked: false });
+  const emptied = { channel_token: [null, null], sync_token: [null, null], page_token: [null, null] };
+  assert.deepEqual(await secretHistory(old), [
+    [family, "create", { name: [null, "Family"], ...emptied }],
+    [gone, "create", { name: [null, "Gone"], channel_token: [null, null], sync_token: [null, null] }],
+    [family, "update", emptied],
+    [gone, "update", emptied]
+  ]);
+});
+
+// A home whose Calendar already took the calendar-layer upgrade, before the template emptied the secrets, still holds them:
+// its next update empties them.
+test("a Calendar that already moved to the home's calendars has its old calendars' secrets emptied by its next update", async (context) => {
+  const index = TEMPLATES.findIndex((template) => template.key === "calendar");
+  const now = TEMPLATES[index];
+  const old = await oldTemplateApp(context, { key: "calendar", slug: "calendar-secrets-later", before: BEFORE });
+  await oldCalendarsWithSecrets(old);
+  // The template as it was released with calendar-layer, before it emptied the secrets.
+  TEMPLATES[index] = { ...now, upgrades: now.upgrades.filter((upgrade) => upgrade.id !== "old-calendars-secrets") };
+  assert.deepEqual(await old.home.apps.takeTemplateUpdate(old.app.slug, old.ctx.actor, old.ctx.options), { updated: true, forked: false });
+  assert.deepEqual((await oldSecrets(old)).values, [["Family", "old-secret", "t9", "p2"], ["Gone", "gone-secret", "t1", null]], "kept by calendar-layer alone");
+  assert.deepEqual(await old.takeUpdate(), { updated: true, forked: false });
+  assert.deepEqual((await oldSecrets(old)).values, [["Family", null, null, null], ["Gone", null, null, null]]);
 });
 
 // A calendar the update moved from the old Calendar (upgrade calendar-layer) joins the platform's schedule by itself

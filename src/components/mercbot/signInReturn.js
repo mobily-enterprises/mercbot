@@ -66,3 +66,40 @@ export function takeWayBack() {
     return "";
   }
 }
+
+// A sign-in this browser's Mercbot asked for (openSignIn): /connect starts it at once only for that one, so a link to
+// /connect someone else sent (another member's account, in a home they share) starts nothing until the person presses
+// Continue on a page naming the app and the home. Kept in local storage, which a sign-in's own window shares, for a
+// short while, and taken once.
+const ASKED = "mercbot-sign-in-asked";
+/** How long after a press its sign-in still starts at once. */
+const ASKED_LASTS_MS = 2 * 60 * 1000;
+
+const askedKey = ({ plugin = "", home = "", account = "" }) => JSON.stringify([String(plugin), String(home), String(account)]);
+
+/**
+ * As the person presses to sign in: the sign-in (`plugin`, `home`, `account`) this browser asked for.
+ * @param {{ plugin: string, home: string, account?: string }} signIn
+ */
+export function rememberSignInAsked(signIn) {
+  try {
+    window.localStorage.setItem(ASKED, JSON.stringify({ key: askedKey(signIn), at: Date.now() }));
+  } catch {
+    // Without local storage, /connect asks the person to press Continue.
+  }
+}
+
+/**
+ * On /connect: whether this browser asked for this sign-in a moment ago, taken once.
+ * @param {{ plugin?: string, home?: string, account?: string }} signIn
+ */
+export function takeSignInAsked(signIn) {
+  try {
+    const asked = JSON.parse(window.localStorage.getItem(ASKED) || "null");
+    window.localStorage.removeItem(ASKED);
+    const age = Date.now() - Number(asked?.at);
+    return asked?.key === askedKey(signIn) && age >= 0 && age < ASKED_LASTS_MS;
+  } catch {
+    return false;
+  }
+}

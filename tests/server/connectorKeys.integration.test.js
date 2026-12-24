@@ -16,6 +16,7 @@ import { createAccounts } from "../../packages/integrations/src/server/accounts.
 import { connectionsWith, sealedValuesFor } from "../support/sealedValues.mjs";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
+import { createConnectorWatches } from "../../packages/integrations/src/server/connectorWatches.js";
 
 // An app that hosts its own connection point and signs in with a key (D-288, D-290), against the disposable test
 // database and a stand-in that answers as docs/mcp-keys.md says (tests/support/fakeKeyMcp.mjs). A person adds their own
@@ -85,7 +86,9 @@ async function setup(context, { mcp = { actAs: "email" } } = {}) {
     emailOf: async (userId) => emails.get(String(userId)) || "",
     memberWithEmail: async () => null
   });
-  const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, account: accountService, profiles, systemContext });
+  // What people asked an app's event stream to watch (D-265), kept as a server keeps them; no server holds a stream here.
+  const watches = createConnectorWatches({ watches: resources.connectorWatches, notices: { publish: async () => {} }, systemContext, accounts });
+  const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, account: accountService, profiles, systemContext, watches });
   const as = (userId, permissions = []) => requestContextOptions({ user: { id: userId }, workspace: { id: homeId }, permissions });
   const row = (id = patsAccount) => knex("plugin_accounts").where({ id }).first();
   return {
@@ -198,6 +201,24 @@ test("nobody's call uses another person's own key: Sam's turn on Pat's account i
     });
   }
   assert.equal(fake.state.requests.length, 0);
+});
+
+// An app that tells of events on a stream keeps its watches in Mercbot (D-265), answered before the app is called: a
+// person's own key's watches are theirs alone too, so another member's turn can't watch with it, end its watches or
+// read them.
+test("nobody watches, ends or lists the watches of another person's own key: Sam's turn on Pat's account is refused", async (context) => {
+  const stream = { watch: "projects.watch", unwatch: "projects.unwatch", list: "projects.watches" };
+  const { knex, fake, accountId, integrations, asPat, asSam } = await setup(context, { mcp: { actAs: "email", stream } });
+  await integrations.connections.saveCredentials(accountId, { key: "key-pat", keyKind: "user" }, asPat);
+  const kept = JSON.parse((await integrations.connectors.use(accountId, "projects.watch", { project: "harbour" }, asPat)).text).watch;
+  fake.state.requests.length = 0;
+  const answers = [];
+  for (const [name, input] of [["projects.watch", { project: "secret" }], ["projects.unwatch", { watchId: kept.watchId }], ["projects.watches", {}]]) {
+    answers.push(await integrations.connectors.use(accountId, name, input, asSam).then((answer) => answer.text, (error) => [error.statusCode, error.code]));
+  }
+  assert.deepEqual(answers, [[403, "integrations_key_not_theirs"], [403, "integrations_key_not_theirs"], [403, "integrations_key_not_theirs"]]);
+  const left = await knex("connector_watches").where({ account_id: accountId }).select("input");
+  assert.deepEqual([left.map((row) => row.input), fake.state.requests.length], [[{ project: "harbour" }], 0]);
 });
 
 test("a plain key of an app that names nobody is sent alone, and the account is labelled with the app's host", async (context) => {

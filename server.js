@@ -292,8 +292,8 @@ function trustedProxies(runtimeEnv) {
 /**
  * The Fastify server with Mercbot's JSKIT runtime installed, for the environment given, and the `providers` of
  * `settings.providers` beside the installed packages' (a test's probe of the runtime it built, or its stand-in for a
- * capability: D-54). It is one person's own copy, behind the single-user gate, unless `settings.gate` is false (seam S1:
- * a copy built on Mercbot that serves many people). It is a server in `settings.role` (D-131), `web` unless given,
+ * capability: D-54). It is one person's own copy, behind the single-user gate, unless `settings.gate` is false (as
+ * a copy built on Mercbot that serves many people passes). It is a server in `settings.role` (D-131), `web` unless given,
  * which it sets as MERCBOT_SERVER_ROLE for the features: a computers server answers only its health and the work other
  * servers pass to its computers, serves no pages, and its features claim none of the work web servers share.
  * @param {{ runtimeEnv: RuntimeEnv, providers: object[], gate?: boolean, role?: string }} settings
@@ -395,7 +395,7 @@ function createServer({ runtimeEnv, gate, role }) {
  * the single-user gate, listening anywhere but loopback or a socket (D-81), or without `options.role`, the server's role
  * (D-131): `web`, or `computers` for a server that runs only bots' computers for the others. A key its role uses and it
  * isn't given leaves that feature off: the log says so, one line a key (keys.js). The gate is on unless `options.gate`
- * is false (seam S1): a copy built on Mercbot that serves many people passes `gate: false`.
+ * is false: a copy built on Mercbot that serves many people passes `gate: false`.
  * @param {{ host?: string, port?: number, gate?: boolean, role?: string }} [options]
  */
 async function startServer({ host, port, gate, role } = {}) {

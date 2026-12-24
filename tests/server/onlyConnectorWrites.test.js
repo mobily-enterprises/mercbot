@@ -6,6 +6,7 @@ import { layerAsk } from "../../packages/apps/src/server/layerAccess.js";
 import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
 import { createAppMessages } from "../../packages/bots/src/server/appMessages.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
+import { GITHUB_ACTIONS } from "../../packages/bots/src/server/githubTools.js";
 import { buildLayerTools } from "../../packages/bots/src/server/layerTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
@@ -121,6 +122,16 @@ test("an app's button another member presses to send from a mailbox its connecto
   assert.deepEqual([decided, info.mock.callCount(), calls], [[], 0, []], "no question for anyone, nothing sent");
 });
 
+test("a change an app's button left waiting, confirmed after its connector kept the mailbox, is refused at the yes: nothing sent", async (context) => {
+  const calls = googleApis(context);
+  const info = context.mock.method(console, "info", () => {});
+  const confirmed = appConnectedFor(samsGmail).runConfirmed({ context: { actor: { id: "7" } } }, "gmail", {
+    actionId: "mail_drafts.send", args: { id: "d1", account: "sam@example.com", personAsked: true }
+  });
+  await assert.rejects(confirmed, { code: "apps_connected_refused", message: KEPT_MAIL });
+  assert.deepEqual([info.mock.callCount(), calls.filter((line) => !line.startsWith("GET"))], [0, []], "nothing sent");
+});
+
 test("a linked calendar's write-through of another member's change is refused, though the connector linked it", async (context) => {
   const calls = googleApis(context);
   const systemContext = () => ({ forWorkspace: (workspaceId, { actorId }) => ({ actor: { id: actorId }, workspace: { id: workspaceId } }) });
@@ -177,4 +188,17 @@ test("a public form, which acts for no one, is refused the mailbox its connector
   const info = context.mock.method(console, "info", () => {});
   await assert.rejects(appMessages().sendEmail({ context: {} }, { ...EMAIL, writer: "" }), { code: "apps_email_mailbox_kept", message: KEPT_MAIL });
   assert.equal(info.mock.callCount(), 0);
+});
+
+test("a GitHub change's yes, after its connector kept the account, is refused at the yes: nothing changed on GitHub", async (context) => {
+  const calls = routeFetch(context, {}, { record: ({ method, url }) => `${method} ${url}` });
+  const samsGithub = { id: "4", pluginId: "github", name: "", label: "sam-codes", status: "connected", userId: "8", onlyConnectorWrites: true };
+  const integrations = { ...integrationsWith(samsGithub), appName: () => "GitHub" };
+  // As a card's yes runs it (botCards.js answerChoice): Pat's call, a change.
+  const ran = GITHUB_ACTIONS["github_change.label_delete"].run(
+    { integrations, call: { context: { actor: { id: "7" } } }, skip: [], changes: true, env: { APP_ENV: "production" } },
+    { repo: "sam/site", name: "old" }
+  );
+  await assert.rejects(ran, { message: "Sam keeps GitHub sam-codes for themselves: only they can send or change things with it. Reading it is fine." });
+  assert.deepEqual(calls, [], "nothing asked of GitHub");
 });

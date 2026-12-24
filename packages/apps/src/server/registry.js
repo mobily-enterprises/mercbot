@@ -11,7 +11,7 @@ import { MULTIPLE_TYPES, isMultiple } from "../shared/multiple.js";
 import { STORAGE_TYPES, fieldStorage, uniqueViolationOf } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { amountInDatabase, fillRollup, rollupWhere } from "./rollups.js";
-import { ACCESS_LEVELS, OWNER_KEY, changeWithinRead, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
+import { ACCESS_LEVELS, OWNER_KEY, changeWithinRead, isPersonal, madeAccess, ownerFieldOf } from "../shared/tableAccess.js";
 import { CASELESS_TYPES, LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../shared/fieldChecks.js";
 import { cleanRemind } from "../shared/reminders.js";
 import { cleanValueOf } from "./validate.js";
@@ -829,6 +829,11 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
   async function createTable(actor, input, options) {
     const key = cleanKey(input?.key, "Table name");
     const label = cleanLabel(input?.label, key);
+    // Kept to the home's owners and admins from the start, when its template says so (D-138, amended 2026-12-23).
+    const access = madeAccess(input?.access);
+    if (access === undefined) {
+      throw new RegistryError(400, 'A new table is everyone\'s in the home, or "managers": its owners and admins alone.', { code: "apps_table_access_invalid" });
+    }
     const homeId = homeIdOf(options);
     const api = await anyapi.instanceFor(homeId);
     const table = await appTables.withTransaction(options, async (txOptions) => {
@@ -887,16 +892,16 @@ export function createRegistry({ resources, anyapi, notices, homes }) {
       const tableOptions = createdOptions({ id, key, fields }, input, repeat); // its own options (D-334)
       // The title is looked for in the database (link pickers, imports), so it is a stored field.
       const titleField = fields.find((field) => field.type === "text" && !isCalculated(field));
-      const row = { id, key, label, titleFieldId: titleField?.id ?? null, options: tableOptions };
+      const row = { id, key, label, titleFieldId: titleField?.id ?? null, options: tableOptions, ...(access ? { access } : {}) };
       await appTables.create(row, { ...txOptions, returning: "none" });
       if (fields.length) await appFields.createMany(fields, { ...txOptions, returning: "none" });
       const made = fields.map(toField);
       await audit(actor, id, {
-        createdTable: { key, label },
+        createdTable: { key, label, ...(access ? { access } : {}) },
         fields: made.map(({ id: fieldId, key: fieldKey, type }) => ({ id: fieldId, key: fieldKey, type }))
       }, txOptions);
       await anyapi.declare(api, { id, fields: made });
-      return { ...row, access: null, ...(repeat ? { repeat } : {}), options: tableOptions ?? {}, obsolete: false, fields: made };
+      return { ...row, access, ...(repeat ? { repeat } : {}), options: tableOptions ?? {}, obsolete: false, fields: made };
     }).catch((error) => {
       anyapi.drop(homeId);
       // Another call made a table of this key after it was looked for: the same refusal as one found, never the database's.

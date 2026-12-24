@@ -8,6 +8,7 @@ import * as imap from "./imapApps.js";
 import * as microsoft from "./microsoftApps.js";
 import { hiddenInEmail } from "./signInSecrets.js";
 import { inputOnce } from "./toolInputs.js";
+import { addressesIn } from "./personWords.js";
 
 // The rest of the person's mailbox (D-42), beyond searching, reading and the draft card:
 // who the account is, its labels (Outlook's folders) and filters, drafts saved in the mailbox,
@@ -39,8 +40,10 @@ async function recordAttachments({ apps, call, userId, chatReaders = null }, ref
 }
 const withFiles = (args) => (args.attach?.length ? ` with ${args.attach.length === 1 ? "a file" : `${args.attach.length} files`}` : "");
 
-const mailbox = ({ integrations, reach, call, skip, script = false }, account) =>
-  connectedKey({ integrations, reach, call, skip, script }, Object.keys(MAIL), "email", account);
+// An action's run sends or changes with the mailbox it finds (`changes`, as the run's context says, and `writer`, whom it's
+// for): one its connector keeps for themselves since the card was made is refused at the yes (connectedApps.js).
+const mailbox = ({ integrations, reach, call, skip, script = false, changes = false, writer }, account) =>
+  connectedKey({ integrations, reach, call, skip, script, changes, writer }, Object.keys(MAIL), "email", account);
 
 /** Why an app's script's forward of an email with a sign-in code or link was refused, in its own words (2026-12-06). */
 const SCRIPT_NEVER_FORWARDS = "That email holds a sign-in code or link, and an app's script never forwards one, so it wasn't forwarded.";
@@ -78,7 +81,14 @@ const DRAFT_ACTIONS = {
   create: { reversible: () => true, verb: "Saved a draft", ask: "save this draft" },
   update: { reversible: () => true, verb: "Updated the draft", ask: "update the draft" },
   delete: { reversible: (args) => args.personAsked, verb: "Deleted the draft", ask: "delete the draft" },
-  send: { reversible: (args) => args.personAsked, verb: "Sent the draft", ask: "send the draft" }
+  // Asked by the person only when their words name every one the draft goes to (its own recipients, as read: botTools.js
+  // turnSays), as a forward is: a draft the bot saved in this turn can be to anyone.
+  send: {
+    reversible: (args) => args.personAsked,
+    named: (args) => [...addressesIn(args.to), ...addressesIn(args.cc)],
+    verb: "Sent the draft",
+    ask: "send the draft"
+  }
 };
 
 // What each way of sorting mail is called, done and undone.
@@ -131,6 +141,7 @@ export const MAIL_ACTIONS = {
       `mail_drafts.${name}`,
       {
         reversible: spec.reversible,
+        ...(spec.named ? { named: spec.named } : {}),
         describe: (args) =>
           `${spec.ask} "${draftTitle(args)}"${args.to?.length ? ` to ${args.to.join(", ")}` : ""}${withFiles(args)} in the person's mailbox`,
         question: (args) => `Shall I ${spec.ask} "${draftTitle(args)}"${args.to?.length ? ` to ${args.to.join(", ")}` : ""}${withFiles(args)}?`,
@@ -229,6 +240,8 @@ export const MAIL_ACTIONS = {
   ),
   forward_email: {
     reversible: (args) => args.personAsked,
+    // Asked by the person only when their words name every address it goes to (botTools.js turnSays).
+    named: (args) => addressesIn(args.to),
     describe: ({ to }) => `forward an email to ${to.join(", ")} as the person`,
     question: ({ to, note }) =>
       `Shall I forward this email to ` +
@@ -358,10 +371,13 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
         // subject only shown (draftTitle), never written back, so a change keeps the draft's own unless it gives one.
         const known = action === "create" ? {} : hide(await app.readDraft(entry.key, input.id));
         const split = (value) => String(value || "").split(",").map((part) => part.trim()).filter(Boolean);
+        // A send or a delete takes the draft as it is: whom it goes to is its own, never what the model says.
+        const asItIs = action === "send" || action === "delete";
         const args = {
           ...input,
           ...(input.subject === undefined && known.subject ? { shownSubject: known.subject } : {}),
-          to: input.to || split(known.to),
+          to: asItIs ? split(known.to) : input.to || split(known.to),
+          ...(asItIs ? { cc: split(known.cc) } : {}),
           account: entry.account,
           personAsked: Boolean(input.personAsked)
         };

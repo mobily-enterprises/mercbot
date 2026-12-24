@@ -58,12 +58,12 @@ describe("the Settings card's tiles", () => {
   });
 
   it("draws a section a copy adds as Settings' cog, unless it names a drawing", () => {
-    expect([artFor({ value: "billing" }), artFor({ value: "billing", art: "connect" }), artFor({ value: "vault" })]).toEqual(["settings", "connect", "set-vault"]);
+    expect([artFor({ value: "reports" }), artFor({ value: "reports", art: "connect" }), artFor({ value: "vault" })]).toEqual(["settings", "connect", "set-vault"]);
   });
 
   it("draws a section a copy adds with its own drawing component, keeping Settings' cog as its kind", () => {
     const Drawing = { name: "CopyDrawing" };
-    const [tile] = settingsTiles([{ value: "top-up", title: "Top up", art: Drawing }], "");
+    const [tile] = settingsTiles([{ value: "reports", title: "Reports", art: Drawing }], "");
     expect([tile.drawing, tile.art]).toEqual([Drawing, "settings"]);
     expect(settingsTiles([{ value: "x", title: "X", art: "set-vault" }], "")[0].drawing).toBe(null);
   });

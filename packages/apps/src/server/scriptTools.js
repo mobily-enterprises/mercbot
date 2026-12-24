@@ -1,6 +1,7 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { checkQuery, titlesAsked, toolInputProblems, whereFor } from "./scriptChecks.js";
 import { GateError } from "./validate.js";
+import { refused } from "./hostRefusal.js";
 
 // An app's functions as its bot's tools, and scripts' grouped query, how often included (D-164), for scripts.js.
 
@@ -51,7 +52,7 @@ export function createGroupedQuery({ apps, appScripts, registry, gate }) {
       const options = given && typeof given === "object" && !Array.isArray(given) ? given : {};
       used ??= await tablesOfApp(row.appId, ctx.options);
       const table = await tableFor(options.from);
-      if (!used.has(table.id)) throw new Error(`records.query reads only the tables this app uses, and ${table.label} isn't one of them.`);
+      if (!used.has(table.id)) throw refused(`records.query reads only the tables this app uses, and ${table.label} isn't one of them.`);
       checkQuery(table, options);
       const id = (key) => table.fields.find((field) => !field.obsolete && field.key === key)?.id ?? null;
       const answer = await gate.every(ctx, table.id, {

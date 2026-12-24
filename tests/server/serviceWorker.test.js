@@ -12,6 +12,9 @@ import { releaseOf, stampWorker } from "../../server/lib/workerRelease.js";
 const ORIGIN = "https://mercbot.example.test";
 const unbuilt = await readFile(new URL("../../src/public/sw.js", import.meta.url), "utf8");
 const jskitWorker = await readFile(new URL("../../node_modules/@jskit-ai/push-web/src/client/serviceWorker/jskit-sw.js", import.meta.url), "utf8");
+// What a copy built on Mercbot adds to the worker (src/public/sw-extensions.js, which it loads after JSKIT's): nothing,
+// in Mercbot's own.
+const ownExtensions = await readFile(new URL("../../src/public/sw-extensions.js", import.meta.url), "utf8");
 // The worker as a release's build writes it (vite.config.mjs, server/lib/workerRelease.js): named by its built files.
 const RELEASE_FILES = ["assets/app-abc123.js", "assets/app-def456.css", "index.html"];
 const source = stampWorker(unbuilt, RELEASE_FILES);
@@ -20,9 +23,9 @@ const ASSETS = `mercbot-assets-${releaseOf(RELEASE_FILES)}`;
 /**
  * The worker in a world of its own: `online` says whether the network answers. The network marks a built file
  * `immutable`, as a release's server does for the files Vite names by their content, except the paths in `changing`,
- * as a development server serves its bundle.
+ * as a development server serves its bundle. `extensions` is the copy's sw-extensions.js, Mercbot's own unless given.
  */
-function startWorker({ online = true, windows = [], changing = [], worker = source } = {}) {
+function startWorker({ online = true, windows = [], changing = [], worker = source, extensions = ownExtensions } = {}) {
   const listeners = new Map();
   const posted = [];
   const stores = new Map();
@@ -97,11 +100,14 @@ function startWorker({ online = true, windows = [], changing = [], worker = sour
     setInterval,
     clearInterval
   });
+  const loaded = [];
   context.importScripts = (url) => {
-    assert.equal(url, "/jskit-sw.js", "the worker loads JSKIT's, from the site itself");
-    vm.runInContext(jskitWorker, context);
+    loaded.push(url);
+    assert.ok(["/jskit-sw.js", "/sw-extensions.js"].includes(url), `the worker loads JSKIT's and the copy's, from the site itself, not ${url}`);
+    vm.runInContext(url === "/jskit-sw.js" ? jskitWorker : extensions, context);
   };
   vm.runInContext(worker, context);
+  assert.deepEqual(loaded, ["/jskit-sw.js", "/sw-extensions.js"], "JSKIT's worker first, then the copy's additions");
   /** Fires an event at the worker and waits for what it said it's doing (waitUntil, respondWith). */
   async function fire(type, fields) {
     const pending = [];
@@ -135,12 +141,12 @@ test("installing keeps the offline page, and activating drops caches of older re
   assert.equal(worker.stores.has("mercbot-offline-v1"), true);
 });
 
-test("offline, a page shows the offline page; the API, public pages and the Console never do, and nothing private is kept", async () => {
+test("offline, a page shows the offline page; the API and public pages never do, and nothing private is kept", async () => {
   const worker = startWorker({ online: false });
   await worker.fire("install", {});
   const page = await worker.fire("fetch", fetchEvent("/w/home?chat=3"));
   assert.equal(await page.text(), `kept ${ORIGIN}/offline.html`);
-  for (const path of ["/api/w/home/chats", "/a/home/app", "/p/page", "/console"]) {
+  for (const path of ["/api/w/home/chats", "/a/home/app", "/p/page"]) {
     assert.equal(await worker.fire("fetch", fetchEvent(path)), undefined, `${path} is the browser's own`);
   }
   assert.equal(await worker.fire("fetch", fetchEvent("/api/session", { mode: "cors" })), undefined, "the API is never answered by the worker");
@@ -151,6 +157,32 @@ test("offline, a page shows the offline page; the API, public pages and the Cons
   assert.deepEqual([...online.stores.keys()], [ASSETS], "a page is never kept; a built file is");
   await online.fire("fetch", fetchEvent("/assets/app-abc123.js", { mode: "cors" }));
   assert.deepEqual(online.fetched, ["/w/home", "/assets/app-abc123.js"], "a built file kept is read from the cache");
+});
+
+test("offline, every other path is an app page, which shows the offline page: Mercbot names no other pages of its own", async () => {
+  const worker = startWorker({ online: false });
+  await worker.fire("install", {});
+  for (const path of ["/desk", "/apps", "/pages/x", "/"]) {
+    const page = await worker.fire("fetch", fetchEvent(path));
+    assert.equal(await page?.text(), `kept ${ORIGIN}/offline.html`, `${path} is an app page`);
+  }
+});
+
+test("a copy's own pages outside the app (sw-extensions.js otherPages) are the browser's own too, offline", async () => {
+  const worker = startWorker({ online: false, extensions: 'self.MERCBOT_WORKER_EXTENSIONS = { otherPages: ["desk"] };' });
+  await worker.fire("install", {});
+  for (const path of ["/desk", "/desk/people?x=1"]) {
+    assert.equal(await worker.fire("fetch", fetchEvent(path)), undefined, `${path} is the browser's own`);
+  }
+  const page = await worker.fire("fetch", fetchEvent("/desks"));
+  assert.equal(await page.text(), `kept ${ORIGIN}/offline.html`, "a path that only starts with the same letters is an app page");
+});
+
+test("a copy's otherPages that aren't single path segments stop the worker, naming the file", () => {
+  for (const otherPages of ['"desk"', '["/desk"]', '["a/b"]', '["desk|x"]', '[""]', "[1]"]) {
+    assert.throws(() => startWorker({ extensions: `self.MERCBOT_WORKER_EXTENSIONS = { otherPages: ${otherPages} };` }),
+      { message: /^sw-extensions\.js otherPages must be a list of single path segments/u }, otherPages);
+  }
 });
 
 // In Preview a development server serves its bundle under /assets/ too, /assets/index.js changing with every rebuild

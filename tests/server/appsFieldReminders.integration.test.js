@@ -4,6 +4,7 @@ import { appsHome, holdRegistryClock, startAppsOnce } from "../support/appsHome.
 import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { addMember } from "../support/homeMembers.mjs";
+import { newPeople } from "../support/homes.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { fieldByNames } from "../../packages/apps/src/shared/calculated.js";
 
@@ -240,4 +241,53 @@ test("sending a due reminder takes the same statements after a few reminders sen
   const hundreds = await sendOne();
   assert.equal(few, hundreds, `statements after a few sent and after hundreds: ${few}, ${hundreds}`);
   assert.equal(notices.length, 3);
+});
+
+// A reminder says its record's title and moment, so it reaches only those who may read the record (D-138, D-145).
+test("a reminder on a private table reaches only the people who may read it", async (context) => {
+  const cleanup = cleanupStack(context);
+  const { home, ctx } = await homeWith(cleanup, { ...appointments({ who: "members", before: "1h" }), key: "reviews", label: "Reviews" });
+  const kim = await addMember(home, cleanup, "Kim");
+  everyone.members = [home.userId, kim];
+  await home.apps.registry.chooseAccess(person(home), "reviews", { read: "managers", change: "managers" }, home.options);
+  const starts = fromNow(30);
+  await home.apps.gate.create(ctx, "reviews", { title: "Kim's salary review", starts });
+  await home.apps.reminders.runDue();
+  const time = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(starts));
+  assert.deepEqual(notices, [{ userIds: [home.userId], text: `From Reviews: Kim's salary review, Starts ${time}` }]);
+});
+
+// Who of the home may read a private table's record is read once a reminder, whatever the home's size.
+test("a reminder for the members of a private table takes the same statements with 2 members as with 30", async (context) => {
+  holdRegistryClock(context);
+  const cleanup = cleanupStack(context);
+  const { home, ctx } = await homeWith(cleanup, { ...appointments({ who: "members", before: "1h" }), key: "reviews", label: "Reviews" });
+  await home.apps.registry.chooseAccess(person(home), "reviews", { read: "managers", change: "managers" }, home.options);
+  const people = await newPeople({ knex: home.knex, cleanup }, Array.from({ length: 29 }, (_, index) => `Member ${index + 1}`));
+  await home.knex("workspace_memberships").insert(people.map((id) => ({ workspace_id: home.workspaceId, user_id: id, role_sid: "member", status: "active" })));
+  // The first send reads the home's tables and time zone, kept for the next: not counted below.
+  await home.apps.gate.create(ctx, "reviews", { title: "First", starts: fromNow(30) });
+  await home.apps.reminders.runDue();
+  const sendOne = async () => {
+    await home.apps.gate.create(ctx, "reviews", { title: "Next", starts: fromNow(30) });
+    return queriesDuring(home.knex, () => home.apps.reminders.runDue());
+  };
+  everyone.members = [home.userId, people[0]];
+  const two = await sendOne();
+  everyone.members = [home.userId, ...people];
+  const thirty = await sendOne();
+  assert.equal(two, thirty, `statements with 2 members and with 30: ${two}, ${thirty}`);
+  assert.deepEqual(notices.map((notice) => notice.userIds), [[home.userId], [home.userId], [home.userId]], "only the owner may read it");
+});
+
+test("a reminder on a personal table reaches only the record's own person", async (context) => {
+  const cleanup = cleanupStack(context);
+  const { home, ctx } = await homeWith(cleanup, { ...appointments({ who: "host", before: "1h" }), key: "visits", label: "Visits", personal: true });
+  const kim = await addMember(home, cleanup, "Kim");
+  everyone.members = [home.userId, kim];
+  const starts = fromNow(30);
+  await home.apps.gate.create(ctx, "visits", { title: "Clinic", host: kim, starts });
+  await home.apps.reminders.runDue();
+  assert.equal(asked.sends, 0);
+  assert.deepEqual(notices, []);
 });

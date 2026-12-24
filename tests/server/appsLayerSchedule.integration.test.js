@@ -57,10 +57,11 @@ const SCRIPTS = [
   }
 ];
 
-test("the platform keeps a linked calendar current at its turn, brought forward by a notice or a nudge, with no app", async (context) => {
+/** A home whose Calendar app's button links a calendar (Google's stand-in), with the schedule and the test's reads of it. */
+async function calendarHome(context, slug) {
   const cleanup = cleanupStack(context);
   const provider = google();
-  const home = await appsHome(cleanup, { slug: "apps-layer-schedule", extras: { inputs: { "mercbot.app-connected": provider } } });
+  const home = await appsHome(cleanup, { slug, extras: { inputs: { "mercbot.app-connected": provider } } });
   const { knex, userId, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
@@ -93,6 +94,11 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
     const to = await databaseNow();
     return { from, to, at: new Date((await link()).next_sync_at).getTime() };
   };
+  return { provider, home, knex, userId, gate, schedule, app, press, ctx, titles, link, later, turnSet };
+}
+
+test("the platform keeps a linked calendar current at its turn, brought forward by a notice or a nudge, with no app", async (context) => {
+  const { provider, home, knex, userId, gate, schedule, app, press, ctx, titles, link, later, turnSet } = await calendarHome(context, "apps-layer-schedule");
   const MINUTES_15 = 15 * 60_000;
 
   // Linked by the app's button: the calendar joins the schedule, as the person who linked it.
@@ -129,6 +135,46 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
   await schedule.nudge(home.workspaceId, "calendars");
   await schedule.runDue();
   assert.equal(await link(), undefined);
+});
+
+// A notice is only a hint that a calendar changed (D-254), and its address may be called by anyone who has it: however
+// many notices come, they bring one calendar's turn forward at most once a minute, and an address whose calendar is
+// on no schedule is no address.
+test("notices bring a calendar's turn forward at most once a minute, and an address with no linked calendar takes none", async (context) => {
+  const { provider, home, knex, schedule, press, link, later } = await calendarHome(context, "apps-layer-notices");
+  await press("link_one", { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family" });
+  const token = provider.asked.find((request) => request.action === "calendar_info.watch").input.address.split("/api/hooks/layers/")[1];
+  const changes = () => provider.asked.filter((request) => request.action === "calendar_info.changes").length;
+  const flood = async () => {
+    for (let call = 0; call < 200; call += 1) assert.equal(await schedule.notice(token), true);
+  };
+  await later();
+
+  await context.test("200 notices in a minute bring its turn forward once", async () => {
+    const before = changes();
+    await flood();
+    await schedule.runDue();
+    await flood();
+    await schedule.runDue();
+    assert.equal(changes() - before, 1);
+  });
+
+  await context.test("a minute after its last turn a notice brings it forward again", async () => {
+    // Its last turn a minute and a second ago: the next one is 15 minutes after it.
+    await knex("layer_links").where({ workspace_id: home.workspaceId }).update({ next_sync_at: knex.raw("now() + interval '13 minutes 59 seconds'") });
+    const before = changes();
+    assert.equal(await schedule.notice(token), true);
+    await schedule.runDue();
+    assert.equal(changes() - before, 1);
+  });
+
+  await context.test("a sealed address whose calendar is on no schedule takes no notice", async () => {
+    const other = schedule.address(home.workspaceId, "424242").split("/api/hooks/layers/")[1];
+    assert.equal(await schedule.notice(other), false);
+    await knex("layer_links").where({ workspace_id: home.workspaceId }).del();
+    assert.equal(await link(), undefined);
+    assert.equal(await schedule.notice(token), false);
+  });
 });
 
 // The platform's turn of a linked address book writes its contacts as a page at a time (createMany, updateMany,

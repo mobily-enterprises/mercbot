@@ -171,12 +171,36 @@ test("while the home's files move, a page still gets its frame's address", async
   }
 });
 
-test("a frame's address names its page and holds for twelve hours", async (context) => {
-  const { page } = await savedParty("framed-address");
+// A frame's address holds for an hour, and the viewer's every GET frame gives one that holds for another: someone who
+// can no longer ask for the frame (who left the home) reads the page an hour at most.
+test("a frame's address names its page and holds for an hour, and each frame asked for again holds for another", async (context) => {
+  const { page, key } = await savedParty("framed-address");
   context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 12, 9, 0, 0) });
   const { src } = await pages.frame(page);
   assert.match(src, /^\/api\/pages\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/framed-address\.html$/u);
-  assert.deepEqual(claimsOf(frameToken(src)), { h: homeId, b: botId, p: page.path, x: Date.UTC(2026, 11, 12, 21, 0, 0) / 1000 });
+  assert.deepEqual(claimsOf(frameToken(src)), { h: homeId, b: botId, p: page.path, k: key, x: Date.UTC(2026, 11, 12, 10, 0, 0) / 1000 });
+  context.mock.timers.setTime(Date.UTC(2026, 11, 12, 9, 59, 0));
+  const renewed = frameToken((await pages.frame(page)).src);
+  context.mock.timers.setTime(Date.UTC(2026, 11, 12, 10, 0, 1));
+  await gone(pages.serve({ frameToken: frameToken(src), rest: "framed-address.html" }));
+  assert.equal((await pages.serve({ frameToken: renewed, rest: "framed-address.html" })).type, "text/html; charset=utf-8", "the one asked for at 9:59 still opens");
+  context.mock.timers.setTime(Date.UTC(2026, 11, 12, 10, 59, 1));
+  await gone(pages.serve({ frameToken: renewed, rest: "framed-address.html" }));
+});
+
+// A frame's address names a path, and a file at that path may become another page (a bot saves one there anew) or go:
+// it holds only while the file is still the page it was made for, by the key the page carries.
+test("a frame's address opens neither another page put at its path, nor its folder's files once the page has gone", async () => {
+  const { page, real, picture } = await savedParty("framed-replaced");
+  const token = frameToken((await pages.frame(page)).src);
+  const was = await fs.readFile(real, "utf8");
+  await fs.writeFile(real, "<!DOCTYPE html><html><head><title>Another</title></head><body><p>Another page</p></body></html>");
+  await gone(pages.serve({ frameToken: token, rest: "framed-replaced.html" }));
+  await gone(pages.serve({ frameToken: token, rest: picture }));
+  await fs.writeFile(real, was);
+  assert.equal(String((await pages.serve({ frameToken: token, rest: picture })).body), INVITE, "the page it was made for, back, opens");
+  await fs.rm(real);
+  await gone(pages.serve({ frameToken: token, rest: picture }));
 });
 
 test("a framed page answers with the viewer's helper and its own script, sandboxed with scripts only", async () => {
@@ -214,7 +238,7 @@ test("every frame address but the page's own, unchanged and in time, answers the
   await fs.writeFile(theirs, "<p>Their party</p>");
   await gone(pages.serve({ frameToken: forgedToken(token, (claims) => ({ ...claims, h: other.homeId, b: other.botId })), rest: "guarded.html" }));
   await gone(pages.serve({ frameToken: "not-a-token", rest: "guarded.html" }));
-  context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 12 * 3600 * 1000 });
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 3600 * 1000 });
   await gone(pages.serve({ frameToken: token, rest: "guarded.html" }));
 });
 

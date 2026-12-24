@@ -96,7 +96,7 @@ test("private, internal and this machine's addresses are refused; public ones ge
   const meter = { connection: async () => ({ status: "429 Too Many Requests", key: "minute", message: "Past the address check." }), add: () => null, close: async () => {} };
   const { socketPath } = await gatewayWith(context, [], { limits: { commandIn: 1024, commandOut: 1024 }, meter });
   const ask = (address) => askAt(socketPath, `CONNECT ${address.includes(":") ? `[${address}]` : address}:443 HTTP/1.1\r\n\r\n`);
-  for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.1.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:10.1.2.3", "::ffff:127.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::a00:1", "64:ff9b:1:ffff::1"]) {
+  for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.1.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fec0::1", "fd00::1", "::ffff:10.1.2.3", "::ffff:127.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::a00:1", "64:ff9b:1:ffff::1"]) {
     assert.equal(await ask(address), notPublic(address.includes(":") ? `[${address}]` : address), address);
   }
   for (const address of ["104.20.23.154", "8.8.8.8", "2606:4700::6812:179a", "::ffff:104.20.23.154"]) {

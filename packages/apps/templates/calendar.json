@@ -1438,6 +1438,22 @@
           }
         }
       ]
+    },
+    {
+      "id": "old-calendars-secrets",
+      "note": "Your old calendars' Google keys (the secret Google sends with each live change, and where each read of Google had got to) are emptied: they moved to the home's shared calendars, and nothing reads them here.",
+      "steps": [
+        {
+          "clear": {
+            "table": "cal_calendars",
+            "fields": [
+              "channel_token",
+              "sync_token",
+              "page_token"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

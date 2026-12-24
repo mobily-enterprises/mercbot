@@ -42,7 +42,17 @@ describe("the activity list's words", () => {
   it("never links a proposal whose address isn't a secure web address", async () => {
     const list = bareMount(AppsActivity);
     await promiseSteps();
-    expect(list.setup.proposalOf(proposed({ url: "javascript:alert(1)", number: 12, kind: "new" }))).toBe(null);
+    const linked = (url) => list.setup.proposalOf(proposed({ url, number: 12, kind: "new" }));
+    // A script, plain http, a page made of the address itself, an address on whatever scheme the page has, and the
+    // same in capitals: none is a secure web address.
+    expect([
+      "javascript:alert(1)",
+      "http://github.com/mobily-enterprises/mercbot-botapps/pull/12",
+      "data:text/html,<script>alert(1)</script>",
+      "//github.com/mobily-enterprises/mercbot-botapps/pull/12",
+      "JavaScript:alert(1)",
+      "HTTP://github.com/mobily-enterprises/mercbot-botapps/pull/12"
+    ].map(linked)).toEqual([null, null, null, null, null, null]);
     list.unmount();
   });
 });

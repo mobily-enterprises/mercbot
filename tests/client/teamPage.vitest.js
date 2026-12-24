@@ -276,16 +276,17 @@ describe("a bot's routines on its card", () => {
   const routine = (id, extra = {}) => ({ id, name: `Routine ${id}`, schedule: "Every Monday", enabled: true, botId: "7", chatId: "55", chatTitle: "Kitchen reno", madeBy: "1", canResume: false, ...extra });
   const task = (id, extra) => routineTask(routine(id, extra), { id: "7", name: "Chef" });
 
-  it("can be paused and deleted by anyone in its chat, and resumed only by its maker", () => {
+  it("can be paused by anyone in its chat, resumed only by its maker, and deleted only where the server says it may be", () => {
     expect(switchable(task("1"))).toBe(true);
     expect(switchable(task("1", { enabled: false }))).toBe(false);
     expect(switchable(task("1", { enabled: false, canResume: true }))).toBe(true);
-    // Deleting is anyone's who can open the routine's chat (B's chatRoutines.js); resuming only its maker's.
+    // Deleting is its maker's and the home's owners' and admins' (`canDelete`, B's chatRoutines.js); resuming only its maker's.
     const titles = (entry) => menuOf(entry, { toggle() {}, open() {}, edit() {}, remove() {} }).map((item) => item.title);
-    expect(titles(task("1")), "someone else's").toEqual(["Pause", "Open chat", "Delete"]);
-    expect(titles(task("1", { enabled: false }))).toEqual(["Open chat", "Delete"]);
-    expect(titles(task("1", { enabled: false, canResume: true, madeBy: "2" })), "their own").toEqual(["Resume", "Open chat", "Edit", "Delete"]);
-    expect(titles(task("1", { canResume: true, madeBy: "2" }))).toEqual(["Pause", "Open chat", "Edit", "Delete"]);
+    expect(titles(task("1")), "someone else's").toEqual(["Pause", "Open chat"]);
+    expect(titles(task("1", { enabled: false }))).toEqual(["Open chat"]);
+    expect(titles(task("1", { canDelete: true })), "someone else's, to an owner or admin").toEqual(["Pause", "Open chat", "Delete"]);
+    expect(titles(task("1", { enabled: false, canResume: true, canDelete: true, madeBy: "2" })), "their own").toEqual(["Resume", "Open chat", "Edit", "Delete"]);
+    expect(titles(task("1", { canResume: true, canDelete: true, madeBy: "2" }))).toEqual(["Pause", "Open chat", "Edit", "Delete"]);
   });
 
   // In a chat the server answers only the bot's routines there (?bot=, chatRoutines.integration.test.js), never the

@@ -26,8 +26,9 @@ export const BOT = "/files/bot";
 export const SHARED = "/files/shared";
 /**
  * The home's Database files (D-130): the files and pictures records hold, at `tables/<table>/<record>/<field>/<name>`.
- * Everyone reads and copies them; nobody moves, renames, deletes or writes them by hand, so a record's link never
- * breaks: only the table records' own writes put files here (writeRecordFile, removeRecordFile).
+ * Whoever may read a record reads and copies its files (D-130 amended 2026-12-23: the apps' data gate is asked, through
+ * `useDatabaseReads`, as each place's reader); nobody moves, renames, deletes or writes them by hand, so a record's link
+ * never breaks: only the table records' own writes put files here (writeRecordFile, removeRecordFile).
  */
 export const DB = "/files/db";
 // A widened place: only `widened` sets it, so nothing a bot sends (and nothing stored as JSON) can be one.
@@ -36,6 +37,12 @@ const WIDE = Symbol("mercbot.files.widened");
 const ASKED = Symbol("mercbot.files.asked");
 // The folders work another bot asked for only reads: the chat's and the home's, as its commands do (commandTools.js).
 const ASKED_READS = Object.freeze(["chat", "shared"]);
+// Who reads a place's Database files (databaseReads.js): only `readsAs` sets it, a function answering the data gate's ctx
+// for the person or bot reading; GATED marks the apps' own reads, which their gate checked already (`gateChecked`). A
+// place without one reads only the tables everyone in the home reads.
+const READER = Symbol("mercbot.files.reader");
+const GATED = Symbol("mercbot.files.gated");
+const readerOf = (place) => (typeof place?.[READER] === "function" ? place[READER] : null);
 /** The folders a found file was looked for in (entryAt), so opening it (openFoundIn) asks for them no more. */
 const FOUND_IN = Symbol("mercbot.files.foundIn");
 const MARKER = ".mercbot-files";
@@ -531,6 +538,13 @@ const byNewest = (a, b) => b.modified.localeCompare(a.modified) || a.path.locale
  */
 export function createFileStore({ root, fallback, volume = null, ownStorage, settle, explain }) {
   const bucket = volume?.kind === "bucket" ? volume : null;
+  // Who may read which records' files (databaseReads.js), plugged in at start by the files feature; before it is, as in
+  // a store made alone, Database files read as everything else does.
+  let databaseReads = null;
+  /** @param {{ readsOf: (homeId: string, reader: Function | null) => { check: Function, refusals: Function, hidden: Function } }} impl */
+  const useDatabaseReads = (impl) => {
+    databaseReads = impl;
+  };
   const configured = Boolean(root) && !bucket;
   const base = path.resolve(bucket ? bucket.root : root || fallback);
   const unavailable = () => new FilesError(503, "Files aren't available on this server right now.", { code: "files_unavailable" });
@@ -794,7 +808,10 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
       stat = await fs.lstat(real).catch(() => null);
     }
     if (!found(stat)) throw fileGone();
-    return entryAt(dirs, await allowedOf(dirs), real, stat, { reading });
+    const entry = await entryAt(dirs, await allowedOf(dirs), real, stat, { reading });
+    // A folder is taken whole (a copy of it): only when every record's file in it is the reader's to read.
+    if (entry.folder === "db") await guardDb(place, dirs, entry.real, { whole: entry.stat.isDirectory() });
+    return entry;
   }
   /** An existing file to read, or to change in place with `writing` (refused while the home's files are moved). */
   const existingFile = (place, virtualPath, { writing = false } = {}) => existingEntry(place, virtualPath, { reading: !writing });
@@ -812,8 +829,63 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   /** `work` given the file opened (openFile), closed once it's done. */
   const withFile = async (place, virtualPath, work, how) => withOpened(await openFile(place, virtualPath, how), work);
 
-  /** existingFile for many paths of one place at once (existingFilesIn). */
-  const existingFiles = (place, virtualPaths) => existingFilesIn(foldersOf, place, virtualPaths);
+  /**
+   * existingFile for many paths of one place at once (existingFilesIn), each Database file the reader's: checked
+   * together (databaseReads.js refusals), one gate lookup a table however many of its records' files are named.
+   */
+  async function existingFiles(place, virtualPaths) {
+    const answers = await existingFilesIn(foldersOf, place, virtualPaths);
+    const inDb = answers.filter((one) => one.file?.folder === "db");
+    const reads = inDb.length ? dbReadsOf(place) : null;
+    if (!reads) return answers;
+    const { dirs } = await foldersOf(place, { reading: true, pull: false });
+    const parts = await Promise.all(inDb.map((one) => dbPartsOf(dirs, one.file.real)));
+    const refused = await reads.refusals(parts.map((each) => each ?? []));
+    inDb.forEach((one, index) => {
+      if (!refused[index]) return;
+      delete one.file;
+      one.error = refused[index];
+    });
+    return answers;
+  }
+
+  /** The parts of a real path under a place's Database files (["tables", table, record, …]), or null outside them. */
+  async function dbPartsOf(dirs, real) {
+    const root = dirs.db && (await fs.realpath(dirs.db).catch(() => null));
+    const at = await fs.realpath(real).catch(() => real);
+    if (!root || (at !== root && !at.startsWith(root + path.sep))) return null;
+    return path.relative(root, at).split(path.sep).filter(Boolean);
+  }
+
+  /** The table folders a place's Database files hold (tables/<table>). */
+  const tableFolders = async (dirs) => (await fs.readdir(path.join(dirs.db, "tables"), { withFileTypes: true }).catch(() => []))
+    .filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+
+  /**
+   * The place's reader's reads of its Database files, for one call of the store's (databaseReads.js readsOf), or null
+   * where nothing is checked: no reads plugged in, or the apps' own read, which their gate checked (`gateChecked`).
+   */
+  const dbReadsOf = (place) => (databaseReads && place?.[READER] !== GATED ? databaseReads.readsOf(String(place.homeId), readerOf(place)) : null);
+
+  /**
+   * Refuses a Database file or folder (`real`, link-free) its place's reader may not read (databaseReads.js check): a
+   * table they can't read 403, a record that isn't theirs 404; `whole`, a folder taken as it is.
+   */
+  async function guardDb(place, dirs, real, { whole }) {
+    const reads = dbReadsOf(place);
+    const parts = reads && (await dbPartsOf(dirs, real));
+    if (parts) await reads.check(parts, { whole, held: () => tableFolders(dirs) });
+  }
+
+  /**
+   * Of `entries` in a folder of a place's Database files (directory entries, or anything with a `name`), those its
+   * reader may see, by the folder's parts (["tables", …]), with `reads` (dbReadsOf).
+   */
+  async function keptIn(reads, folderParts, entries) {
+    if (!entries.length) return entries;
+    const refused = await reads.refusals(entries.map((entry) => [...folderParts, entry.name]));
+    return entries.filter((_entry, index) => !refused[index]);
+  }
 
   /**
    * An existing folder the bot may reach and change, one of its folders ("/files/chat") or a folder in one, by its
@@ -849,9 +921,13 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     return files;
   }
 
-  /** A folder's files, then its sub-folders' in turn, until WALK_LIMIT files are found. */
+  /**
+   * A folder's files, then its sub-folders' in turn, until WALK_LIMIT files are found. `found.enter`, when given, keeps
+   * those of a folder's entries the walk may go on with (in Database files, those the reader may read).
+   */
   async function walk(dir, prefix, found) {
-    const entries = visible(await fs.readdir(dir, { withFileTypes: true }).catch(() => []));
+    const listed = visible(await fs.readdir(dir, { withFileTypes: true }).catch(() => []));
+    const entries = found.enter ? await found.enter(prefix, listed) : listed;
     const files = entries.filter((entry) => entry.isFile());
     const room = WALK_LIMIT - found.entries.length;
     found.entries.push(...(await filesIn(dir, prefix, files.slice(0, room))));
@@ -879,7 +955,15 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     const left = {};
     const partial = [];
     const sections = sectionsOf(dirs);
-    const walked = await Promise.all(sections.map(([, dir, prefix]) => walk(dir, prefix, { entries: [], partial: false })));
+    // Database files only as the reader may read their records: the walk never goes into a table or a record they
+    // can't read, so what they can isn't left past WALK_LIMIT by what they can't. Below a record, all is theirs.
+    const reads = dbReadsOf(place);
+    const enter = async (prefix, entries) => {
+      const folderParts = prefix.slice(DB.length + 1).split("/").filter(Boolean);
+      return folderParts.length < 3 ? keptIn(reads, folderParts, entries) : entries;
+    };
+    const walked = await Promise.all(sections.map(([key, dir, prefix]) =>
+      walk(dir, prefix, { entries: [], partial: false, ...(key === "db" && reads ? { enter } : {}) })));
     sections.forEach(([key], index) => {
       const all = walked[index].entries.sort(byNewest);
       listing[key] = all.slice(0, LIST_LIMIT);
@@ -931,6 +1015,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     }
     if (!isEntry(stat)) return null;
     const found = await entryAt(dirs, await allowedOf(dirs), real, stat, { reading: true });
+    if (found.folder === "db") await guardDb(place, dirs, found.real, { whole: false });
     if (!found.stat.isDirectory()) throw new FilesError(400, "That's a file, not a folder.", { code: "files_not_folder" });
     return found.real;
   }
@@ -946,8 +1031,12 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     const at = path.posix.normalize(String(virtualFolder || "").trim()).replace(/(?<=.)\/+$/u, "");
     const dir = await folderAt(place, at);
     const words = String(q).trim().toLowerCase();
-    const entries = (dir ? visible(await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) : [])
+    let entries = (dir ? visible(await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) : [])
       .filter((entry) => entry.name.toLowerCase().includes(words));
+    // In Database files, only the tables and records the reader may read (guardDb).
+    const reads = dir ? dbReadsOf(place) : null;
+    const inDb = reads ? await dbPartsOf((await foldersOf(place, { reading: true, pull: false })).dirs, dir) : null;
+    if (inDb) entries = await keptIn(reads, inDb, entries);
     const allFolders = entries.filter((entry) => entry.isDirectory()).map((entry) => `${at}/${entry.name}`).sort((a, b) => a.localeCompare(b));
     const allFiles = entries.filter((entry) => entry.isFile());
     const files = (await filesIn(dir, at, allFiles.slice(0, WALK_LIMIT))).sort(byNewest);
@@ -994,6 +1083,21 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     const stat = await fs.lstat(target).catch(() => null);
     if (stat && !stat.isDirectory()) throw nameTaken(target);
     await (await openFolderIn(target, changeableIn(dirs, await allowedOf(dirs)), { make: true })).close();
+  }
+
+  /**
+   * The place's folders for a sandbox (prepare), with `dbHidden`: the Database files tables its reader can't read whole
+   * (databaseReads.js hidden), which every sandbox covers with an empty folder (shell.js, the computer's desktop), each
+   * made here first so a file a record gets later lands under the cover too. A sandbox given folders without `dbHidden`
+   * gets no Database files at all.
+   */
+  async function sandboxFolders(place, how) {
+    const dirs = await prepare(place, how);
+    const reads = dirs.db ? dbReadsOf(place) : null;
+    if (!reads) return { ...dirs, dbHidden: [] };
+    const dbHidden = await reads.hidden(await tableFolders(dirs));
+    for (const key of dbHidden) await fs.mkdir(path.join(dirs.db, "tables", key), { recursive: true });
+    return { ...dirs, dbHidden };
   }
 
   /** A folder of the place to change, opened and checked (openPlaceFolder), and a file written in one (writeIn). */
@@ -1044,6 +1148,16 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
    */
   const widened = (place) => Object.freeze({ ...place, [WIDE]: true });
 
+  /**
+   * The same place, read by `reader` (an async function answering the apps' data gate ctx for the person or bot
+   * reading): its Database files are theirs as far as the gate lets them read the records (databaseReads.js). Server
+   * code only, like `widened`.
+   */
+  const readsAs = (place, reader) => Object.freeze({ ...place, [READER]: reader });
+
+  /** The same place, for the apps' own reads of a record's file, which their gate checked already. Server code only. */
+  const gateChecked = (place) => Object.freeze({ ...place, [READER]: GATED });
+
   const recordFiles = createRecordFileStore({ DB, prepare, homePlace, settleHome });
   return Object.freeze({
     available,
@@ -1074,6 +1188,10 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     homePlace,
     widened,
     asked,
+    readsAs,
+    gateChecked,
+    useDatabaseReads,
+    sandboxFolders,
     removeChatFolder,
     runsFolder,
     runOutputKept,

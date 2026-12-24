@@ -61,7 +61,9 @@ function filesIn(dir) {
         const real = path.join(dir, path.basename(virtualPath));
         const found = await stat(real).catch(() => null);
         if (!found) throw Object.assign(new Error("That file isn't there any more."), { statusCode: 404, code: "files_file_gone" });
-        return { real, stat: found };
+        // The folder it really is in, as the store tells it: a file named "shared-…" stands for a link in /files/bot that
+        // leads to /files/shared.
+        return { real, stat: found, folder: path.basename(virtualPath).startsWith("shared-") ? "shared" : "bot" };
       })
     },
     // No office apps here: a document that isn't text is read as plain text, or not at all.
@@ -112,7 +114,7 @@ const refused = (status, code) => (error) => {
 };
 
 test("Knowledge: its maker and the home's admins add, change and remove it; everyone in the home reads it; nobody else", async (context) => {
-  const { knowledge, as, stored, pat, kim, ada, sam, elsewhere, bot } = await setup(context);
+  const { knowledge, as, stored, pat, kim, ada, sam, elsewhere, bot, dir } = await setup(context);
   const empty = await knowledge.list(bot.id, as(pat));
   assert.deepEqual([empty.pieces, empty.totals.chars, empty.perMessage, empty.canChange], [[], 0, { tokens: 0, nano: 0, cachedNano: 0 }, true],
     "a bot that knows nothing: no pieces, nothing added to a message");
@@ -150,6 +152,13 @@ test("Knowledge: its maker and the home's admins add, change and remove it; ever
     return true;
   });
   await assert.rejects(knowledge.add(bot.id, { file: "/files/shared/x.txt" }, as(pat)), refused(400, "bots_knowledge_file_place"));
+  // A path that climbs out of /files/bot, as the file store would read it, is another folder's file, and so is a link in
+  // /files/bot that leads out: refused though the file is there.
+  await writeFile(path.join(dir, "x.txt"), "Another folder's words.");
+  await writeFile(path.join(dir, "shared-notes.txt"), "The shared folder's words.");
+  for (const file of ["/files/bot/../shared/x.txt", "/files/bot/../db/tables/1/2/3/x.txt", "/files/bot/Knowledge/../../chat/x.txt", "/files/bot/Knowledge/shared-notes.txt"]) {
+    await assert.rejects(knowledge.add(bot.id, { file }, as(pat)), refused(400, "bots_knowledge_file_place"), file);
+  }
   await assert.rejects(knowledge.add(bot.id, { file: "/files/bot/Knowledge/missing.txt" }, as(pat)), refused(404, "files_file_gone"), "a file must be there");
   assert.equal((await stored()).length, 1, "nothing refused was written");
 });

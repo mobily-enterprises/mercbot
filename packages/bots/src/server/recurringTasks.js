@@ -103,8 +103,14 @@ export function createRecurringTasks({ records, routines, apps, meter, systemCon
         ...routineState(routine),
         madeByYou: routine.madeBy === person,
         cost: costOf(costs, "routine", routine.id, reader.manages || routine.madeBy === person),
-        // Edit and resume are its maker's, neither its chat nor its bot archived (canResume), as in its chat's details.
-        can: { pause: routine.enabled, resume: !routine.enabled && routine.canResume, edit: routine.canResume, delete: true }
+        // Edit and resume are its maker's, neither its chat nor its bot archived (canResume), as in its chat's details;
+        // delete its maker's and the home's owners' and admins' (chatRoutines.js deleteRoutine).
+        can: {
+          pause: routine.enabled,
+          resume: !routine.enabled && routine.canResume,
+          edit: routine.canResume,
+          delete: routine.madeBy === person || reader.manages
+        }
       })),
       ...watches.filter((watch) => watch.chatId && chatOf.has(watch.chatId)).map((watch) => ({
         kind: "watch",

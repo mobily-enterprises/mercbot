@@ -72,8 +72,9 @@ export function appCard(integrations, pluginId) {
  * @param {import("./types.js").AppAccess} access
  * @param {string} [account]
  */
-async function calendarAccount({ integrations, call, skip }, account) {
-  const entry = await connectedKey({ integrations, call, skip }, Object.keys(CALENDARS), "calendar", account);
+async function calendarAccount({ integrations, call, skip, changes = false, writer }, account) {
+  // A change with it, as the run's context says (`changes`): one its connector keeps for themselves is refused at the yes.
+  const entry = await connectedKey({ integrations, call, skip, changes, writer }, Object.keys(CALENDARS), "calendar", account);
   return { entry, app: appCard(integrations, entry.pluginId) };
 }
 

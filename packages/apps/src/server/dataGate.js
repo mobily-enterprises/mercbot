@@ -884,6 +884,8 @@ export function createDataGate({
     // A table of the call's home as the ctx may reach it, to read or (`forWrite`) change: a private one it may not, 403
     // apps_table_private, asked before work that comes ahead of the gate's own (an upload read before it's set).
     tableAs: guard.tableAs,
+    // A member's script that read a personal table's records sends nothing out in that run (D-145, amended 2026-12-23).
+    refuseSendingOut: guard.refuseSendingOut,
     // An app's data moved with a new version of it (D-169): fills and copies, all or nothing, held to the fences.
     upgrade: gateUpgrades({
       registry, repository, guard, apiFor, withTransaction, auditEvents, auditRow, dataChanged, followed, uniqueTakenIn

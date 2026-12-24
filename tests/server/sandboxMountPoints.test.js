@@ -117,7 +117,7 @@ test("a computer's session refused for a mount point leaves no gateway open", as
     return { close: async () => { closed += 1; } };
   };
   const shell = createShell({
-    store: { prepare: async () => ({ shared: place.folder, db: place.folder }), runsFolder: async () => runs, work: { folder: async () => work } },
+    store: { sandboxFolders: async () => ({ shared: place.folder, db: place.folder, dbHidden: [] }), runsFolder: async () => runs, work: { folder: async () => work } },
     runs: {},
     env: place.env,
     meter: {},
@@ -136,7 +136,7 @@ test("a computer's desktop refused for a mount point leaves nothing of its sandb
   const ours = async () => (await readdir(os.tmpdir())).filter((name) => name.startsWith(`mbd-${process.pid}-`));
   const before = await ours();
   await assert.rejects(startDesktopSandbox({
-    runtimeEnv: place.env, computerId: "c1", display: 99, profile, folders: { shared: place.folder, db: place.folder }
+    runtimeEnv: place.env, computerId: "c1", display: 99, profile, folders: { shared: place.folder, db: place.folder, dbHidden: [] }
   }), /lacks .*\/files\/db/u);
   assert.deepEqual(await ours(), before, "its folder, with the gateway's socket, is gone");
 });

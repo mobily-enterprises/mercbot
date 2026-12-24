@@ -1,5 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
+import { computerFailure } from "./computerFailures.js";
 
 // The coding tools a person can sign in to on a chat's computer, as packages/computer's codingRuns.js names them.
 const TOOLS = { "claude-code": "Claude Code", codex: "Codex" };
@@ -57,7 +58,7 @@ export function buildCodingTools({ computer, computerId, before, inTime, untrust
           "never uses a shared one. Once they say they're done, check with this tool again."
       };
     } catch (error) {
-      return { error: `The sign-in couldn't be opened: ${error.message}` };
+      return { error: `The sign-in couldn't be opened: ${await computerFailure(computer, computerId, error)}` };
     }
   }
 
@@ -70,7 +71,7 @@ export function buildCodingTools({ computer, computerId, before, inTime, untrust
       if (/isn't signed in/u.test(error.message)) {
         return { status: "not signed in", note: `${TOOLS[tool]} isn't signed in yet. Use connect_coding_account first.` };
       }
-      return { error: `It couldn't start: ${error.message}` };
+      return { error: `It couldn't start: ${await computerFailure(computer, computerId, error)}` };
     }
     before.push({
       kind: "event",
@@ -94,7 +95,7 @@ export function buildCodingTools({ computer, computerId, before, inTime, untrust
         run: told(now.run) || "none on this computer since it last started"
       };
     } catch (error) {
-      return { error: `The computer couldn't say: ${error.message}` };
+      return { error: `The computer couldn't say: ${await computerFailure(computer, computerId, error)}` };
     }
   }
 

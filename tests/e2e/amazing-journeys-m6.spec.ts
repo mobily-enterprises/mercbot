@@ -12,9 +12,6 @@ import { connectTestDb, expect, guardedSharedPage, homeApi, homeWithBen, makeCha
 // Each journey runs once, counting the taps (clicks) it takes; the checks that depend on the screen then run again at
 // the plan's four sizes, once from the keyboard alone (a tile's More, the arrows, Enter) and once with reduced motion.
 //
-// Topping up when credit runs low (J9) is money, which Mercbot doesn't handle (it records what work uses and never
-// charges), so this suite doesn't walk it.
-//
 // Mercbot's propose_bots is his own: the person asks him in his chat ("Hire a bot for …"), and his turn on the test
 // target's stand-in model (tools/standInModel.mjs, no AI) calls manage's propose_bots as a model would, with Mercbot's
 // templates whose tag the words name; the Hire card under his reply, for the person who asked, is the server's

@@ -63,12 +63,13 @@ With **Auto-review** on (it's on unless you turn it off), these are the rules Me
 | Adding a contact to your Google Contacts, Outlook or CardDAV address book | Only if one of your rules says so |
 | Sending or forwarding an email | Yes, unless you asked for exactly that |
 | Deleting a saved draft or a mail label | Yes, unless you asked for exactly that |
-| Changing a contact's details, or removing a contact, in your Google Contacts, Outlook or CardDAV address book | Yes, unless you asked for exactly that |
+| Changing a contact's details, or removing a contact, in your Google Contacts, Outlook or CardDAV address book | Yes |
 | Inviting people to an event, removing an event, answering an invitation | Yes, unless you asked for exactly that |
 | Anything on a calendar or mailbox someone else in your home connected | The same as on your own: an account connected to your home is the home's. A calendar's card says who connected it |
 | Changing more than 5 records of a table your home shares at once, or emptying a list of things someone else added | Yes, always, even when you asked for it; the card says how many someone else added, and who |
-| Sharing a file, or commenting on one in Google Drive | Yes, unless you asked for exactly that |
-| Any change on GitHub | Yes, unless you asked for exactly that |
+| Sharing a file in your Drive or OneDrive | Yes, unless you asked for exactly that |
+| Commenting on a file in Google Drive | Yes |
+| Any change on GitHub | Yes |
 | In Sedna: a tag or job reference on or off a message, a draft saved, changed or given a file | Only if one of your rules says so |
 | In Sedna: a new job reference or contact, a contact changed | Only when you ask for it |
 | In Sedna: sending a message or a draft, assigning a message to a colleague | Yes, unless you asked for exactly that; in a routine, always unless one of your rules allows it |
@@ -82,7 +83,7 @@ Bots added from a template set up their routines paused, so nothing runs on a sc
 
 If your own message asked for exactly that action, with its details, that counts as your OK. "Invite `ana@example.com`", "send it to Sam" or "take the lunch off my calendar" are clear enough, so the bot just does it. Only one of your own **Always ask** rules can make it ask in that case.
 
-If the action is the bot's own idea, or your request was vaguer ("sort out the meeting", "get Sam and Priya sorted"), it asks. An invitation counts as yours only when your message names each address it goes to. An account someone else in your home connected counts as the home's, the same as one you connected: these rules apply to it exactly as they do to yours, and a calendar's card names it and who connected it. A private account belongs in a home of your own; inviting someone to a home shares everything in it, its accounts included. In the rare case an account must stay in a shared home but only its owner should send with it, the person who connected it can turn on **Only I can send or change things with this account** on its line in **Connect accounts** (on the app's page, under **Accounts**): then nobody else, and none of their bots or apps, can send or change anything with it, though they can still read it.
+If the action is the bot's own idea, or your request was vaguer ("sort out the meeting", "get Sam and Priya sorted"), it asks. An invitation, a share, a forward or sending a draft from your mailbox counts as yours only when your message names each address it goes to (for a draft, the addresses already on it). A contact's change or removal, a comment on a Drive file, a change on GitHub and an action in another connected app that reaches other people, such as a comment or an invitation, always show a card, even when you asked for them: nothing in them names whom they reach, so your words can't be checked against them. An account someone else in your home connected counts as the home's, the same as one you connected: these rules apply to it exactly as they do to yours, and a calendar's card names it and who connected it. A private account belongs in a home of your own; inviting someone to a home shares everything in it, its accounts included. In the rare case an account must stay in a shared home but only its owner should send with it, the person who connected it can turn on **Only I can send or change things with this account** on its line in **Connect accounts** (on the app's page, under **Accounts**): then nobody else, and none of their bots or apps, can send or change anything with it, though they can still read it.
 
 A bot uses its command line by itself, without asking, unless one of your **Always ask** rules matches what the command is for, such as "deleting any file": then it asks on a card first, and **Go ahead** runs the command.
 

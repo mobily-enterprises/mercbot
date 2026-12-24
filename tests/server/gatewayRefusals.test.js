@@ -89,6 +89,26 @@ test("a request whose head passes 64 KB is refused as too large, and the bot is 
   assert.deepEqual(gateway.notes(), ["Too large."]);
 });
 
+// A program that never ends its head and never stops sending (`cat /dev/zero | nc`): the gateway answers, then ends the
+// connection itself, rather than reading on, without end, what the program still sends.
+test("a connection whose head passes 64 KB is closed by the gateway once it answers, while the program still sends", { timeout: 20000 }, async (context) => {
+  const { socketPath } = await gatewayIn(context);
+  const socket = net.connect({ path: socketPath, allowHalfOpen: true });
+  context.after(() => socket.destroy());
+  socket.on("error", () => {});
+  let answer = "";
+  socket.on("data", (chunk) => (answer += chunk));
+  const closed = new Promise((resolve) => socket.on("close", resolve));
+  await new Promise((resolve) => socket.on("connect", resolve));
+  socket.write(`GET http://web.example.test/ HTTP/1.1\r\nX-Padding: ${"a".repeat(64 * 1024)}`);
+  await new Promise((resolve) => socket.once("end", resolve));
+  assert.equal(answer, refusal("431 Request Header Fields Too Large", "Too large."));
+  // The program sends on: the gateway has closed the connection, and the program's side closes with it.
+  socket.write("a".repeat(64 * 1024));
+  await closed;
+  assert.equal(socket.destroyed, true);
+});
+
 test("a request whose target isn't an address is refused as not a proxy request, and the bot is told", async (context) => {
   const { gateway, socketPath } = await gatewayIn(context);
   assert.equal(await askAt(socketPath, "GET /index.html HTTP/1.1\r\nHost: web.example.test\r\n\r\n"), refusal("400 Bad Request", "Only proxy requests are accepted."));

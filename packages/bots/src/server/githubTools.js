@@ -11,7 +11,10 @@ import { inputOnce } from "./toolInputs.js";
 // ("github_change.pr_merge"). Every change shows to other people on GitHub, so it goes through
 // approvals and asks first unless the person asked for exactly that.
 
-const github = ({ integrations, reach, call, skip }) => connectedKey({ integrations, reach, call, skip }, "github", "GitHub");
+// A change's run, as its context says (`changes`, and `writer`, whom it's for): a GitHub account its connector keeps for
+// themselves since the card was made is refused at the yes (connectedApps.js), as mail and calendars are.
+const github = ({ integrations, reach, call, skip, changes = false, writer }) =>
+  connectedKey({ integrations, reach, call, skip, changes, writer }, "github", "GitHub");
 // The other changes (branches, labels' own settings, an unsent review deleted) run in a test copy too.
 const sendsNothing = () => null;
 
@@ -21,6 +24,9 @@ export const GITHUB_ACTIONS = Object.fromEntries(
       `${toolId}.${name}`,
       {
         reversible: (args) => args.personAsked,
+        // A github_change names no one the person's words could (its repository, title and number are the model's to
+        // write): never asked by the model's word alone, only on its card (botTools.js turnSays, 23 Dec 2026).
+        ...(toolId === "github_change" ? { named: () => [] } : {}),
         describe: (args) => `${spec.say(args)} on GitHub as the person`,
         question: (args) => `Shall I ${spec.say(args)}?`,
         async run(context, args) {

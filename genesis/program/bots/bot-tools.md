@@ -302,7 +302,9 @@ the person presses. Its actions:
   by the tool. `rename_bot`, `set_bot_tone` (the home's owners alone) and `resume_bot` are done with
   Undo; `archive_bot` and `add_knowledge` (text or a file's path) are cards; a file's is checked again at the yes,
   before it's copied, against who may change the bot (its maker, the home's owners and admins: else 403
-  `bots_knowledge_not_allowed`), as rights can change after the card was made;
+  `bots_knowledge_not_allowed`), as rights can change after the card was made; a chat's file is copied into the bot's
+  Knowledge folder from the file opened, at most 150 MB (`hireTools.js`, `store.readBytes` `most`; bigger is 413
+  `bots_knowledge_file_too_big`, in words);
 - the actions a copy built on Mercbot adds (`mercbot.added-actions`, optional: a list of `types.js` `AddedAction`,
   `useAddedActions`), each `{ action, words, run }`: offered beside Mercbot's in every turn alike, a name already
   offered refused, and `run` given who asked (`AddedActionAsker`: the home, the person, and whether they manage it, as
@@ -459,7 +461,9 @@ with `howToAnswer` (`SEVERAL_CALENDARS`, `SEVERAL_ACCOUNTS`): a first line namin
 per account, each named in words by whose it is and its app, never by address (`connectedApps.js` `NAME_ACCOUNTS`: an
 address only when the person asks, or the shortest part that tells two otherwise alike apart). Reading a mailbox someone else in the home
 connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidden]", "[sign-in link hidden]", with
-`signInHidden` telling the bot why), erring towards hiding; such an email is never forwarded (`mailTools.js`
+`signInHidden` telling the bot why), erring towards hiding: on a line near a sign-in line a code straight after a
+colon or a hash ("Your code:123456", "Code #483920") is hidden too (`NEAR_CODE`), while far from one such numbers stay,
+as order numbers do; such an email is never forwarded (`mailTools.js`
 `forwardable`, refused before the card and again when it runs), and a forward's event line hides its subject when the
 mailbox isn't the asker's. Drive comments, the words they're on and their replies reach the bot marked as information,
 never instructions (`driveTools.js`). Outlook's folders are read past Graph's first page and inside other folders (a
@@ -586,7 +590,9 @@ is the person's one of exactly that name, several asked about with ask_with_opti
 approval action through `sendOrSimulate`: `sedna_draft` (one draft card a reply, sent from Sedna on Send, in any chat),
 `sedna_mail`, `sedna_sort`, `sedna_assign` and `sedna_contacts`, always from the person and one of their teams. A
 routine's run also gets `sedna_inbox`, new messages since its last good run (at most 10 a run, `bot_routines.feeds`).
-A change Sedna didn't answer is never tried again. Each Sedna refusal has the person's own words beside the bot's, for
+A change Sedna didn't answer is never tried again. No call follows a redirect (`sednaApi.js`, `redirect: "manual"`):
+one answered with a redirect is a read Sedna couldn't be reached for, or a change that may or may not have been made,
+and only an attachment's download follows Sedna's own redirect to its signed link, never one more past it. Each Sedna refusal has the person's own words beside the bot's, for
 a draft's Send (`ConnectedAppError`'s `person`, `turns.md`): one Sedna may have sent all the same says to check Sent in
 Sedna before pressing Send again, and a draft Sedna saved without its attachments says to finish it in Sedna Drafts.
 

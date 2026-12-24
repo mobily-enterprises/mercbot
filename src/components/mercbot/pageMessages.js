@@ -1,6 +1,7 @@
 // What a page's frame may tell the viewer (D-74). The page runs in a sandbox with an opaque origin,
 // so its messages come from "null" and are only data: each is checked for exactly its own shape and
-// anything else is dropped. Its helper sends { mercbotPage: 1, kind, ... }.
+// anything else is dropped. Its helper sends { mercbotPage: 1, kind, ... }: its line first (a MessagePort beside it),
+// the height and ticks to the window, and a press, a link and an app over its line.
 const MAX_HEIGHT = 50000;
 const MAX_TICKS = 500;
 const MAX_PARAMS = 10;
@@ -44,11 +45,13 @@ function readDoorway(data) {
 /**
  * The message a page's frame sent, checked and copied, or null for anything else.
  * @param {unknown} data
- * @returns {{ kind: "height", height: number } | { kind: "ticks", items: Array<{ tick: number, done: boolean }> }
- *   | { kind: "link", href: string } | { kind: "open-app", app: string, screen: string, params: Record<string, string> } | null}
+ * @returns {{ kind: "line" } | { kind: "pressed" } | { kind: "height", height: number }
+ *   | { kind: "ticks", items: Array<{ tick: number, done: boolean }> } | { kind: "link", href: string }
+ *   | { kind: "open-app", app: string, screen: string, params: Record<string, string> } | null}
  */
 export function readPageMessage(data) {
   if (!isRecord(data) || data.mercbotPage !== 1) return null;
+  if (data.kind === "line" || data.kind === "pressed") return { kind: data.kind };
   if (data.kind === "height") {
     return Number.isFinite(data.height) && data.height >= 0 ? { kind: "height", height: Math.min(Math.ceil(data.height), MAX_HEIGHT) } : null;
   }

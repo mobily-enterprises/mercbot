@@ -64,13 +64,13 @@ test("an unexpected failure on Mercbot's side never reaches the Logic tab in its
   assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [["Writing the script count: connect ECONNREFUSED 10.0.4.7:5432"]]);
 });
 
-test("a refusal of the work (the spending limit) keeps its own words, which are for the person", async (context) => {
+test("a refusal of the work (the usage recorder's) keeps its own words, which are for the person", async (context) => {
   const warned = context.mock.method(console, "warn", () => {});
   const { rounds, base } = writing();
-  const limit = refuseWork("This home has reached its spending limit for the month.", { code: "account_spending_limit" });
+  const limit = refuseWork("This home's work is paused for now.", { code: "account_work_refused" });
   const written = await writeScript({ ...base, model: async () => { throw limit; } });
   const failures = [{
-    error: "the model couldn't answer: This home has reached its spending limit for the month. Stopped after this round, as another would fail the same way: try writing it again later."
+    error: "the model couldn't answer: This home's work is paused for now. Stopped after this round, as another would fail the same way: try writing it again later."
   }];
   assert.deepEqual([written.failures, rounds], [failures, [[1, { passed: 0, failed: 1, failures }]]]);
   assert.deepEqual(warned.mock.calls, [], "a refusal is no failure to log");

@@ -5,9 +5,9 @@ import { WebsiteError } from "./websiteError.js";
 
 /**
  * The home's website and its pages' places on it (D-84), for people in the home. A page published there reaches
- * outside the home, so only the home's owners and admins set the website up and publish
- * to it (D-66); anyone in the home unpublishes, since narrowing is instant. A member is refused before anything else
- * is looked at, and each answer says whether the person may publish, for the Share screen.
+ * outside the home, so only the home's owners and admins set the website up, publish
+ * to it and take pages off it (D-66, D-84): a page one of them put there stays for a member. A member is refused
+ * before anything else is looked at, and each answer says whether the person may publish, for the Share screen.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
  * @param {object} dependencies
  * @param {ReturnType<typeof import("./websites.js").createWebsites>} dependencies.websites
@@ -79,7 +79,8 @@ export function registerWebsiteRoutes(http, { websites, pages, directory, mayUse
   }));
 
   router.register("DELETE", pageSite, home, answered(async (request) => {
+    managing(request, "take pages off the home's website");
     const { page, options } = await pageOf(request, request.query?.path);
-    return { ...(await websites.unpublish(page, options)), canPublish: managesHome(request) };
+    return { ...(await websites.unpublish(page, options)), canPublish: true };
   }));
 }

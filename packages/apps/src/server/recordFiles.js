@@ -6,6 +6,7 @@ import { isMultiple, valuesIn } from "../shared/multiple.js";
 import { addedOnto } from "./heldFiles.js";
 import { fence, refuse } from "./visitorAccess.js";
 import { GateError, STORED_FILE } from "./validate.js";
+import { isWorded } from "./hostRefusal.js";
 
 /** The pictures an image field takes, by the start of their bytes. */
 export function pictureKind(head) {
@@ -148,7 +149,10 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
       try {
         await make(homeOf(ctx), html, source);
       } catch (error) {
-        throw new GateError(503, error.message || "That document couldn't be made.", { code: "apps_documents_unavailable" });
+        // The office apps' refusal in its words (they aren't installed); anything else, a program's output or a path on
+        // this server, stays in the log, and the caller hears the fixed sentence (hostRefusal.js).
+        if (!isWorded(error)) console.warn("A record's document couldn't be made:", error);
+        throw new GateError(503, (isWorded(error) && error.message) || "That document couldn't be made.", { code: "apps_documents_unavailable" });
       }
       return await attach(ctx, tableIdOrKey, id, fieldName, { source, name, type: "application/pdf" });
     } finally {

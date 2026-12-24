@@ -1,10 +1,10 @@
 // The sources a copy built on Mercbot adds to the pages' content policy (D-266): an https origin each, such as a human
 // check's ("https://challenges.cloudflare.com"), allowed to run its scripts and show its frames on Mercbot's pages, and
-// an API the page's scripts call ("https://api.stripe.com"), allowed in connect-src.
+// an API the page's scripts call ("https://api.example.com"), allowed in connect-src.
 
 const KINDS = Object.freeze({
   scriptAndFrameSources: "https://challenges.cloudflare.com",
-  connectSources: "https://api.stripe.com"
+  connectSources: "https://api.example.com"
 });
 const HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/u;
 

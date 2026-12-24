@@ -127,3 +127,35 @@ test("a gateway whose share of the day couldn't be taken gives none of it back a
   await gateway.close();
   assert.deepEqual(written, [{ bytesIn: MB, bytesOut: 0, connections: 1 }]);
 });
+
+// D-127 (amended 2026-12-23): while the database can't give a share, a gateway lets through one share of its own at
+// most, then refuses new connections and ends its open ones, saying Mercbot can't count the home's internet.
+test("a gateway the database can't give a share lets through one share of its own, then refuses, saying Mercbot can't count the home's internet", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const internetDays = {
+    raw: (_sql, [, amount]) => amount,
+    column: (field) => field,
+    patchWhere: async () => {
+      throw new Error("the database is down");
+    },
+    createMany: async () => {
+      throw new Error("the database is down");
+    }
+  };
+  const usage = createInternetUsage({ internetDays, internetMinutes: {}, systemContext: () => ({ forWorkspace: () => ({}) }), limits: internetLimits({}) });
+  const gateway = usage.forGateway({ workspaceId: "7" });
+
+  assert.equal(await gateway.connection(), null, "the first connection goes on, on the gateway's own share");
+  assert.equal(await gateway.add(__testables.SHARE_BYTES - 1, 0), null, "the share's bytes pass");
+  assert.deepEqual(await gateway.add(2, 0), {
+    passes: 1,
+    ended: "Mercbot's gateway ended this command's internet connections: Mercbot can't count this home's internet right now. Try again in a few minutes.",
+    key: "uncounted"
+  }, "past its own share, what's left of it passes and the connections end");
+  assert.deepEqual(await gateway.connection(), {
+    status: "503 Service Unavailable",
+    key: "uncounted",
+    message: "Mercbot's gateway refused a connection: Mercbot can't count this home's internet right now. Try again in a few minutes."
+  });
+  await gateway.close();
+});

@@ -14,7 +14,8 @@ import { menusIn } from "./menuPattern.js";
 // them, marked) and its bots; who may take whom out (its maker and the home's owners and admins, never themselves, and
 // no person out of the everyone chat); the bot that leads it (D-197) first, and Make leader on its other bots; Leave,
 // Archive, Unarchive and Delete chat as each is theirs; and its tabs, Chat, Files and Computer; its recurring tasks (its
-// routines, each the shared row), each with Delete for anyone in the chat, and Resume and Edit for its maker. The
+// routines, each the shared row), each with Delete where the server says it may be deleted (`canDelete`: its maker and
+// the home's owners and admins), and Resume and Edit for its maker. The
 // routines are a stand-in that answers what the server would; the parts other screens own (the chat's files and its
 // computer) are stand-ins that show the chat row they were given, or that they were given something else. Menus are
 // drawn in place, open.
@@ -210,22 +211,22 @@ describe("Chat details", () => {
     expect(actions(await details({ chat: archived, me: "2" }))).toEqual(["Leave room"]);
   });
 
-  it("lists the recurring tasks that run in it, each with Delete for anyone in the chat, and Resume and Edit only for its maker", async () => {
-    const routine = (id, name, extra) => ({ id, name, botId: "7", schedule: "Every Monday at 09:00", enabled: true, madeBy: "1", canResume: false, ...extra });
+  it("lists the recurring tasks that run in it, with Delete only where the server says it may be deleted, and Resume and Edit only for its maker", async () => {
+    const routine = (id, name, extra) => ({ id, name, botId: "7", schedule: "Every Monday at 09:00", enabled: true, madeBy: "1", canResume: false, canDelete: false, ...extra });
     routines.listed = [
       routine("r1", "Weekly shop", {}),
-      routine("r2", "Meal plan", { enabled: false }),
-      routine("r3", "Bin day", { enabled: false, madeBy: "2", canResume: true })
+      routine("r2", "Meal plan", { enabled: false, canDelete: true }),
+      routine("r3", "Bin day", { enabled: false, madeBy: "2", canResume: true, canDelete: true })
     ];
     expect(routineRows(await details({ chat: KITCHEN, me: "2" }, { afterReads: true }))).toEqual([
-      { words: "Weekly shop Routine Chef Every Monday at 09:00", toggle: "Pause “Weekly shop”", menu: ["Pause", "Delete"] },
+      { words: "Weekly shop Routine Chef Every Monday at 09:00", toggle: "Pause “Weekly shop”", menu: ["Pause"] },
       { words: "Meal plan Routine Paused Chef Every Monday at 09:00", toggle: "Resume “Meal plan”, held", menu: ["Delete"] },
       { words: "Bin day Routine Paused Chef Every Monday at 09:00", toggle: "Resume “Bin day”", menu: ["Resume", "Edit", "Delete"] }
     ]);
   });
 
   it("shows a routine waiting with no bot as waiting for one, held paused, and says who runs routines here (D-197)", async () => {
-    routines.listed = [{ id: "r4", name: "Bin day", botId: null, chatTitle: "Kitchen reno", waitingForBot: true, schedule: "Every Monday", enabled: false, madeBy: "2", canResume: false }];
+    routines.listed = [{ id: "r4", name: "Bin day", botId: null, chatTitle: "Kitchen reno", waitingForBot: true, schedule: "Every Monday", enabled: false, madeBy: "2", canResume: false, canDelete: true }];
     expect(routineRows(await details({ chat: chatOf({ bots: [] }), me: "2" }, { afterReads: true }))).toEqual([
       { words: "Bin day Routine Paused Every Monday Waiting for a bot to join Kitchen reno: add one there and it takes this over", toggle: "Resume “Bin day”, held", menu: ["Delete"] }
     ]);
@@ -257,7 +258,7 @@ describe("Chat details", () => {
       // The page moves to Garden while Kitchen reno's routines are on their way, and reads Garden's, as its watch does.
       Object.assign(chat, chatOf({ id: "10", title: "Garden" }));
       setup.loadRoutines();
-      answers["10"]({ routines: [{ id: "g1", name: "Water the beds", botId: "7", schedule: "Every day at 07:00", enabled: true, madeBy: "1", canResume: false }] });
+      answers["10"]({ routines: [{ id: "g1", name: "Water the beds", botId: "7", schedule: "Every day at 07:00", enabled: true, madeBy: "1", canResume: false, canDelete: true }] });
       await nextTurn();
       answers["9"]({ routines: [{ id: "k1", name: "Weekly shop", botId: "7", schedule: "Every Monday at 09:00", enabled: true, madeBy: "1", canResume: false }] });
       await nextTurn();

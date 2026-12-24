@@ -144,6 +144,19 @@ test("a dry run where AppArmor restricts user namespaces also says how the root 
   ]));
 });
 
+// The trusted unshare is the system's own: an unshare first on the person's PATH, which any program running as the person
+// (Mercbot's own server among them) could have put there, never becomes the program root lets make user namespaces.
+test("the root step trusts the system's own unshare, never one put first on the person's PATH", (context) => {
+  const { root, install } = computer(context, { restricted: true });
+  const planted = path.join(root, "bin", "unshare");
+  writeFileSync(planted, "#!/bin/bash\necho a program of the person's own\n", { mode: 0o755 });
+  const run = install(["--dry-run", "--version", "0.2.0"]);
+  assert.equal(run.status, 0, run.stderr);
+  const trusting = run.stdout.split("\n").filter((line) => line.includes("/usr/local/lib/mercbot/unshare"));
+  assert.deepEqual(trusting, [`would run as root: install -o root -g ${GROUP} -m 750 /usr/bin/unshare /usr/local/lib/mercbot/unshare`]);
+  assert.equal(run.stdout.includes(planted), false);
+});
+
 test("on an Ubuntu that restricts user namespaces, the root step puts root's own unshare and the release's pinned runsc, run by the person's group alone, beside a profile for just those two", (context) => {
   const { root, env, state, calls } = computer(context);
   const work = path.join(root, "work");

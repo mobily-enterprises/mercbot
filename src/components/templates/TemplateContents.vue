@@ -1,5 +1,5 @@
 <script setup>
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import { ref } from "vue";
 
 // Everything a template gives a bot (D-43): its instructions, its skills with their full

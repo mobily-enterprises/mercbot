@@ -4,9 +4,10 @@ import { configureAppCredentials } from "@jskit-ai/http-runtime/client";
 
 // Mercbot's requests (httpClient.js) go to Mercbot's own server and nowhere else. Inside a phone app every request
 // carries the person's sign-in token (JSKIT's http-runtime adds it to whatever address it's given), so an address that
-// isn't the server's, a whole address or one starting "//", is refused before anything is sent: the token never reaches
-// another host. The server's own paths and addresses still go (phoneAppRequests.vitest.js). The network is a stand-in
-// noting each address and its Authorization; the token is a stand-in.
+// isn't the server's is refused before anything is sent: a whole address, one starting "//", or one a browser reads as
+// another host's ("/\host", or "/" and a tab before "/host"). The token never reaches another host. The server's own
+// paths and addresses still go (phoneAppRequests.vitest.js). The network is a stand-in noting each address and its
+// Authorization; the token is a stand-in.
 const { httpClient } = await import("../../src/components/mercbot/httpClient.js");
 
 const SERVER = "https://mercbot.example.com";
@@ -54,6 +55,24 @@ describe("a request inside a phone app", () => {
     expect(asked).toEqual([]);
   });
 
+  it("never sends the token to a host named by a path starting with a slash and a backslash", async () => {
+    inPhoneApp();
+    const asked = network();
+    expect(await tried("/\\elsewhere.example/collect")).toBe(
+      'TypeError: serverUrl() takes a server path starting with "/", not "/\\\\elsewhere.example/collect".'
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("never sends the token to a host named by a path whose second slash follows a tab", async () => {
+    inPhoneApp();
+    const asked = network();
+    expect(await tried("/\t/elsewhere.example/collect")).toBe(
+      'TypeError: serverUrl() takes a server path starting with "/", not "/\\t/elsewhere.example/collect".'
+    );
+    expect(asked).toEqual([]);
+  });
+
   it("sends the token to the server's own whole address", async () => {
     inPhoneApp();
     const asked = network();
@@ -67,6 +86,14 @@ describe("a request on the web", () => {
     const asked = network();
     expect(await tried("https://elsewhere.example/collect")).toBe(
       'TypeError: serverUrl() takes a server path starting with "/", not "https://elsewhere.example/collect".'
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("is never sent to a host named by a path starting with a slash and a backslash", async () => {
+    const asked = network();
+    expect(await tried("/\\elsewhere.example/collect")).toBe(
+      'TypeError: serverUrl() takes a server path starting with "/", not "/\\\\elsewhere.example/collect".'
     );
     expect(asked).toEqual([]);
   });

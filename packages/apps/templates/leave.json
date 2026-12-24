@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "People ask for time off; someone approves or declines it.",
+  "description": "People ask for time off; someone approves or declines it. Everyone in the home sees the requests, sick leave included, until an owner or admin narrows who can see them.",
   "bot": "time-off-tracker",
   "tables": [
     {

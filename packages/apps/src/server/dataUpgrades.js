@@ -40,11 +40,17 @@ import { OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 // - optional: `{ optional: { table, field } }` makes a field of the template's own that its new version no longer requires
 //   optional (D-169 amended, 2026-12-12: an update may relax a check, never add one): no record changes, the field's other
 //   checks stay, and one already optional stays as it is. Customer orders' Unit price, which its rule fills when empty.
+// - clear: `{ clear: { table, fields } }` empties the named fields (1 to CLEAR_MOST, each stored, optional, of words,
+//   numbers, dates or choices) on every record of a table of the template's own, put-away ones too, in one statement: a
+//   value an earlier version kept that the new one no longer wants anywhere, such as the old Calendar's channel secrets.
+//   Each record emptied is in its history as those fields emptied, never with the value they held (2026-12-23).
 // Every step goes through the data gate's fences (the home, private tables the person may not change, each person's own
 // tables) and is checked against the tables before anything runs; a run is one transaction, all or nothing.
 
 export const UPGRADES_MAX = 20;
 export const STEPS_MAX = 5;
+/** The most fields one clear step empties. */
+export const CLEAR_MOST = 10;
 const COPY_MAX = 10000;
 // The most days a `daysBefore` fill moves a date, either way: a number past it counts as it, so no date leaves the calendar.
 export const DAYS_MOST = 36500;
@@ -53,6 +59,8 @@ const NOTE_MAX = 300;
 // What a step's formula may read: the record's own fields, never a screen's or a person's.
 const PAGE_WORDS = /\b(state|params|me|visitor)\s*\./u;
 const NO_VALUE = ["file", "image", "link", "person"];
+// Fields a clear empties: those holding a value of their own, never files, links, people or several at once.
+const CLEARABLE = ["text", "longtext", "email", "phone", "url", "choice", "address", "colour", "number", "money", "date", "datetime", "yesno"];
 // Fields that hold words, which a fill `by` matches.
 const WORDS = ["text", "longtext", "email", "phone", "url", "choice", "address", "colour"];
 
@@ -208,8 +216,8 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
     const where = `${at}step ${index + 1}`;
     const fail = (problem) => problems.push(`${where}: ${problem}`);
     const kinds = step && typeof step === "object" ? Object.keys(step) : [];
-    if (kinds.length !== 1 || !["fill", "copy", "own", "optional"].includes(kinds[0]) || !step[kinds[0]] || typeof step[kinds[0]] !== "object") {
-      fail('a step is { "fill": { … } }, { "copy": { … } }, { "own": { … } } or { "optional": { … } }.');
+    if (kinds.length !== 1 || !["fill", "copy", "own", "optional", "clear"].includes(kinds[0]) || !step[kinds[0]] || typeof step[kinds[0]] !== "object") {
+      fail('a step is { "fill": { … } }, { "copy": { … } }, { "own": { … } }, { "optional": { … } } or { "clear": { … } }.');
       return;
     }
     const table = (key) => tables.get(String(key ?? ""));
@@ -240,6 +248,26 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
       const field = target.fields.get(String(fieldKey ?? ""));
       if (!field) return fail(`${tableWords(target)} has no field "${fieldKey}".`);
       if (field.computed || field.owner) fail(`${field.label} is worked out by the app, so it has no checks to relax.`);
+      return;
+    }
+    if (kinds[0] === "clear") {
+      const { table: key, fields, ...extra } = step.clear;
+      if (Object.keys(extra).length) return fail(`a clear has no "${Object.keys(extra)[0]}".`);
+      const target = table(key);
+      if (!target) return fail(`there's no table "${key}".`);
+      const why = writable(target);
+      if (why) return fail(why);
+      if (CATALOG.has(target.key)) return fail(`${tableWords(target)} is a table the home's apps share: its records are the home's, never one app's update to empty.`);
+      if (!Array.isArray(fields) || !fields.length || fields.length > CLEAR_MOST || new Set(fields).size !== fields.length) {
+        return fail(`a clear empties a list of 1 to ${CLEAR_MOST} fields, each once.`);
+      }
+      for (const fieldKey of fields) {
+        const field = target.fields.get(String(fieldKey));
+        if (!field) return fail(`${tableWords(target)} has no field "${fieldKey}".`);
+        if (field.computed || field.owner) return fail(`${field.label} is worked out by the app, so an upgrade can't empty it.`);
+        if (field.required) return fail(`${field.label} is required, so an upgrade can't empty it.`);
+        if (!CLEARABLE.includes(field.type) || field.multiple) return fail(`${field.label} is a ${field.type} field, which a clear doesn't empty.`);
+      }
       return;
     }
     if (kinds[0] === "fill") {
@@ -433,6 +461,7 @@ export function renamedUpgrades(upgrades, rename) {
       if (step.fill) return { fill: { ...step.fill, table: rename(step.fill.table) } };
       if (step.own) return { own: { ...step.own, table: rename(step.own.table) } };
       if (step.optional) return { optional: { ...step.optional, table: rename(step.optional.table) } };
+      if (step.clear) return { clear: { ...step.clear, table: rename(step.clear.table) } };
       return { copy: { ...step.copy, from: rename(step.copy.from), to: rename(step.copy.to) } };
     })
   }));
@@ -449,6 +478,7 @@ export function stepWords(step, tables = new Map()) {
   const words = (key) => (tables.get(key) ? tableWords(tables.get(key)) : key);
   if (step.own) return `make ${words(step.own.table)} each person's own`;
   if (step.optional) return `make ${whoseWords(words(step.optional.table))} ${step.optional.field} optional`;
+  if (step.clear) return `empty ${whoseWords(words(step.clear.table))} ${step.clear.fields.join(", ")}`;
   return step.fill ? `fill ${words(step.fill.table)}'s ${step.fill.field}` : `copy ${words(step.copy.from)} to ${words(step.copy.to)}`;
 }
 
@@ -476,6 +506,7 @@ class DryRun extends Error {
  * @param {Function} gate.apiFor the record store for a ctx and table
  * @param {Function} gate.withTransaction the gate's
  * @param {Function} gate.audited a change's audit entries and notice, many at once: (ctx, table, rows, txOptions)
+ * @param {Function} gate.blankHistory a clear's fields blanked in its table's history: (ctx, table, fieldIds, txOptions)
  * @param {Function} gate.followed roll-ups over records just written
  * @param {Function} gate.uniqueTakenIn new records' unique values against each other and the table
  * @param {object} gate.owning an own step's parts (dataUpgrades.js own)
@@ -488,7 +519,7 @@ class DryRun extends Error {
  * @param {Function} [gate.makeOptional] a field made optional in the run's transaction, answering whether it was required:
  *   (ctx, table, field, txOptions) (dataUpgrades.js optional)
  */
-export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning, makeOptional }) {
+export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, blankHistory, followed, uniqueTakenIn, owning, makeOptional }) {
   const { makeOwner, tablesChanged, makerOf } = owning;
   /** The live table of the call's home by key, held to the person's fences (403 for a private one they can't change). */
   async function tableOf(ctx, tables, key, forWrite) {
@@ -746,6 +777,29 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
   }
 
   /**
+   * One clear step: the named fields emptied on every record of the table that holds any of them, put away ones too, in
+   * one statement, held to the person's fences as a change of the table; then, in another, their values blanked in the
+   * table's history, each entry that held one still saying the field changed, as [null, null]. Each record emptied is
+   * audited as those fields going from empty to empty: what they held is never written again.
+   */
+  async function clear(ctx, tables, step) {
+    const table = await tableOf(ctx, tables, step.table, true);
+    const fields = step.fields.map((key) => fieldOf(table, key));
+    await blankHistory(ctx, table, fields.map((field) => field.id), ctx.txOptions);
+    const api = await apiFor(ctx, tables, table);
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    const links = table.fields.filter((entry) => entry.type === "link" && !entry.obsolete);
+    const query = adapter.buildBaseQuery({ transaction: ctx.txOptions.trx })
+      .where((any) => fields.forEach((field) => any.orWhereNotNull(adapter.translateColumn(field.id))));
+    const returned = await query.update(Object.fromEntries(fields.map((field) => [adapter.translateColumn(field.id), null])))
+      .returning([{ id: adapter.getIdColumn() }, ...links.map((link) => ({ [`l_${link.id}`]: adapter.translateColumn(link.id) }))]);
+    const rows = returned.map((row) => ({ id: String(row.id), links: Object.fromEntries(links.map((link) => [link.id, row[`l_${link.id}`] ?? null])) }));
+    await audited(ctx, table, rows.map((row) => ({ id: row.id, changes: Object.fromEntries(fields.map((field) => [field.id, [null, null]])) })), ctx.txOptions);
+    await followed(ctx, api, tables, table, rows.map((row) => [row.links, row.links]), ctx.txOptions);
+    return { clear: `${table.label}: ${fields.map((field) => field.label).join(", ")}`, cleared: rows.length };
+  }
+
+  /**
    * One optional step (D-169 amended): the field no longer required, its records as they are, its other checks kept; held to
    * the person's fences as a change of the table. One already optional stays so (`relaxed: 0`).
    */
@@ -786,6 +840,7 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
         try {
           if (step.own) done.push(await own(inside, tables, step.own, owned));
           else if (step.optional) done.push(await optional(inside, tables, step.optional));
+          else if (step.clear) done.push(await clear(inside, tables, step.clear));
           else if (step.fill) done.push(await fill(inside, tables, shapes, step.fill));
           else done.push(await copy(inside, tables, shapes, step.copy, carried));
         } catch (error) {
@@ -838,7 +893,18 @@ export function gateUpgrades(gate) {
     makerOf: (ctx, table, id) => repository.recordMaker(table.id, id, ctx.options)
   };
   const makeOptional = (ctx, table, field, txOptions) => registry.makeOptional(ctx.actor, table.id, field.id, txOptions);
-  const parts = { loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning, makeOptional };
+  // A clear's fields blanked in the table's history: each entry that held a value for one says it changed, as [null, null].
+  const blankHistory = (ctx, table, fieldIds, txOptions) => auditEvents.patchWhere(
+    { tableId: table.id, holdsAny: fieldIds },
+    {
+      changes: auditEvents.raw(
+        "?? || coalesce((select jsonb_object_agg(held.id, '[null, null]'::jsonb) from jsonb_array_elements_text(?::jsonb) as held(id) where jsonb_exists(??, held.id)), '{}'::jsonb)",
+        [auditEvents.column("changes", ""), JSON.stringify(fieldIds), auditEvents.column("changes", "")]
+      )
+    },
+    { ...txOptions, returning: "count" }
+  );
+  const parts = { loadTables, guard, apiFor, withTransaction, audited, blankHistory, followed, uniqueTakenIn, owning, makeOptional };
   const upgrades = createDataUpgrades(parts);
   return async function upgrade(ctx, steps, how) {
     refuse(ctx);

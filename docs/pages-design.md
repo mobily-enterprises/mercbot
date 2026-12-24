@@ -67,8 +67,9 @@ to send what it holds anywhere.
   - The frame is also `credentialless`, so nothing it loads carries the person's cookies.
 - **Mercbot's helper** runs first: it makes tabs switch, counts and saves checklist ticks, and tells the
   page around it the frame's height. It talks to Mercbot only by `postMessage`, which Mercbot checks
-  (sender is that frame, from no origin, message shape); a link or an app opens only right after the
-  person clicked in the page. The page never calls Mercbot itself.
+  (sender is that frame, from no origin, message shape), and over a private line it hands Mercbot before the page's
+  own scripts run; a link or an app opens only over that line, right after the helper said the person clicked or
+  pressed a key in the page. The page never calls Mercbot itself.
 - **Ticks** are saved into the file itself (the item's `data-done`), as Markdown pages save `[x]` today,
   so a copy of the file keeps them.
 - **Scripts:** a page's own scripts run, so pages can have countdowns,
@@ -133,7 +134,7 @@ on a website the person already has.
   can it be removed, while pages are on it.
 - **Following the page:** publishing again replaces the copy (files it no longer has go), Unpublish removes it, a page
   moved keeps its place and address, and a page deleted is taken off the website.
-- **Who:** owners and admins publish, anyone in the home unpublishes, as with the link (D-66, D-74). A folder on this
+- **Who:** owners and admins publish and unpublish (D-66, D-84, amended 2026-12-23). A folder on this
   computer is chosen only by the people who run the copy (D-61; on a person's own copy, its one person), since Mercbot
   writes there with the server's own rights; anyone else's Website is S3-compatible storage and an address on the
   internet: its storage is reached, and its pages read back, only at public internet addresses

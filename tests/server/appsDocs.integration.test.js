@@ -31,6 +31,7 @@ async function invoicesHome(context, slug) {
   const store = fileStoreIn(await tempFolder(cleanup, "mercbot-docs-"));
   const pages = [];
   let installed = true;
+  let failing = null;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     context,
@@ -39,8 +40,15 @@ async function invoicesHome(context, slug) {
       write: store.writeRecordFile,
       remove: store.removeRecordFile,
       real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real,
+      // The office apps reading a document as text, failing as `failWith` says.
+      text: async () => {
+        if (failing) throw failing;
+        return "A document's words.";
+      },
       pdf: async (_homeId, html, target) => {
-        if (!installed) throw new Error("Documents can't be made on this server: its office apps aren't installed.");
+        // As the office apps refuse where they aren't installed (officeApps.js htmlToPdf), and as anything else fails.
+        if (!installed) throw Object.assign(new Error("Documents can't be made on this server: its office apps aren't installed."), { statusCode: 503, code: "files_office_apps_missing" });
+        if (failing) throw failing;
         pages.push(html);
         await writeFile(target, `%PDF-1.4 ${html.length}`);
       }
@@ -63,14 +71,24 @@ async function invoicesHome(context, slug) {
     tests: [{ name: "makes", input: { id: "1", number: "INV-1" }, docs: { pdf: { file: { name: "Invoice INV-1.pdf", size: 9 } } }, expect: { file: { name: "Invoice INV-1.pdf", size: 9 } } }]
   }, home.options);
   assert.deepEqual(saved.errors, []);
+  const reads = await scripts.save(owner, "invoices", {
+    key: "read_doc", kind: "action", summary: "Reads the invoice's document",
+    code: "async function main(input) {\n  return docs.text({ record: { table: \"invoices\", id: input.id }, field: \"document\" });\n}",
+    tests: [{ name: "reads", input: { id: "1" }, docs: { text: { name: "Invoice INV-1.pdf", text: "Words", more: false } }, expect: { name: "Invoice INV-1.pdf", text: "Words", more: false } }]
+  }, home.options);
+  assert.deepEqual(reads.errors, []);
   // A saved script is the draft's until it's published (D-139).
   await apps.publish(owner, "invoices", {}, home.options);
   const appId = (await apps.find("invoices", home.options)).id;
   const press = (input) => scripts.runNamed("action", appId, "make_pdf", input, { kind: "button" }, null, home.options);
+  const read = (input) => scripts.runNamed("action", appId, "read_doc", input, { kind: "button" }, null, home.options);
   const setInstalled = (value) => {
     installed = value;
   };
-  return { home, registry, gate, ctx, invoice, other, press, pages, setInstalled };
+  const failWith = (error) => {
+    failing = error;
+  };
+  return { home, registry, gate, ctx, invoice, other, press, read, pages, setInstalled, failWith };
 }
 
 test("a button's script makes an invoice's PDF from it and its lines, into its file field", async (context) => {
@@ -93,6 +111,22 @@ test("a button's script makes an invoice's PDF from it and its lines, into its f
   await assert.rejects(press({ id: invoice.id, number: "INV-1" }), {
     code: "apps_script_failed", message: "Something went wrong in “Makes the invoice's PDF”: Documents can't be made on this server: its office apps aren't installed."
   }, "where documents can't be made, it says so");
+});
+
+// A host call's refusal reaches the script in its words; any other failure of docs.* as one fixed sentence, so a program's
+// output or a path on the server never reaches a record every member reads (D-140, amended 2026-12-23).
+test("a document that fails for a reason on the server's side tells the script one fixed sentence, never the error", async (context) => {
+  const { invoice, press, read, failWith } = await invoicesHome(context, "apps-docs-failing");
+  await press({ id: invoice.id, number: "INV-1" });
+  context.mock.method(console, "warn", () => {});
+  failWith(new Error("spawn /srv/toolbox/bin/word ENOENT (sandbox /var/lib/mercbot/scratch/mercbot-document-x1)"));
+  await assert.rejects(press({ id: invoice.id, number: "INV-1" }), {
+    code: "apps_script_failed", message: "Something went wrong in “Makes the invoice's PDF”: That document couldn't be made."
+  }, "making it");
+  await assert.rejects(read({ id: invoice.id }), {
+    code: "apps_script_failed", message: "Something went wrong in “Reads the invoice's document”: the server couldn't do this just now, so try again later"
+  }, "reading it");
+  assert.deepEqual(console.warn.mock.calls.map((call) => /ENOENT/u.test(String(call.arguments[1]?.message))), [true, true], "the server's log keeps each error");
 });
 
 // A PDF lists at most 200 of a record's lines: one with more is refused, saying how many it has and what the script can

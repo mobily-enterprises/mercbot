@@ -224,7 +224,9 @@ export function createTableCatalog({ registry, gate }) {
       // A link to itself waits until the table is there. One its template keeps each person's own is made so (D-145).
       const fields = entry.fields.filter((field) => !self(field));
       const personal = entry.personal === true ? { personal: true } : {};
-      const created = await registry.createTable(actor, { key: entry.key, label: entry.label, fields, ...personal }, options)
+      // One its template keeps to the home's owners and admins is made so (D-138, amended 2026-12-23).
+      const access = entry.access ? { access: entry.access } : {};
+      const created = await registry.createTable(actor, { key: entry.key, label: entry.label, fields, ...personal, ...access }, options)
         .catch((error) => {
           // Another bot made it a moment ago: reuse theirs.
           if (error?.code === "apps_table_key_taken") return null;

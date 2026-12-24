@@ -9,6 +9,10 @@
 self.JSKIT_PUSH = { icon: "/app-icons/icon-192.png", badge: "/app-icons/badge-96.png" };
 // readable-check: allow no-raw-network - platform object: a service worker loading JSKIT's worker, a plain file the server serves
 importScripts("/jskit-sw.js");
+// What a copy built on Mercbot adds to the worker (src/public/sw-extensions.js, which such a copy replaces whole):
+// the first path segments of its own pages outside the app.
+// readable-check: allow no-raw-network - platform object: a service worker loading the copy's additions, a plain file the server serves
+importScripts("/sw-extensions.js");
 
 // The release this worker came with: a release's build writes it here (server/lib/workerRelease.js), so each release's
 // worker is a new one, which the browser installs. Its built files are kept in a cache of that release's own, and
@@ -52,8 +56,18 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
+/**
+ * The first path segments that are never the app's own pages: the API, public apps, public pages, and the copy's own
+ * pages outside the app (sw-extensions.js otherPages). A list that isn't single segments stops the worker.
+ */
+const OTHER_PAGES = self.MERCBOT_WORKER_EXTENSIONS?.otherPages ?? [];
+if (!Array.isArray(OTHER_PAGES) || !OTHER_PAGES.every((segment) => typeof segment === "string" && /^[a-z0-9][a-z0-9-]*$/u.test(segment))) {
+  throw new Error(`sw-extensions.js otherPages must be a list of single path segments, such as ["desk"], not ${JSON.stringify(OTHER_PAGES)}`);
+}
+const NOT_APP_PAGES = new Set(["api", "a", "p", ...OTHER_PAGES]);
+
 /** Whether a path is the app's own page, which may fall back to the offline page: never the API or a public page. */
-const isAppPage = (url) => !/^\/(api|a|p|console)(\/|$)/u.test(url.pathname);
+const isAppPage = (url) => !NOT_APP_PAGES.has(url.pathname.split("/")[1]);
 
 // readable-check: allow released-listeners - shared resource: the service worker's fetch events, for its whole life
 self.addEventListener("fetch", (event) => {
@@ -100,8 +114,8 @@ self.addEventListener("fetch", (event) => {
  */
 async function receiveShare(request) {
   const refused = (why) => Response.redirect(new URL(`/?go=share&refused=${why}`, self.location.origin).href, 303);
-  if (Number(request.headers.get("content-length")) > SHARE_BYTES + FORM_ROOM_BYTES) return refused("size");
-  const form = await request.formData();
+  const form = await shareForm(request);
+  if (!form) return refused("size");
   const files = form.getAll("files").filter((file) => file && typeof file === "object" && file.size >= 0);
   if (files.length > SHARE_FILES) return refused("files");
   if (files.reduce((total, file) => total + file.size, 0) > SHARE_BYTES) return refused("size");
@@ -112,6 +126,38 @@ async function receiveShare(request) {
   await Promise.all(files.map((file, index) => cache.put(`/shared/${key}/${index}`, new Response(file, { headers: { "content-type": file.type || "application/octet-stream" } }))));
   await dropOldShares(cache);
   return Response.redirect(new URL(`/?go=share&key=${key}`, self.location.origin).href, 303);
+}
+
+/**
+ * A share's form, or null when its body is more than SHARE_BYTES and the form's room: refused by its announced length
+ * before anything is read, and otherwise counted as it is read, so a body that announces no length (or a wrong one) is
+ * never held past the cap.
+ */
+async function shareForm(request) {
+  const cap = SHARE_BYTES + FORM_ROOM_BYTES;
+  if (Number(request.headers.get("content-length")) > cap) return null;
+  // A browser whose requests have no readable body (request.body) gives the form as it reads it.
+  if (!request.body) return request.formData();
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > cap) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new Response(body, { headers: { "content-type": request.headers.get("content-type") || "" } }).formData();
 }
 
 async function dropOldShares(cache) {

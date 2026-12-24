@@ -1,3 +1,4 @@
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { MEDIA_BLOCKED, SNIFF_BYTES, sniffMedia } from "@local/account/media-check";
@@ -48,41 +49,43 @@ export function retryAfter(attempts) {
   return Math.min(LAST_RETRY_SECONDS, FIRST_RETRY_SECONDS * 2 ** Math.max(0, attempts - 1));
 }
 
-/** A file's first bytes, which say what it is. */
-async function headOf(file) {
-  const handle = await fs.open(file, "r");
-  try {
-    const { buffer, bytesRead } = await handle.read(Buffer.alloc(SNIFF_BYTES), 0, SNIFF_BYTES, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await handle.close();
-  }
+/** A file's first bytes, which say what it is, from it opened (`handle`). */
+async function headOf(handle) {
+  const { buffer, bytesRead } = await handle.read(Buffer.alloc(SNIFF_BYTES), 0, SNIFF_BYTES, 0);
+  return buffer.subarray(0, bytesRead);
 }
 
 /** What bytesUpTo answers for a file that grew past the most it reads. */
 const GREW = Symbol("grew");
 
 /**
- * A file's bytes, from it opened, or GREW when it's over `most` bytes: never more than one byte past it is read, so a
- * file a bot's command keeps growing after its size was told is never read whole into memory.
+ * A file's bytes, from it opened (`handle`), or GREW when it's over `most` bytes: never more than one byte past it is
+ * read, so a file a bot's command keeps growing after its size was told is never read whole into memory.
  */
-async function bytesUpTo(file, most) {
-  const handle = await fs.open(file, "r");
-  try {
-    const { buffer, bytesRead } = await handle.read(Buffer.alloc(most + 1), 0, most + 1, 0);
-    return bytesRead > most ? GREW : buffer.subarray(0, bytesRead);
-  } finally {
-    await handle.close();
-  }
+async function bytesUpTo(handle, most) {
+  const { buffer, bytesRead } = await handle.read(Buffer.alloc(most + 1), 0, most + 1, 0);
+  return bytesRead > most ? GREW : buffer.subarray(0, bytesRead);
 }
 
-const missing = (error) => error?.code === "ENOENT" || GONE.has(error?.code);
+const missing = (error) => error?.code === "ENOENT" || error?.code === "ELOOP" || GONE.has(error?.code);
 
 /** What `work` answers, or null when its file isn't there. */
 const unlessGone = (work) => work.catch((error) => {
-  if (error?.code === "ENOENT") return null;
+  if (missing(error)) return null;
   throw error;
 });
+
+/**
+ * A computer's screenshot opened: never through a link at its name, never waiting on a pipe, and a file, else it's as
+ * gone. Answers `{ handle, stat }`; the caller closes `handle`.
+ */
+async function openScreenshot(real) {
+  const handle = await fs.open(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const stat = await handle.stat();
+  if (stat.isFile()) return { handle, stat };
+  await handle.close();
+  throw Object.assign(new Error("not a file"), { code: "ENOENT" });
+}
 
 /**
  * The files feature's media checks (`files.media`): a copy's checker (`check`, `checkText`, from @local/account's
@@ -132,10 +135,16 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
    * Whether a saved file (as store.existingFiles found it) may be a picture or video: it is by its first bytes, or they
    * can't be read now.
    */
-  async function mayBeMedia({ file, error }) {
+  async function mayBeMedia(place, { file, error }) {
     try {
       if (error) throw error;
-      return Boolean(sniffMedia(await headOf(file.real)));
+      // Read as opened and checked (store.openFound), never by a path a bot's command could swap meanwhile.
+      const { handle } = await store.openFound(place, file);
+      try {
+        return Boolean(sniffMedia(await headOf(handle)));
+      } finally {
+        await handle.close();
+      }
     } catch (failure) {
       return !missing(failure);
     }
@@ -155,7 +164,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
     const rows = [];
     const conversationId = place?.chatId ?? null;
     for (const one of found) {
-      if (await mayBeMedia(one)) rows.push({ origin: "saved_file", place, path: one.path, userId, chatBotId, conversationId });
+      if (await mayBeMedia(place, one)) rows.push({ origin: "saved_file", place, path: one.path, userId, chatBotId, conversationId });
     }
     await queue(workspaceId, rows);
   }
@@ -174,7 +183,10 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
     });
   }
 
-  /** A row's file: where it is and how it's removed, or null when it's gone. It throws when it can't be told now. */
+  /**
+   * A row's file: how it's opened (`open`, answering `{ handle, stat }`, never through a link or a pipe swapped in since
+   * it was found) and removed, or null when it's gone. It throws when it can't be told now.
+   */
   async function fileOf(row) {
     if (row.origin === "screenshot") {
       if (!SCREENSHOT_NAME.test(row.path)) return null;
@@ -188,7 +200,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
         await fs.rm(real, { force: true });
         await store.settleComputer(computer);
       }
-      return { real, remove };
+      return { open: () => openScreenshot(real), remove };
     }
     const found = await store.existingFile(row.place, row.path).catch((error) => {
       if (missing(error)) return null;
@@ -202,7 +214,7 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
       await store.remove(store.widened(row.place), row.path, { folder: false });
       await store.settle(row.workspaceId);
     }
-    return { real: found.real, remove };
+    return { open: () => store.openFound(row.place, found), remove };
   }
 
   /**
@@ -258,18 +270,28 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
    */
   async function checkRow(row, removed) {
     const file = await fileOf(row);
-    const size = file ? await unlessGone(fs.stat(file.real).then((stat) => stat.size)) : null;
-    if (size === null) return true;
+    const opened = file ? await unlessGone(file.open()) : null;
+    if (!opened) return true;
+    try {
+      return await checkOpened(row, file, opened, removed);
+    } finally {
+      await opened.handle.close();
+    }
+  }
+
+  /** checkRow's check of a row's file, as opened (`handle`, its `stat` as opened). */
+  async function checkOpened(row, file, { handle, stat }, removed) {
+    const { size } = stat;
     if (size > CHECK_LIMIT) {
-      const head = await unlessGone(headOf(file.real));
-      if (head && sniffMedia(head)) {
+      const head = await headOf(handle);
+      if (sniffMedia(head)) {
         await file.remove();
         removed.push({ row, why: `At ${Math.round(size / 1048576)} MB it's too big to check.` });
         console.warn(`A ${where(row)} was removed: at ${Math.round(size / 1048576)} MB it's too big to check.`);
       }
       return true;
     }
-    const bytes = await unlessGone(bytesUpTo(file.real, Math.min(size, CHECK_LIMIT)));
+    const bytes = await bytesUpTo(handle, Math.min(size, CHECK_LIMIT));
     // Grown past its size since it was told: it waits, and is looked at afresh on the next sweep.
     if (bytes === GREW) return false;
     if (!bytes || !sniffMedia(bytes)) return true;

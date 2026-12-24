@@ -1056,6 +1056,202 @@
       ]
     },
     {
+      "key": "learner_is_its_maker",
+      "kind": "rule",
+      "summary": "Keeps a course for whoever makes it: only an owner or admin makes one for someone else.",
+      "settings": {
+        "table": "study_courses",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A course is for whoever makes it: its Learner, which the course form sets to them, and whom its lessons and its\n// \"ready\" message go to. Only an owner or admin of this home makes one for someone else, or changes whom it's for; a bot\n// names only the person it works for, and a button or a job only its person (D-140, amended 2026-12-23).\nconst MANAGERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const named = String((input.record && input.record.learner) || \"\");\n  const was = String((input.previous && input.previous.learner) || \"\");\n  if (named === was) return {};\n  // The person the change is made for: whoever saves it, the person a bot works for, a button's or a job's person.\n  const who = (input.actor && input.actor.for) || null;\n  if (who && MANAGERS.includes(who.role)) return {};\n  const theirs = (id) => Boolean(who) && (!id || id === String(who.id));\n  if (theirs(named) && theirs(was)) return {};\n  return { refuse: \"A course is for whoever makes it: only an owner or admin of this home makes one for someone else.\" };\n}\n",
+      "tests": [
+        {
+          "name": "a member's own is kept",
+          "input": {
+            "action": "create",
+            "record": {
+              "learner": "3"
+            },
+            "actor": {
+              "type": "person",
+              "id": "3",
+              "name": "Kim",
+              "role": "member",
+              "for": {
+                "id": "3",
+                "name": "Kim",
+                "role": "member"
+              }
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a member naming someone else is refused",
+          "input": {
+            "action": "create",
+            "record": {
+              "learner": "2"
+            },
+            "actor": {
+              "type": "person",
+              "id": "3",
+              "name": "Kim",
+              "role": "member",
+              "for": {
+                "id": "3",
+                "name": "Kim",
+                "role": "member"
+              }
+            }
+          },
+          "expect": {
+            "refuse": "A course is for whoever makes it: only an owner or admin of this home makes one for someone else."
+          }
+        },
+        {
+          "name": "a member's bot names only the person it works for",
+          "input": {
+            "action": "create",
+            "record": {
+              "learner": "2"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Sage",
+              "role": "bot",
+              "for": {
+                "id": "3",
+                "name": "Kim",
+                "role": "member"
+              }
+            }
+          },
+          "expect": {
+            "refuse": "A course is for whoever makes it: only an owner or admin of this home makes one for someone else."
+          }
+        },
+        {
+          "name": "a member's bot names its person",
+          "input": {
+            "action": "create",
+            "record": {
+              "learner": "3"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Sage",
+              "role": "bot",
+              "for": {
+                "id": "3",
+                "name": "Kim",
+                "role": "member"
+              }
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a member doesn't take over someone else's",
+          "input": {
+            "action": "update",
+            "record": {
+              "learner": "3"
+            },
+            "previous": {
+              "learner": "2"
+            },
+            "actor": {
+              "type": "person",
+              "id": "3",
+              "name": "Kim",
+              "role": "member",
+              "for": {
+                "id": "3",
+                "name": "Kim",
+                "role": "member"
+              }
+            }
+          },
+          "expect": {
+            "refuse": "A course is for whoever makes it: only an owner or admin of this home makes one for someone else."
+          }
+        },
+        {
+          "name": "an owner names anyone",
+          "input": {
+            "action": "update",
+            "record": {
+              "learner": "2"
+            },
+            "previous": {
+              "learner": "3"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner",
+              "for": {
+                "id": "1",
+                "name": "Pat",
+                "role": "owner"
+              }
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a job with no person names nobody",
+          "input": {
+            "action": "create",
+            "record": {
+              "learner": "2"
+            },
+            "actor": {
+              "type": "script",
+              "id": "9",
+              "name": "nightly",
+              "role": "script",
+              "for": null
+            }
+          },
+          "expect": {
+            "refuse": "A course is for whoever makes it: only an owner or admin of this home makes one for someone else."
+          }
+        },
+        {
+          "name": "a change that leaves it as it was",
+          "input": {
+            "action": "update",
+            "record": {
+              "learner": "2"
+            },
+            "previous": {
+              "learner": "2"
+            },
+            "actor": {
+              "type": "person",
+              "id": "3",
+              "name": "Kim",
+              "role": "member",
+              "for": {
+                "id": "3",
+                "name": "Kim",
+                "role": "member"
+              }
+            }
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
       "key": "plan_course",
       "kind": "job",
       "summary": "When a course is new or planned again, has the app's bot plan its units and lessons from the person's goal and book, and draws its cover.",

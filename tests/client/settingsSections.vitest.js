@@ -23,8 +23,8 @@ describe("Settings' sections", () => {
       // Mercbot's own answers: a card's action asked of a copy does nothing (D-281), and Report a problem opens help (D-280).
       answerAsk: expect.any(Function),
       reportProblem: null,
-      // The account menu's credit action opens Spending unless a copy names its own section.
-      creditSection: "usage",
+      // The account menu's own action opens Spending unless a copy names its own section.
+      spendingActionSection: "usage",
       appParts: [],
       pageShareParts: [],
       botActions: [],

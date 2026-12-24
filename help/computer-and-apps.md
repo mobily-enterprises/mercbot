@@ -93,7 +93,7 @@ If the live view can't reach the chat's computer at all, it tries again by itsel
 
 ### Take over yourself
 
-Select **Take over**, on the chat's computer in the chat's details or at the bottom of the live view. The bottom bar says "You have control. Chef waits until you hand it back.", and your mouse and keyboard now work on the chat's computer. Anyone who can open the chat can take over. While you have control, no bot acts on that computer: if the leader tries, it's told "Anna has control of this chat's computer." and waits. When you've finished, select **Hand back** or press **Escape**.
+Select **Take over**, on the chat's computer in the chat's details or at the bottom of the live view. The bottom bar says "You have control. Chef waits until you hand it back.", and your mouse and keyboard now work on the chat's computer. Anyone in the chat can take over and hand back; in a public room you can open but haven't joined, you watch, and join it first to take over ("Join this room to use its computer."). Whoever has control can always hand it back. While you have control, no bot acts on that computer: if the leader tries, it's told "Anna has control of this chat's computer." and waits. When you've finished, select **Hand back** or press **Escape**.
 
 The chat shows a line when someone takes over ("Anna took over the chat's computer.") and when they hand back ("Anna handed the chat's computer back."). While someone else has control, the chat's details say so, for example "Anna has control of this chat's computer. You can still take it over, or hand it back to Chef." You can take it over from them ("Ben took over the chat's computer from Anna."), hand it back to the bot, or just watch.
 
@@ -194,6 +194,8 @@ Only one button signs you in: **Sign in with Google** (or Microsoft, GitHub, or 
 3. Read who will use it: for example **Everyone in Smith family, and their bots, can read and send from the account you connect.** Connect an account only if you're happy to share it in this home (see below).
 4. Select **Sign in with Google** (or the app's own). On a computer, a small window opens with the app's own sign-in page; on a phone, the sign-in takes the page and brings you back. Pick the account, sign in and agree to what Mercbot asks for.
 5. The window says **Connected to Google** (or Microsoft, GitHub, Calendly, Notion or Todoist) and closes by itself. Back in Connect accounts, the account shows **Connected** and a note confirms it.
+
+A sign-in you didn't start with that button, such as a sign-in link someone sent you or **Try again** after one that failed, starts nothing by itself: the page names the app's account and the home and asks you to select **Continue**, only if you started it yourself. **Cancel** goes back to Mercbot.
 
 If the window stays open, for example because you closed Mercbot meanwhile, select **Close**. If your browser won't let the page close its own window, it says **You can close this tab now**. The small **Back to Mercbot** link under it opens Mercbot.
 

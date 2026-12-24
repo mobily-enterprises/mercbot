@@ -32,8 +32,8 @@ empty keeps the saved ones.
 4. **Publish again** replaces the copy after the page changes; **Unpublish** takes it off. A page moved keeps its
    address; a page deleted is taken off the website.
 
-Members see whether a page is published and can unpublish it, but only owners and admins set the website up or
-publish.
+Members see whether a page is published and its address, but only owners and admins set the website up, publish
+or unpublish.
 
 ## When something goes wrong
 

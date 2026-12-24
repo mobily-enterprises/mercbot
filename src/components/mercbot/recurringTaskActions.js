@@ -100,7 +100,8 @@ export function menuOf(task, { toggle, open, edit, remove }, { hereChatId = null
  * A routine as its chat lists it (chatsApi.routinesIn, packages/bots/src/server/chatRoutines.js), in the Recurring tasks
  * list's shape, so a chat's details show it with the same row: running, Paused, or paused after its failed runs, or
  * waiting for a bot to join (D-197), as Settings says it (routineState), and what the person may do with it, as
- * recurringTasks.js says it (anyone pauses or deletes it; resume and Edit are its maker's, `canResume`).
+ * recurringTasks.js says it (anyone pauses it; resume and Edit are its maker's, `canResume`; Delete is its maker's and
+ * the home's owners' and admins', `canDelete`, as the server refuses anyone else).
  * @param {Record<string, any>} routine
  * @param {{ id: string, name: string } | null} bot its bot, null for one waiting with no bot
  */
@@ -116,7 +117,7 @@ export function routineTask(routine, bot) {
     lastRunAt: routine.lastRunAt ?? null,
     ...routineState(routine),
     cost: null,
-    can: { pause: Boolean(routine.enabled), resume: !routine.enabled && Boolean(routine.canResume), edit: Boolean(routine.canResume), delete: true }
+    can: { pause: Boolean(routine.enabled), resume: !routine.enabled && Boolean(routine.canResume), edit: Boolean(routine.canResume), delete: Boolean(routine.canDelete) }
   };
 }
 

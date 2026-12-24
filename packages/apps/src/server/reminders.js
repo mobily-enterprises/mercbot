@@ -1,6 +1,8 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { workGate } from "@local/account/work-check";
 import { REMIND_MEMBERS, remindLead, remindingFields } from "../shared/reminders.js";
 import { valuesIn } from "../shared/multiple.js";
+import { accessOf, allows, ownerFieldOf } from "../shared/tableAccess.js";
 import { OBSOLETE } from "./anyapi.js";
 
 // Reminders on date-and-time fields (D-334, shared/reminders.js): a field's `remind` option reminds someone a lead
@@ -10,7 +12,8 @@ import { OBSOLETE } from "./anyapi.js";
 // it's cleared or the record is put away. The apps' background loop, every minute on the servers that run it (D-15),
 // claims the unsent ones whose time has come with SKIP LOCKED, marks each sent and sends it as a notice from the home's
 // main bot (appSending.js remind), so two servers never send one twice. A practice copy's records (D-71) remind no one.
-// A change to a field's reminder holds from each record's next save, as its checks do.
+// A change to a field's reminder holds from each record's next save, as its checks do. A copy built on Mercbot may refuse
+// a home's reminders (`mercbot.work-check`, kind "reminder", D-338): a refused one is not sent, and never later.
 
 // The reminders one turn of the loop sends at most; more are left for the next turn, which comes at once.
 const SEND_MOST = 50;
@@ -102,8 +105,13 @@ export function createReminderIndex({ appReminders }) {
  * @param {() => { remind: Function }} dependencies.sending the apps' sending (appSending.js), read at call time
  * @param {{ zoneOf: (options: object) => Promise<string> }} dependencies.homeZone the home's time zone, which the
  *   reminder's moment is said in
+ * @param {(options: object) => Promise<string[]>} dependencies.managersIn the home's owners and admins (ids), read once a
+ *   reminder on a private table, whom it always reaches
+ * @param {import("@local/account/work-check").WorkCheck | null} [dependencies.workCheck] a copy's check of the work a
+ *   home's apps start by themselves (D-338), asked before each due reminder is sent; none sends every one
  */
-export function createReminderSends({ appReminders, systemContext, registry, anyapi, sending, homeZone }) {
+export function createReminderSends({ appReminders, systemContext, registry, anyapi, sending, homeZone, managersIn, workCheck = null }) {
+  const mayWork = workGate(workCheck);
   const inHome = (workspaceId) => ({ context: systemContext("send a date field's reminder").forWorkspace(String(workspaceId)) });
 
   /** The next due reminder, claimed with SKIP LOCKED and marked sent in its own transaction; null when none is due. */
@@ -114,10 +122,11 @@ export function createReminderSends({ appReminders, systemContext, registry, any
   });
 
   /**
-   * One reminder sent, as its field and record are now: none when the field no longer reminds, the record is put away
-   * or its moment has passed. "From <table>: <title>, <field> <moment>", the field's own words first when it has them.
+   * One reminder sent, as its field and record are now: none when a copy's check refuses it, the field no longer
+   * reminds, the record is put away or its moment has passed. "From <table>: <title>, <field> <moment>", the field's own words first when it has them.
    */
   async function send(row) {
+    if (!(await mayWork({ kind: "reminder", workspaceId: row.workspaceId, subjectId: row.id })).ok) return;
     const options = inHome(row.workspaceId);
     const tables = await registry.loadTables(options);
     const table = tables.find((entry) => entry.id === row.tableId && !entry.obsolete);
@@ -133,7 +142,27 @@ export function createReminderSends({ appReminders, systemContext, registry, any
     const moment = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: await homeZone.zoneOf(options) });
     const title = table.titleFieldId && record[table.titleFieldId] ? String(record[table.titleFieldId]) : "";
     const detail = [title, `${field.label} ${moment.format(new Date(row.at))}`].filter(Boolean).join(", ");
-    await sending().remind(options, { to, text: `From ${table.label}: ${text ? `${text} (${detail})` : detail}` });
+    await sending().remind(options, { to, text: `From ${table.label}: ${text ? `${text} (${detail})` : detail}`, mayRead: readerOf(table, record, options) });
+  }
+
+  /**
+   * Who of the home may be told about `record` (D-138, D-145): a reminder says its title and moment, so it reaches only
+   * those who may read it, as every other way in does: on a private table its readers, on a personal table its owner
+   * alone. Null for a table open to everyone, whose every member reads it. The home's owners and admins, who read every
+   * private table, are read once a reminder, however many people it names.
+   */
+  function readerOf(table, record, options) {
+    const owner = ownerFieldOf(table);
+    const open = accessOf(table).read === "everyone";
+    if (open && !owner) return null;
+    const ownerId = owner ? String(record[owner.id] ?? "") : null;
+    let managers = null;
+    return async (person) => {
+      if (owner && person !== ownerId) return false;
+      if (open) return true;
+      managers ??= managersIn(options).then((ids) => new Set(ids.map(String)));
+      return (await managers).has(person) || allows(table, { person, role: null }, "read");
+    };
   }
 
   /**

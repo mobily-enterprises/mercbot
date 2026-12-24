@@ -27,7 +27,7 @@ import { useBlocks } from "./useBlocks.js";
 import { fileUrl } from "./filesApi.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { useBotInstructions } from "./useBotInstructions.js";
-import { itemAge, itemIcon, itemMeta, itemType, pageAccess, useBotLibrary } from "./useBotLibrary.js";
+import { hasItemMenu, itemAge, itemIcon, itemMeta, itemType, pageAccess, useBotLibrary } from "./useBotLibrary.js";
 import { useBotRecurringTasks } from "./useBotRecurringTasks.js";
 
 // A file or a view open on its own loads as it first opens, not with the page (Speed pass).
@@ -604,6 +604,7 @@ async function openInstructions() {
                         <span class="mb-library__age">{{ itemAge(item.createdAt) }}</span>
                       </button>
                       <button
+                        v-if="hasItemMenu(item)"
                         type="button"
                         class="mb-library__more"
                         :aria-label="`More for ${item.name}`"

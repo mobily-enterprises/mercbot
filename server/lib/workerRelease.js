@@ -34,7 +34,8 @@ export function workerRelease() {
 /**
  * The Vite plugin that leaves the web's service worker out of a phone app's build (`jskit build --mobile`, Vite's
  * `mobile` mode): the web's (src/public/sw.js, D-133) would serve stale screens there, and the app's notifications are
- * the device's own. Any other build keeps it, with its Brotli and gzip copies.
+ * the device's own. The extensions it imports (sw-extensions.js) go with it. Any other build keeps them, with the
+ * worker's Brotli and gzip copies.
  */
 export function noServiceWorkerInApp() {
   let appOutDir = "";
@@ -46,7 +47,7 @@ export function noServiceWorkerInApp() {
     },
     async closeBundle() {
       if (!appOutDir) return;
-      for (const file of ["sw.js", "sw.js.br", "sw.js.gz"]) await rm(path.join(appOutDir, file), { force: true });
+      for (const file of ["sw.js", "sw.js.br", "sw.js.gz", "sw-extensions.js"]) await rm(path.join(appOutDir, file), { force: true });
     }
   };
 }

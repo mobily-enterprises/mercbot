@@ -1,4 +1,5 @@
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import * as oauth from "oauth4webapi";
 
 // The providers people sign in to (D-31). A plugin names its provider and the access it needs in
@@ -92,10 +93,13 @@ export function publicUrl(env) {
 
 /**
  * A copy reached only on its own machine, such as Preview or a home server: providers can't send
- * a person's browser back to it from elsewhere, so they paste the address they ended on instead.
+ * a person's browser back to it from elsewhere, so they paste the address they ended on instead. A staging or
+ * production server is one only when its APP_PUBLIC_URL says so (as the installer's own copy's does): one started
+ * without it is reached from elsewhere, though its links fall back to http://localhost.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  */
 export function isLocal(env) {
+  if (!String(env.APP_PUBLIC_URL || "").trim() && String(env.APP_ENV || "").trim() && isStagingOrProduction(env)) return false;
   return /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/u.test(publicUrl(env));
 }
 

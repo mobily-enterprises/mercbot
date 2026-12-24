@@ -1,6 +1,7 @@
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { GateError } from "./validate.js";
+import { refused } from "./hostRefusal.js";
 
 // Connected apps for scripts (D-136): `connected.actions()` and `connected.run(app, action, input, account)`, through the
 // bots' own tools (mercbot.app-connected), as the person the run is for: the member who pressed the button, or the
@@ -15,8 +16,6 @@ import { GateError } from "./validate.js";
 const MAX_BYTES = 1024 * 1024;
 const CONFIRM_MINUTES = 15;
 
-/** A refusal the script sees, in words for the app's people. */
-export const refused = (message) => new Error(message);
 /** The code of a call to a connected app this app may not use (its Logic tab's switches). */
 export const NOT_ALLOWED = "apps_connected_not_allowed";
 

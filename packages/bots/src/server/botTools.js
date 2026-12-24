@@ -29,6 +29,7 @@ import { buildWebTools } from "./webTools.js";
 import { createTurnAsks } from "./askCards.js";
 import { buildVaultTools } from "./vaultTools.js";
 import { buildMakingAppsTools } from "./makingApps.js";
+import { latestWords, namesEvery } from "./personWords.js";
 
 // A step that hangs mustn't hang the reply: after two minutes the bot stops waiting for it and carries on or reports.
 // The step itself may still finish (a page's click, a document made), so the bot is told to look before doing it again,
@@ -190,12 +191,15 @@ export function inTime(work, what) {
  * asked again in the reply (a second pass after a check) gets no second card: the check and the push run together, with
  * nothing awaited between them, so two tool calls at once can't both find no card.
  * asTurnSays: work another bot asked for, and a routine's run (D-94), are never the person's own request (D-46):
- * whatever the model says, the person approves anything that needs it.
+ * whatever the model says, the person approves anything that needs it. turnSays: the same, and an action that reaches
+ * people the person names (its `named`: a share's address, a send's recipients) counts as asked only when the person's
+ * latest words name them all, as invitations do, and one whose `named` answers [] only on its card (D-311): text the bot
+ * read in this turn can make the model claim `personAsked`, never the person's words.
  * waitsForOk: whether an action waits for the person's OK, its card under the reply and what the bot is told meanwhile,
  * or null when it goes ahead. A tool that does the work itself when it goes ahead (a command, D-311) asks this alone;
- * the card runs the action once they say yes (botCards.js).
+ * the card runs the action once they say yes (botCards.js). waitsForSaid: the same for input turnSays has read already.
  */
-function turnAsking({ approvals, call, viaBot, routineRun, after, workingRequestId }) {
+function turnAsking({ approvals, call, viaBot, routineRun, after, workingRequestId, turns, chatId, userId }) {
   function askFirst({ question, subline = "", change = null, action }) {
     const same = JSON.stringify(action);
     if (after.some((message) => message.kind === "choice" && message.body.purpose === "approval" && JSON.stringify(message.body.action) === same)) return;
@@ -216,8 +220,14 @@ function turnAsking({ approvals, call, viaBot, routineRun, after, workingRequest
     });
   }
   const asTurnSays = (input) => (viaBot || routineRun ? { ...input, personAsked: false } : input);
-  async function waitsForOk(actionId, input, change = null) {
+  async function turnSays(actionId, input) {
     const args = asTurnSays(input);
+    const action = Object.hasOwn(ACTIONS, actionId) ? ACTIONS[actionId] : null;
+    const named = action && Object.hasOwn(action, "named") ? action.named(args) : null;
+    if (!args.personAsked || !named) return args;
+    return { ...args, personAsked: namesEvery(await latestWords({ turns, conversationId: chatId, userId, call }), named) };
+  }
+  async function waitsForSaid(actionId, args, change = null) {
     const action = ACTIONS[actionId];
     const reversible = action.reversible(args);
     // A routine's run leaves a card for a Sedna send or assignment unless a rule allows it (D-94).
@@ -232,7 +242,8 @@ function turnAsking({ approvals, call, viaBot, routineRun, after, workingRequest
         "Nothing has been done yet. The user has a card to approve or decline it; tell them briefly what you'd do and that it's waiting for their OK."
     };
   }
-  return { askFirst, asTurnSays, waitsForOk };
+  const waitsForOk = async (actionId, input, change = null) => waitsForSaid(actionId, await turnSays(actionId, input), change);
+  return { askFirst, turnSays, waitsForSaid, waitsForOk };
 }
 
 // Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
@@ -361,9 +372,13 @@ export function buildTools({
   const botId = String(seat.id);
   const chatId = String(seat.chat_id);
   const seated = seat.chat_bot_id ? String(seat.chat_bot_id) : null;
-  const place = viaBot ? files.store.asked(givenPlace) : givenPlace; // Another bot's work only reads /files/chat and /files/shared (D-112).
   // Everyone who can open the chat (D-112): a bot's data there reaches only the private tables they all may read.
   const readersOfChat = () => records.directory.chatReaders(chatId, call);
+  // Another bot's work only reads /files/chat and /files/shared (D-112). The records' files in Database files are read as
+  // the bot's data is, through the apps' gate, for the person it works for and everyone who can open the chat (D-130
+  // amended 2026-12-23).
+  const readsAsChat = botGateCtx({ directory: records.directory, call, botId, chatReaders: readersOfChat }).ctx;
+  const place = files.store.readsAs(viaBot ? files.store.asked(givenPlace) : givenPlace, readsAsChat);
   // The chat's computer (D-197): its leader's alone, but for the Builder making apps in its own chat (buildsApps).
   const computerId = leadsChat && !buildsApps ? chatId : null;
   // The connected accounts are the home's, in any chat (D-111, R4): the call names the home and the person it works for.
@@ -428,23 +443,26 @@ export function buildTools({
   // A login or code typed into a site's page is signed in once a page shows the site accepted it (bug 60).
   const typedSignIns = signInsWaiting({ signedIn, turns: records.turns, chatId, call });
 
-  const { askFirst, asTurnSays, waitsForOk } = turnAsking({ approvals, call, viaBot, routineRun, after, workingRequestId });
+  const asking = { approvals, call, viaBot, routineRun, after, workingRequestId, turns: records.turns, chatId, userId };
+  const { askFirst, turnSays, waitsForSaid, waitsForOk } = turnAsking(asking);
 
   /**
    * lead: a status line posted only when the action goes ahead ("Adding it for Tuesday at 1pm"). change: what its card
    * shows before and after, for a change of text (the bot's instructions, D-95).
    */
   async function attempt(actionId, input, lead = "", change = null) {
-    const args = asTurnSays(input);
     attempted.push(actionId);
+    const args = await turnSays(actionId, input);
     const action = ACTIONS[actionId];
-    const waiting = await waitsForOk(actionId, input, change);
+    // The person's words are read once for the action: its card, its rules and its run all take these args.
+    const waiting = await waitsForSaid(actionId, args, change);
     if (waiting) return waiting;
     await postLead(lead);
     let ran;
     try {
       const context = {
         call,
+        changes: true, // a send or change: an account its connector keeps isn't used for anyone else (connectedApps.js)
         env,
         work: records.work,
         bots: records.bots,
@@ -815,7 +833,7 @@ export function buildTools({
     after,
     attempted,
     via: appsVia,
-    fileAt: (wanted) => files.store.existingFile(place, wanted),
+    fileAt: (wanted) => files.store.openFile(place, wanted), // opened and checked: what is read is that file (openedFiles.js)
     // An export is kept among the bot's files as a download is (accountTools.js keep), and shows as a file card.
     writeFile: async (wanted, text) => {
       // Through its folder opened and checked (store.write), never where a link swapped in leads.

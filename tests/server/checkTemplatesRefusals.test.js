@@ -23,7 +23,7 @@ const OK_ANSWER = {
 };
 
 /** The meter's warning for the check's own call to a kind of AI, done for no home (meter.js, untracked). */
-const untrackedCall = (kind, provider, work) => "An AI call was made outside tracked work, so no home is charged for it. {\n" +
+const untrackedCall = (kind, provider, work) => "An AI call was made outside tracked work, so no home's usage records it. {\n" +
   `  event: 'ai_call_untracked',\n  caller: 'tests.template-check-ready',\n  kind: '${kind}',\n  provider: '${provider}',\n  work: '${work}'\n}\n`;
 
 /**

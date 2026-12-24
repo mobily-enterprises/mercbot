@@ -120,8 +120,8 @@ for (const query of ["", "?manages=true", "?scope=home&userId="]) {
   });
 }
 
-test("a member may only delete a routine that runs as someone else", async () => {
-  assert.deepEqual((await list(ben)).body.tasks[0].can, { pause: false, resume: false, edit: false, delete: true });
+test("a member may do nothing to a paused routine that runs as someone else but see it", async () => {
+  assert.deepEqual((await list(ben)).body.tasks[0].can, { pause: false, resume: false, edit: false, delete: false });
 });
 
 // The routes behind the list's controls keep their own rules.
@@ -138,6 +138,18 @@ test("a member can't change a routine in a chat they can't open: it isn't there 
 test("a member can't delete a routine in a chat they can't open: it isn't there for them", async () => {
   assert.deepEqual(answered(await ben.request("DELETE", `/api/w/${slug}/routines/${diary}`)), NO_ROUTINE);
   assert.equal(await knex("bot_routines").where({ id: diary }).first().then(Boolean), true, "her diary stays");
+});
+
+test("a member can't delete a routine that runs as someone else in a chat they can open: refused, and it stays", async () => {
+  assert.deepEqual(answered(await ben.request("DELETE", `/api/w/${slug}/routines/${weather}`)), {
+    status: 403,
+    body: {
+      error: "Only the person who made this routine, or an owner or admin of the home, can delete it. You can pause it.",
+      code: "bots_routine_delete_forbidden",
+      params: {}
+    }
+  });
+  assert.equal(await knex("bot_routines").where({ id: weather }).first().then(Boolean), true, "Ann's routine stays");
 });
 
 test("the home's owner reads every recurring task, with its cost", async () => {

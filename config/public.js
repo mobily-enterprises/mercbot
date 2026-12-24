@@ -55,7 +55,7 @@ config.appProposals = { address: "https://mercbot.ai/api/app-proposals" };
 // The pages run only Mercbot's own scripts and frame only its own pages (config/server.js). A copy built on Mercbot that
 // shows another service on them, such as a human check, names that service's https origins in config/extensions.js
 // (`contentPolicy: { scriptAndFrameSources: ["https://challenges.cloudflare.com"] }`, D-266): its scripts may run and its
-// frames show; an API its scripts call goes in `connectSources` (["https://api.stripe.com"]), allowed in connect-src. Any
+// frames show; an API its scripts call goes in `connectSources` (["https://api.example.com"]), allowed in connect-src. Any
 // other source (http, a wildcard, a path, a keyword such as 'unsafe-inline') stops the start.
 config.contentPolicy = { scriptAndFrameSources: [], connectSources: [] };
 // Notifications on people's devices (D-133, D-262), through JSKIT's push-core and push-web: the kinds of news a person

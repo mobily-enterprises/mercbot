@@ -29,8 +29,11 @@ const workspaceInvites = Object.freeze({
   async findPendingByIdForWorkspace(inviteId, workspaceId) {
     inviteReads.one += 1;
     if (!/^\d+$/u.test(String(inviteId))) return null;
-    const row = await knex("workspace_invites").where({ id: inviteId, workspace_id: workspaceId, status: "pending" }).first("id", "workspace_id", "expires_at");
-    return row ? { id: String(row.id), workspaceId: String(row.workspace_id), status: "pending", expiresAt: row.expires_at?.toISOString() ?? null } : null;
+    const row = await knex("workspace_invites").where({ id: inviteId, workspace_id: workspaceId, status: "pending" })
+      .first("id", "workspace_id", "expires_at", "invited_by_user_id");
+    return row
+      ? { id: String(row.id), workspaceId: String(row.workspace_id), status: "pending", invitedByUserId: String(row.invited_by_user_id), expiresAt: row.expires_at?.toISOString() ?? null }
+      : null;
   },
   async listPendingByWorkspaceIdWithWorkspace(workspaceId) {
     inviteReads.all += 1;
@@ -128,6 +131,17 @@ test("only a room's own people bring someone invited into it, and never into a d
   const everyone = await records.chats.makeEveryoneChat({ title: "Bakery" }, asSara);
   await assert.rejects(invites.inviteToRoom(everyone.id, { inviteId }, asSara), { statusCode: 409, code: "bots_chat_everyone" });
   assert.equal((await knex("chat_invites").where({ invite_id: inviteId })).length, 0, "nothing kept for any refusal");
+});
+
+test("someone in the room can't bring in another person's invitation: the same refusal as one that isn't there, nothing kept", async (context) => {
+  const { invites, homeId, sara, asSara, asBen, room } = await party(context);
+  // Sara (the owner) sent it; Ben is in the room and tries ids in turn.
+  const inviteId = await invitation(homeId, "dana@example.com", sara);
+  await assert.rejects(invites.inviteToRoom(room.id, { inviteId }, asBen), {
+    statusCode: 404, code: "bots_chat_invite_not_found", message: "That invitation isn't there: send it again."
+  });
+  assert.equal((await knex("chat_invites").where({ invite_id: inviteId })).length, 0, "nothing kept");
+  assert.deepEqual(await invites.inviteToRoom(room.id, { inviteId }, asSara), { inviteIds: [inviteId] }, "Sara's own goes in");
 });
 
 test("an inviter who left the room before the person joined only brings them into the home", async (context) => {

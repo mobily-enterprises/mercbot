@@ -70,6 +70,13 @@ const SCRIPTS = [
     tests: [{ name: "links it", input: { provider: "Google" }, calendars: { link: { id: "1", done: true } }, expect: { id: "1", done: true } }]
   },
   {
+    key: "new_events",
+    kind: "action",
+    summary: "Chooses the calendar new events go to.",
+    code: "async function main(input) { return calendars.newEvents(input.id); }",
+    tests: [{ name: "chooses it", input: { id: "1" }, calendars: { newEvents: { newEvents: "1" } }, expect: { newEvents: "1" } }]
+  },
+  {
     key: "take_notices",
     kind: "job",
     summary: "Takes the providers' notices.",
@@ -213,6 +220,14 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
     assert.deepEqual(await ask("unlink", { input: { id: work } }), true);
     assert.equal((await ask("available")).calendars[1].linked, null, "unlinked, the picker offers it to link again");
     assert.equal(byKey("calendars", (await read("calendars")).find((record) => String(record.id) === work)).provider, "This app");
+  });
+
+  await context.test("a script choosing an unlinked calendar for new events hears why in the layer's words", async () => {
+    await assert.rejects(press("new_events", { id: work }), {
+      statusCode: 422,
+      code: "apps_script_failed",
+      message: "Something went wrong in “Chooses the calendar new events go to.”: That calendar isn't linked any more, so new events can't go to it."
+    });
   });
 
   await context.test("the Calendars part answers only where the screen has it", async () => {

@@ -60,6 +60,19 @@ test("Mark all seen takes up to 200 room ids, and leaves the rooms of another ho
   assert.deepEqual(await placesOf(rooms, anna), [[false, null]]);
 });
 
+test("marking another person's chats read changes none of their places", async (context) => {
+  const { chats, heard, ben, homeId, asAnna } = await waitingRooms(context, 1);
+  // Ben's private room, and a public one of his Anna isn't in: both waiting for him, with his "@".
+  const bens = await seedChats(knex, homeId, [{ kind: "private", title: "Ben's own", people: [ben] }, { title: "Ben's room", people: [ben] }]);
+  const mentioned = new Date("2026-12-20T09:00:00Z");
+  await knex("chat_people").whereIn("conversation_id", bens).update({ unread: true, mentioned_at: mentioned });
+  heard.length = 0;
+
+  assert.deepEqual(await chats.markReadMany(bens, asAnna), { ok: true });
+  assert.deepEqual(await placesOf(bens, ben), [[true, mentioned], [true, mentioned]], "his places still wait for him");
+  assert.deepEqual(heard, [], "no one is told");
+});
+
 test("marking thirty rooms read costs what marking one does", async (context) => {
   const one = await waitingRooms(context, 1);
   const thirty = await waitingRooms(context, 30);

@@ -1,4 +1,5 @@
 import { scriptRecord, whereFor } from "./scriptChecks.js";
+import { hostWords, refused } from "./hostRefusal.js";
 
 // How the platform's layer work (layerWrites.js, layerSchedule.js) reaches a home (D-253, D-254): its records as the
 // layer (`ctx.layer`, which the layers' locks let through, D-252), shaped as a script's records are, which the layers
@@ -49,7 +50,7 @@ export function layerRecords(gate, ctx, tables) {
     if (operation === "update") return shaped(await gate.update(layer, key, String(args[0]), args[1]));
     if (operation === "markObsoleteMany") return gate.markObsoleteMany(layer, key, args[0].map(String));
     if (MANY.includes(operation)) return (await gate[operation](layer, key, args[0])).map(shaped);
-    if (operation !== "list") throw new Error(`the layer's records have no ${operation}`);
+    if (operation !== "list") throw refused(`the layer's records have no ${operation}`);
     const { where, params, limit = READ_MOST, page = 1 } = args[0] || {};
     const asked = { size: Math.min(limit, READ_MOST), number: Number(page) || 1 };
     const { records } = await gate.read(layer, key, { where: whereFor(table(key), where, params), page: asked });
@@ -80,7 +81,7 @@ export function layerAsk({ connected, systemContext }, { workspaceId, actorOf, p
     try {
       return await connected().run(call, request, "button", { made: [], waiting: [] });
     } catch (error) {
-      return { error: String(error?.message || error), ...(error?.code ? { code: String(error.code) } : {}) };
+      return { error: hostWords("layers", action, error), ...(error?.code ? { code: String(error.code) } : {}) };
     }
   };
 }

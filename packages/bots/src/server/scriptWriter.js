@@ -105,8 +105,13 @@ Records are by field name: links are the linked record's id, ` +
   `definition has a computer can't be public. Read records first, run, then write. A test gives it as ` +
   `computer: { run: answer }.
 - A personal table (marked each person's own) needs nothing from you: a button's or screen's script reaches only the ` +
-  `pressing person's records and what it adds is theirs; a job reaches everyone's. A job adding to a personal table sets whose ` +
-  `(a person's id) on each record, or it's refused.
+  `pressing person's records and what it adds is theirs; a job reaches everyone's only on the personal tables its code names ` +
+  `in quotes ("expenses") or watches, and only an owner or admin may publish such a job. A job adding to a personal table ` +
+  `sets whose (a person's id) on each record, or it's refused. A member's button, screen or rule script that reads a personal ` +
+  `table can't, in that run, change a shared table or send what it read out (web.fetch, ai, mail, connected apps, ` +
+  `calendars, addressBooks, computer.run with the internet on, chat.tell to anyone but the person using it): keep such a script to that table, or let an owner or admin publish it.
+- A private table (kept to owners and admins, or to people chosen) is reached by a button's, screen's or rule's script ` +
+  `only when both the person using it and whoever publishes the app may see it, so a member's app can't read one for an owner.
 - console.log(…) ` +
   `lines are kept with the run.
 What main returns, by kind:

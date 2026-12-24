@@ -32,8 +32,13 @@ async function writeWorker(distRoot, release) {
 // A server with only the built files and the fallback, as server.js registers them (serveBuild), over a built folder with
 // the page, one small built file, one chunk with the Brotli and gzip copies the build writes beside it
 // (precompressBuild), robots.txt, a file in assets/ not named by its content, and the service worker; or over no build.
+// The build is the folder `dist` of the server's own, beside the server's files (package.json, server.js), as it is.
 async function builtServer(context, { built = true } = {}) {
-  const distRoot = await tempFolder(context, "mercbot-page-fallback-");
+  const serverRoot = await tempFolder(context, "mercbot-page-fallback-");
+  const distRoot = path.join(serverRoot, "dist");
+  await mkdir(distRoot);
+  await writeFile(path.join(serverRoot, "package.json"), SERVER_FILE);
+  await writeFile(path.join(serverRoot, "server.js"), SERVER_FILE);
   if (built) {
     await mkdir(path.join(distRoot, "assets"));
     await writeFile(path.join(distRoot, "index.html"), PAGE);
@@ -61,6 +66,9 @@ async function builtServer(context, { built = true } = {}) {
 }
 
 const fallbackServer = async (context, options) => (await builtServer(context, options)).app;
+
+// What the server's own files beside the build hold, which no request ever reads.
+const SERVER_FILE = "server's own file, never sent";
 
 // Every 404 answers the same words, naming nothing of the request (D-284).
 const NOT_FOUND = Object.freeze({ message: "Not found.", error: "Not Found", statusCode: 404 });
@@ -102,6 +110,18 @@ test("built files are served, and a path that names a file is never the page", a
   // Relative path confusion: the page answered for a built file with more path after it, so the browser read the
   // page's relative references against the file's folder. Now each is a 404.
   for (const url of ["/assets/app-3f9aB2c1.js/jw33v/mv", "/assets/app-3f9aB2c1.css/x", "/assets", "/assets/missing", "/robots.txt/jw33v/mv", "/sitemap.xml/x", "/missing.js"]) {
+    const answer = await app.inject({ method: "GET", url });
+    assert.deepEqual([answer.statusCode, answer.json()], [404, NOT_FOUND], url);
+  }
+});
+
+test("a path climbing out of the build, its dots or slashes encoded or not, is a 404 and never the server's own files", async (context) => {
+  const app = await fallbackServer(context);
+  for (const url of [
+    "/..%2fpackage.json", "/%2e%2e/package.json", "/%2e%2e%2fpackage.json", "/../package.json", "/assets/../../package.json",
+    "/assets/%2e%2e/%2e%2e/server.js", "/assets/..%2f..%2fserver.js", "/assets/%2e%2e%2f%2e%2e%2fserver.js", "/assets/..%5c..%5cserver.js",
+    "/.%2e/server.js", "//../server.js"
+  ]) {
     const answer = await app.inject({ method: "GET", url });
     assert.deepEqual([answer.statusCode, answer.json()], [404, NOT_FOUND], url);
   }

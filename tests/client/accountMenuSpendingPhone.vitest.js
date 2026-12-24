@@ -47,8 +47,8 @@ describe("the account menu's spending on a phone", () => {
   });
 
   it("shows the copy's note, needing attention, and its action before See spending, in the computer's words", async () => {
-    const answer = (ask) => ask.resolve({ month: "2026-12", monthNano: 0, scope: "home", note: "$4.10 available", attention: true, action: "Top up" });
-    const words = { figure: "$0.00", month: "December", note: "$4.10 available", attention: true, items: ["Top up", "See spending"] };
+    const answer = (ask) => ask.resolve({ month: "2026-12", monthNano: 0, scope: "home", note: "A note from this copy", attention: true, action: "Open the note" });
+    const words = { figure: "$0.00", month: "December", note: "A note from this copy", attention: true, items: ["Open the note", "See spending"] };
     expect([(await spendingAt(390, answer)).spending, (await spendingAt(1280, answer)).spending]).toEqual([words, words]);
   });
 

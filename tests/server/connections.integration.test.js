@@ -634,6 +634,21 @@ test("a copy reached from elsewhere finishes no pasted address: its sign-ins fin
   assert.equal((await reached.callback({ code: "good", state }, browserOf(started), NO_ONE)).label, "pat@example.com");
 });
 
+// A staging or production server with no APP_PUBLIC_URL builds its links at http://localhost:<port>, but is reached from
+// elsewhere: it finishes no pasted address either, and takes the provider's own app over a test app.
+test("a staging or production server with no public address set finishes no pasted address", async (context) => {
+  const { knex, account, service, as } = await setup(context);
+  const refused = [];
+  for (const where of ["staging", "production"]) {
+    const unset = service({ APP_ENV: where, PORT: "3000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+    const state = stateOf(await unset.connect(account.id, as));
+    refused.push(await unset.finishPasted(`http://localhost:3000/api/connections/callback?state=${state}&code=good`, as).then(() => "finished", (error) => [error.statusCode, error.code]));
+  }
+  assert.deepEqual(refused, [[409, "integrations_sign_in_paste_unavailable"], [409, "integrations_sign_in_paste_unavailable"]]);
+  const row = await knex("plugin_accounts").where({ id: account.id }).first();
+  assert.deepEqual([row.status, row.tokens], ["needs-auth", null], "no token is stored");
+});
+
 test("a sign-in that couldn't come back is finished from the pasted address, only by its owner", async (context) => {
   const { knex, homeId, account, service, as } = await setup(context);
   const local = service(PASTED_ENV);
@@ -862,9 +877,9 @@ test("unlinking signs out every account that borrowed the hub's sign-in, in ever
 });
 
 // Who may unlink (D-31): the person who linked the copy, anywhere; the owners and admins of a home that person is in,
-// from that home, which records it in the home's Activity trail; once the linker's account is gone, the owners and
-// admins of any home. A member who doesn't manage the home, and the owner of a home the linker isn't in, may not:
-// making a home of one's own mustn't be a way to cut everyone else off.
+// from that home, which records it in the home's Activity trail; once the linker's account is gone, whoever runs this
+// copy. A member who doesn't manage the home, and the owner of a home the linker isn't in, may not, then too: making a
+// home of one's own mustn't be a way to cut everyone else off.
 test("who may unlink", async (context) => {
   const { knex, userId, connections, as } = await setup(context);
   // Made without their own cleanup: the test removes them, in the order below.
@@ -921,13 +936,14 @@ test("who may unlink", async (context) => {
       assert.deepEqual(await trail(patHome), [unlinked(lee, "Lee")]);
     });
 
-    await context.test("once the linker's account is gone, any home's owner may, still not a member who doesn't manage it", async () => {
+    await context.test("once the linker's account is gone, whoever runs this copy may, never another home's owner", async () => {
       await link(null);
       await mayNot(inHome(kim, patHome));
-      const owner = inHome(sam, samHome, MANAGE);
-      assert.equal((await local.linkStatus(owner)).canUnlink, true);
-      assert.equal((await local.unlink(owner)).linked, false);
-      assert.deepEqual(await trail(samHome), [unlinked(sam, "Sam")]);
+      await mayNot(inHome(sam, samHome, MANAGE));
+      const runner = inHome(userId, patHome, MANAGE);
+      assert.equal((await local.linkStatus(runner)).canUnlink, true);
+      assert.equal((await local.unlink(runner)).linked, false);
+      assert.deepEqual(told, [["https://hub.example", "install-token"]]);
     });
   } finally {
     await knex("audit_events").whereIn("workspace_id", [patHome, samHome]).del();

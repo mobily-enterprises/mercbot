@@ -3,6 +3,7 @@ import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import net from "node:net";
 import { REFUSED } from "./openApps.js";
 import { programEnv } from "./programEnv.js";
+import { toldPeople } from "./wakeLimits.js";
 
 // Starting the helper programs of a bot's computer (computerManager.js): Xvfb and x11vnc, each waited on until it's ready,
 // and the windows opened on its screen.
@@ -25,7 +26,7 @@ export function startProcess(name, command, args, { env, ready }) {
     let settled = false;
     const failed = (why) => {
       console.warn(why);
-      reject(new Error("The computer's desktop didn't start."));
+      reject(toldPeople("The computer's desktop didn't start."));
     };
     child.stderr.on("data", (chunk) => {
       output = (output + chunk).slice(-2000);
@@ -84,7 +85,7 @@ export function openOnScreen(computer, [program, ...args]) {
       // The desktop's own check refused the file (openApps.js): said to the person as it is, a refusal, not a failure.
       if (code === REFUSED && said.trim()) return reject(new AppError(409, said.trim().slice(-500), { code: "computer_open_refused" }));
       console.warn(`An app didn't start on computer ${computer.computerId}'s desktop (code ${code}): ${said.trim().slice(-500)}`);
-      reject(new Error("The app didn't start on the computer's desktop."));
+      reject(toldPeople("The app didn't start on the computer's desktop."));
     };
     child.stdout.on("data", () => started || start());
     child.once("error", (error) => {

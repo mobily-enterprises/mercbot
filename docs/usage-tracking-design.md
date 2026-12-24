@@ -29,7 +29,7 @@ have cost over time", with a UI "as good as the rest of the app".
 | Problem | Evidence | Effect |
 |---|---|---|
 | Recording happens after the call and isn't waited for; a failed write only logs a warning | `meter.js` | A failed write or a server stopping loses the record |
-| A call in progress when a server dies leaves no trace | `meter.js` writes only after the response | The provider bills us; we never know |
+| A call in progress when a server dies leaves no trace | `meter.js` writes only after the response | The provider bills the copy's key; the copy never knows |
 | Streamed replies record nothing | Tested with a fake provider: 0 rows | Bots don't stream today, but `onText` in the agent engine would silently stop all metering |
 | Calls outside tracked work record nothing | Tested: 0 rows | Unattributed spend is invisible |
 | Pictures aren't metered | `pictureMaker.js` uses plain `fetch` to Gemini | Probably our most expensive call per use, unrecorded |
@@ -38,7 +38,7 @@ have cost over time", with a UI "as good as the rest of the app".
 | Commands aren't metered | `shell_runs` holds them, `usage_events` doesn't | Up to 30 minutes of server time per command, uncounted |
 | Deleting a person or home deletes their spend; deleting a bot forgets which bot | Foreign keys `CASCADE`, `SET NULL`; 22 development rows have lost their bot | Spending can't be traced |
 | Rows don't say what the bot was doing | No conversation, reply, routine, goal, job, tool or model | Can't answer "doing what?" |
-| Provider bills and our own estimates are mixed | Of bot 10's $13.59, $7.85 is model use and $5.74 is computer time, Mercbot's estimate at $0.002 a minute that no provider bills | Can't be reconciled, or explained to a customer |
+| Provider bills and our own estimates are mixed | Of bot 10's $13.59, $7.85 is model use and $5.74 is computer time, Mercbot's estimate at $0.002 a minute that no provider bills | Can't be reconciled with the provider's bill, or explained to the person who runs the copy |
 | A routine's runs aren't recorded | `bot_routines` has only `last_run_at` | No result or cost per run, and no way to see a routine failing |
 | Money is computed with floats, from today's prices, with no record of the price used | `MERCBOT_PRICE_*` settings over the provider's list prices | Can't be audited or re-rated |
 | A job's cost limit counts everything by this person with this bot, computer time included | `spent` in `botsService.js` | A goal can stop early, or late while writes lag |

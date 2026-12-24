@@ -26,8 +26,9 @@ for (const [address, prefix] of [
 ]) BLOCKED.addSubnet(address, prefix, "ipv4");
 for (const [address, prefix] of [
   // ::/96 (IPv4-compatible, deprecated) and 2002::/16 (6to4) carry an IPv4 address inside them, which could be a private
-  // one; kept the same as the server's own requests' list (publicAddress.js).
-  ["::", 128], ["::1", 128], ["::", 96], ["2002::", 16], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001:db8::", 32], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]
+  // one; fec0::/10 is site-local (deprecated), which a network may still route inside itself. Kept the same as the
+  // server's own requests' list (publicAddress.js).
+  ["::", 128], ["::1", 128], ["::", 96], ["2002::", 16], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["100::", 64], ["2001:db8::", 32], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]
 ]) BLOCKED.addSubnet(address, prefix, "ipv6");
 for (const entry of Object.values(os.networkInterfaces()).flat()) {
   if (entry?.address) BLOCKED.addAddress(entry.address, entry.family === "IPv6" ? "ipv6" : "ipv4");
@@ -144,8 +145,9 @@ function bodyOf(client, rest, length) {
  * }} GatewayMeter
  */
 /**
- * A meter's answer for a chunk: null, all of it passes; else how much of it does, and why the connections end.
- * @typedef {{ passes: number, ended: string } | null} GatewayVerdict
+ * A meter's answer for a chunk: null, all of it passes; else how much of it does, and why the connections end (`key`:
+ * "day", the home's day spent, the default; or "uncounted", the day can't be counted right now).
+ * @typedef {{ passes: number, ended: string, key?: "day" | "uncounted" } | null} GatewayVerdict
  */
 
 /** What a command's gateway says when the command passes what one command may receive or send (D-127). */
@@ -246,8 +248,8 @@ export async function startGateway({
     remember(key, message);
     for (const pair of open) {
       pair.upstream.destroy();
-      // The home's day counted what each connection was let through: it reaches the program, then the connection ends.
-      if (key === "day" && pair.received) {
+      // The meter counted what each connection was let through: it reaches the program, then the connection ends.
+      if ((key === "day" || key === "uncounted") && pair.received) {
         pair.client.once("finish", () => pair.client.destroy());
         pair.received.end();
       } else {
@@ -269,7 +271,7 @@ export async function startGateway({
       if (now.ended) return passes;
       if (limits && way === "received" && now.received > limits.commandIn) endAll("in", PASSED.in(limits.commandIn));
       else if (limits && way === "sent" && now.sent > limits.commandOut) endAll("out", PASSED.out(limits.commandOut));
-      else if (verdict) endAll("day", verdict.ended);
+      else if (verdict) endAll(verdict.key || "day", verdict.ended);
       return passes;
     };
     return Promise.resolve(meter ? meter.add(way === "received" ? chunk.length : 0, way === "sent" ? chunk.length : 0) : null).then(settle);
@@ -332,8 +334,12 @@ export async function startGateway({
       head = Buffer.concat([head, chunk]);
       const end = head.indexOf("\r\n\r\n");
       if (end < 0) {
-        if (head.length > HEAD_LIMIT) refuse(client, "431 Request Header Fields Too Large", "Too large.");
-        return;
+        if (head.length <= HEAD_LIMIT) return;
+        // Nothing more of it is read or kept: the answer goes, then the connection, however much the program still sends.
+        client.off("data", onData);
+        head = Buffer.alloc(0);
+        client.once("finish", () => client.destroy());
+        return refuse(client, "431 Request Header Fields Too Large", "Too large.");
       }
       client.off("data", onData);
       client.pause();

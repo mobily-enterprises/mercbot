@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import http from "node:http";
 import test from "node:test";
 import { registerRoutes as registerAppsRoutes } from "../../packages/apps/src/server/registerRoutes.js";
@@ -230,4 +230,117 @@ test("GET /api/w/:workspaceSlug/bot-events sends the page the home's apps news a
   while (!text.includes("event: apps")) await once(response, "data");
   assert.equal(text, ': connected\n\nevent: apps\ndata: {"slug":"notes","liveVersionId":"9"}\n\n');
   client.destroy();
+});
+
+// Each stream holds subscriptions and a keep-alive while its page is open, so one person keeps a few open on a server
+// (one a page), 8 at most, as apps-events does: one more is refused 429 while they are open, and closing one makes room.
+const CAPPED = [
+  [STREAMS[0], { error: "You have 8 pages open on this home's chats: close one, then reload this page.", code: "bots_events_too_many" }],
+  [STREAMS[2], { error: "You have 8 computers' screens open in this home: close one, then reload this page.", code: "computer_streams_too_many" }]
+];
+for (const [stream, busy] of CAPPED) {
+  test(`one person's ${stream.route} streams past the most a server keeps are refused until one closes`, async (t) => {
+    t.mock.method(globalThis, "setInterval", () => ({}));
+    t.mock.method(globalThis, "clearInterval", () => {});
+    const open = new Set();
+    const notices = {
+      subscribe: () => {
+        const subscription = {};
+        open.add(subscription);
+        return () => open.delete(subscription);
+      },
+      onMissed: () => () => {}
+    };
+    const handler = registeredRoutes((http) => stream.register(http, { notices, streams: new Set() })).get(stream.route).handler;
+    /** Person `userId` of home 3 opens a stream: its page (`raw`, which closes it) and what it was answered. */
+    const page = async (userId) => {
+      const raw = Object.assign(new EventEmitter(), { destroyed: false });
+      const answered = { status: 200, body: null };
+      const res = { writableEnded: false, writeHead: () => {}, write: () => {} };
+      const reply = { raw: res, hijack() {}, code(status) { answered.status = status; return reply; }, send(body) { answered.body = body; return reply; } };
+      await handler({ ...requestOf(raw), user: { id: userId } }, reply);
+      return { raw, answered };
+    };
+    const kims = [];
+    for (let at = 0; at < 8; at += 1) kims.push(await page("7"));
+    assert.deepEqual(kims.map(({ answered }) => answered.status), Array(8).fill(200));
+    const subscribed = open.size;
+    assert.deepEqual((await page("7")).answered, { status: 429, body: busy });
+    assert.equal(open.size, subscribed, "the refused stream subscribes to nothing");
+    assert.equal((await page("8")).answered.status, 200, "another person's stream is theirs to open");
+    kims[0].raw.emit("close");
+    assert.equal((await page("7")).answered.status, 200, "a closed page makes room");
+    assert.equal((await page("7")).answered.status, 429);
+  });
+}
+
+// A bot-events stream that fails as it starts (its page gone, so the first write throws) gives its place back: eight such
+// never keep the person's next page out.
+test("a bot-events stream that fails before it starts gives its place back and holds nothing", async (t) => {
+  t.mock.method(globalThis, "setInterval", () => ({}));
+  t.mock.method(globalThis, "clearInterval", () => {});
+  const subscribed = new Set();
+  const notices = {
+    subscribe: () => {
+      const subscription = {};
+      subscribed.add(subscription);
+      return () => subscribed.delete(subscription);
+    },
+    onMissed: () => () => {}
+  };
+  const handler = registeredRoutes((http) => STREAMS[0].register(http, { notices, streams: new Set() })).get(STREAMS[0].route).handler;
+  /** A page of person 7 opening the stream, its socket already gone when `failing`: what it was answered. */
+  const page = async ({ failing = false } = {}) => {
+    const raw = Object.assign(new EventEmitter(), { destroyed: false });
+    const answered = { status: 200 };
+    const res = {
+      writableEnded: false,
+      writeHead: () => {},
+      write: () => {
+        if (failing) throw new Error("write after end");
+      }
+    };
+    const reply = { raw: res, hijack() {}, code(status) { answered.status = status; return reply; }, send() { return reply; } };
+    await handler(requestOf(raw), reply);
+    return answered;
+  };
+  for (let at = 0; at < 8; at += 1) await assert.rejects(page({ failing: true }), { message: "write after end" });
+  assert.equal(subscribed.size, 0, "a stream that never started holds no subscription");
+  assert.equal((await page()).status, 200, "the failed ones gave their places back");
+});
+
+// A computer's stream that fails as it starts (its page gone, so writing its head throws) gives its place back, as
+// bot-events does: eight such never keep the person's next screen out.
+test("a computer's stream that fails before it starts gives its place back and holds nothing", async (t) => {
+  t.mock.method(globalThis, "setInterval", () => ({}));
+  t.mock.method(globalThis, "clearInterval", () => {});
+  const subscribed = new Set();
+  const notices = {
+    subscribe: () => {
+      const subscription = {};
+      subscribed.add(subscription);
+      return () => subscribed.delete(subscription);
+    },
+    onMissed: () => () => {}
+  };
+  const streams = new Set();
+  const handler = registeredRoutes((http) => STREAMS[2].register(http, { notices, streams })).get(STREAMS[2].route).handler;
+  /** A page of person 7 opening the stream, its socket already gone when `failing`: what it was answered. */
+  const page = async ({ failing = false } = {}) => {
+    const raw = Object.assign(new EventEmitter(), { destroyed: false });
+    const answered = { status: 200 };
+    const res = {
+      writableEnded: false,
+      writeHead: () => {
+        if (failing) throw new Error("write after end");
+      },
+      write: () => {}
+    };
+    const reply = { raw: res, hijack() {}, code(status) { answered.status = status; return reply; }, send() { return reply; } };
+    await handler(requestOf(raw), reply);
+    return answered;
+  };
+  for (let at = 0; at < 8; at += 1) await assert.rejects(page({ failing: true }), { message: "write after end" });
+  assert.deepEqual({ subscribed: subscribed.size, streams: streams.size }, { subscribed: 0, streams: 0 }, "a stream that never started holds nothing");
+  assert.equal((await page()).status, 200, "the failed ones gave their places back");
 });

@@ -7,7 +7,8 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // Routines as people see and switch them (D-112, R11, R4): a chat's routines, a bot's in the chats the viewer can open
-// and no others, paused or deleted by anyone who can open their chat, resumed only by the person each runs as.
+// and no others, paused by anyone who can open their chat, resumed only by the person each runs as, and deleted only by
+// them or the home's owners and admins.
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -49,8 +50,9 @@ test("a chat lists its routines; a bot's card lists them in the chats the viewer
   assert.deepEqual(inKitchen.map((routine) => routine.id), [menu]);
   assert.deepEqual(inKitchen[0], {
     id: menu, name: "Weekly menu", schedule: "Sundays at 5pm", enabled: false, once: false, failures: 3, nextRunAt: null, lastRunAt: null,
-    botId: chef, chatId: kitchenChat.id, chatTitle: "Kitchen", madeBy: anna, waitingForBot: false, canResume: false
-  }, "Ben sees it, and can't resume Anna's routine");
+    botId: chef, chatId: kitchenChat.id, chatTitle: "Kitchen", madeBy: anna, waitingForBot: false, canResume: false, canDelete: false
+  }, "Ben sees it, and can't resume or delete Anna's routine");
+  assert.equal((await kit.routines.routinesIn(kitchenChat.id, as("anna"))).routines[0].canDelete, true, "Anna, its maker, deletes it");
   await assert.rejects(kit.routines.routinesIn(secret.id, as("ben")), { statusCode: 404 }, "a private chat he can't open");
 
   const forAnna = (await kit.routines.routinesOf(chef, as("anna"))).routines;
@@ -64,7 +66,7 @@ test("a chat lists its routines; a bot's card lists them in the chats the viewer
   assert.equal(ben, forBen[1].madeBy);
 });
 
-test("anyone who can open its chat pauses or deletes a routine; only the person it runs as resumes it", async (context) => {
+test("anyone who can open its chat pauses a routine; only the person it runs as resumes it, and they or an owner delete it", async (context) => {
   const { kit, as, chef, menu, party, shopping } = await kitchen(context);
 
   await assert.rejects(kit.routines.switchRoutine(menu, "yes", as("ben")), { statusCode: 400, code: "bots_routine_enabled" });
@@ -95,7 +97,9 @@ test("anyone who can open its chat pauses or deletes a routine; only the person 
 
   await assert.rejects(kit.routines.deleteRoutine(party, as("ben")), { statusCode: 404 });
   await assert.rejects(kit.routines.deleteRoutine(shopping, as("anna")), { statusCode: 404 });
-  assert.deepEqual(await kit.routines.deleteRoutine(menu, as("ben")), { deleted: menu }, "anyone who can open its chat deletes it");
+  await assert.rejects(kit.routines.deleteRoutine(menu, as("ben")), { statusCode: 403, code: "bots_routine_delete_forbidden" }, "Ben can't delete Anna's");
+  assert.ok(await knex("bot_routines").where({ id: menu }).first(), "Anna's routine is still there");
+  assert.deepEqual(await kit.routines.deleteRoutine(menu, as("anna")), { deleted: menu }, "its maker, an owner, deletes it");
   assert.deepEqual(await kit.routines.deleteRoutine(shopping, as("ben")), { deleted: shopping });
   assert.equal(await knex("bot_routines").where({ id: shopping }).first(), undefined);
 });

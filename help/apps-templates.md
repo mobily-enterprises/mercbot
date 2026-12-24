@@ -36,14 +36,14 @@ Each ready-made app is listed once, under the kind of use it's mainly for.
 | **Health and safety incidents** | Report injuries, near misses and hazards in a minute, then follow each one through to closed. | Small business |
 | **Hiring pipeline** | Candidates for each role and how far they've got. | Small business |
 | **IT helpdesk** | People report what's broken; each ticket goes from New to Resolved, with its priority and who's on it. | Small business |
-| **Leave requests** | People ask for time off; someone approves or declines it. | Small business |
+| **Leave requests** | People ask for time off; someone approves or declines it. Everyone in the home sees the requests, sick leave included, until an owner or admin narrows who can see them. | Small business |
 | **Meeting notes and actions** | Each meeting's agenda, notes and decisions, with the actions agreed and who owns them. | Small business |
-| **New starter onboarding** | Each new starter's checklist, from before day one to the end of the first month, and who does each step. | Small business |
+| **New starter onboarding** | Each new starter's checklist, from before day one to the end of the first month, and who does each step. Everyone in the home sees the starters and their steps, until an owner or admin narrows who can see them. | Small business |
 | **Policies and reviews** | The organisation's policies, who owns each one, its current document and when it's next due for review. | Small business |
 | **Projects** | Projects on a timeline, by status, each with its milestones, budget and health. | Small business |
 | **Purchase requests** | Ask to buy something, with a quote; it's approved, ordered and received, and big spends stand out. | Small business |
 | **Room bookings** | Meeting rooms and who has booked them, on a week calendar you can drag bookings around on. | Small business |
-| **Staff records** | A staff directory for everyone, with salaries and private details in a table of their own, which everyone in the home sees until an owner or admin makes it private. | Small business |
+| **Staff records** | A staff directory for everyone, with salaries and private details in a table of their own, which only the home's owners and admins see unless one of them lets more people in. | Small business |
 | **Staff rota** | Shifts on a week calendar and in each person's lane; drag one to move it, and see who's on today. | Small business |
 | **Timesheets** | Log hours by client and project; see this week's hours by person and what's billable. | Small business |
 | **To-dos** | Named lists of to-dos, by department and person: who does what, by when, and what's overdue. | Small business, Family, Personal |
@@ -151,7 +151,7 @@ Many ready-made apps come with the bot, made from one of Mercbot's templates, th
 | New starter onboarding | Doorstep |
 | Meeting notes and actions | Minute Hand |
 
-A bot keeps its records in its app's tables, so what it does shows in the app and what you do in the app is what it reads: Sweep's rota is the Chores and points app's chores, Streak logs each habit's tick in the Habit tracker, Nest Egg puts each transaction from your statements in the Budget app, against each category's monthly limit, and Shortlist's job openings are the Hiring pipeline's **Roles**. Where the app has no place for something the bot keeps, it has a table of its own beside the app's: Nest Egg's savings goals, and Docket's bills and receipts (Quotes and invoices keeps the invoices you send).
+A bot keeps its records in its app's tables, so what it does shows in the app and what you do in the app is what it reads: Sweep's rota is the Chores and points app's chores, Streak logs each habit's tick in the Habit tracker, and Shortlist's job openings are the Hiring pipeline's **Roles**. Where the app has no place for something the bot keeps, it has a table of its own beside the app's: Docket's bills and receipts (Quotes and invoices keeps the invoices you send). Nest Egg keeps your own money apart: your categories, transactions and savings goals are in tables of its own, each person's own, so no one else in the home sees them, and the Budget app stays the household's.
 
 The other ready-made apps use your home's main bot. An app gets its bot when it's updated to a version that brings one, and any further bot its ready-made app now comes with, and the app's **Activity** says so for each bot your home didn't have ("Contact form now comes with Porchlight"). The bot introduces itself as it joins each person's chat with the app.
 

@@ -133,7 +133,7 @@ test("upgrade ids are unique and never reused, each has a note, and there are at
   assert.deepEqual(upgradesProblems(many), ['Template "pantry": its upgrades are a list of at most 20.']);
   const long = one(...Array.from({ length: STEPS_MAX + 1 }, () => fill()));
   assert.deepEqual(upgradesProblems(long), ['Template "pantry", upgrade "one", its steps are a list of 1 to 5.']);
-  assert.deepEqual(upgradesProblems(one({ fill: fill().fill, copy: {} })), ['Template "pantry", upgrade "one", step 1: a step is { "fill": { … } }, { "copy": { … } }, { "own": { … } } or { "optional": { … } }.']);
+  assert.deepEqual(upgradesProblems(one({ fill: fill().fill, copy: {} })), ['Template "pantry", upgrade "one", step 1: a step is { "fill": { … } }, { "copy": { … } }, { "own": { … } }, { "optional": { … } } or { "clear": { … } }.']);
 });
 
 test("a template's upgrades are part of its version only when it has some, and an app runs those it hasn't", () => {
@@ -180,6 +180,30 @@ test("an optional step makes a field the template no longer requires optional, a
   assert.deepEqual(upgradesProblems(relaxed({ required: true })), [`${at}an optional step has no "required".`]);
   assert.equal(stepWords({ optional: { table: "pantry_notes", field: "text" } }), "make pantry_notes' text optional");
   assert.deepEqual(ownCopy(relaxed(), 2).upgrades[0].steps, [{ optional: { table: "pantry_notes_copy_2", field: "text" } }]);
+});
+
+// A value an earlier version kept that the new one wants nowhere (the old Calendar's channel secrets): a clear step
+// empties optional fields of the template's own table, never a required, worked-out or linking one, nor a shared table's.
+test("a clear step empties optional fields of a template's own table, and nothing else", () => {
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_things", fields: ["where", "count", "code"] } })), []);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_things", fields: ["name"] } })), [`${at}name is required, so an upgrade can't empty it.`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_notes", fields: ["thing"] } })), [`${at}thing is a link field, which a clear doesn't empty.`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_mine", fields: ["whose"] } })), [`${at}whose is worked out by the app, so an upgrade can't empty it.`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_things", fields: ["colour"] } })), [`${at}pantry_things has no field "colour".`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_things", fields: [] } })), [`${at}a clear empties a list of 1 to 10 fields, each once.`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_things", fields: ["where", "where"] } })), [`${at}a clear empties a list of 1 to 10 fields, each once.`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "contacts", fields: ["notes"] } })), [`${at}Contacts isn't one of this template's tables, so its upgrades can't change it.`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "list_items", fields: ["notes"] } })), [`${at}List items is a table the home's apps share: its records are the home's, never one app's update to empty.`]);
+  assert.deepEqual(upgradesProblems(one({ clear: { table: "pantry_things", fields: ["where"], where: "=name != ''" } })), [`${at}a clear has no "where".`]);
+  assert.equal(stepWords({ clear: { table: "pantry_things", fields: ["where", "count"] } }), "empty pantry_things' where, count");
+  assert.deepEqual(ownCopy(one({ clear: { table: "pantry_things", fields: ["where"] } }), 2).upgrades[0].steps, [{ clear: { table: "pantry_things_copy_2", fields: ["where"] } }]);
+});
+
+// The old Calendar's own table kept each calendar's channel secret and sync positions, which its update emptied.
+test("the Calendar's update empties its old calendars' channel secrets and sync positions", () => {
+  const calendar = TEMPLATES.find((entry) => entry.key === "calendar");
+  assert.deepEqual(calendar.upgrades.map((upgrade) => upgrade.id), ["calendar-layer", "old-calendars-secrets"]);
+  assert.deepEqual(calendar.upgrades[1].steps, [{ clear: { table: "cal_calendars", fields: ["channel_token", "sync_token", "page_token"] } }]);
 });
 
 // Journal and Workouts read as each person's own, and are (the review's Q20): new apps make their tables personal, and an

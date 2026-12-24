@@ -47,7 +47,7 @@ test("a long page is read a part at a time, and the bot reads on from where a pa
 
 // A page asking "Leave site?" (something typed and not saved there) doesn't hold up the computer going to sleep: Chrome
 // closes (Puppeteer's close skips the page's beforeunload), and its profile, the tabs with it, is saved for the next
-// wake. Production showed the dialog during a deploy (1 Dec), which this doesn't reproduce: a guard, not its cause.
+// wake. The dialog was seen during a deploy (1 Dec), which this doesn't reproduce: a guard, not its cause.
 // Nothing answers a dialog here, so one that came up would hold the sleep until the test's own time limit.
 test("a page asking \"Leave site?\" doesn't stop the computer sleeping, and its tabs are saved", { skip: missing || false }, async (context) => {
   const site = await standInSite(context);

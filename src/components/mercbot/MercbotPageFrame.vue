@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { watchElementVisible } from "@/browser.js";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import { saidByServer } from "./accountApi.js";
 import { pagesApi } from "./filesApi.js";
 import { readPageMessage } from "./pageMessages.js";
@@ -10,7 +10,8 @@ import { readPageMessage } from "./pageMessages.js";
 // allow-same-origin, so it has no origin of its own, and credentialless, so nothing it loads carries
 // the person's cookies. It talks to Mercbot only through its helper's messages, each checked here:
 // sent by this frame, from no origin ("null"), and of exactly one known shape. A link it asks for opens
-// in a new tab, and an app (the doorway) is handed to the viewer, only right after the person clicked.
+// in a new tab, and an app (the doorway) is handed to the viewer, only over its helper's line and right after the
+// helper said the person pressed in the page.
 // `preview` is a card's look at its top: loaded once in sight, never answered. A page in a chat's folder is reached
 // through that chat (`chatId`); null for one in the bot's or the home's folder seen outside a chat.
 const props = defineProps({
@@ -44,19 +45,52 @@ async function load() {
   }
 }
 
-// Something the person just did inside the page (a click or a key) lets it open a link or an app:
-// the page has the focus, so the click was in it, not the one in Mercbot that opened the page, and
-// the click is still fresh.
-const justActed = () => document.activeElement === frame.value && (!navigator.userActivation || navigator.userActivation.isActive);
+// The helper's own line (a MessagePort): handed over in the page's first message, before the page's own scripts run, so
+// only the helper holds its other end. It is taken once for each frame: a document the page then loads in its frame
+// gets none. Over it the helper says each click or key the person really pressed in the page (`pressed`), which no
+// script can make, and asks for links and apps.
+const PRESS_MS = 5000;
+let line = null;
+let lineFrame = null;
+let pressedAt = Number.NEGATIVE_INFINITY;
+
+function dropLine() {
+  if (line) {
+    line.onmessage = null;
+    line.close();
+  }
+  line = null;
+}
+
+function takeLine(port) {
+  if (!port || lineFrame === frame.value) return;
+  dropLine();
+  lineFrame = frame.value;
+  line = port;
+  pressedAt = Number.NEGATIVE_INFINITY;
+  port.onmessage = (event) => onLine(readPageMessage(event.data));
+}
+
+// Something the person just did inside the page (a click or a key) lets it open a link or an app: the helper said they
+// pressed in it a moment ago, the page has the focus, and the browser still counts the press as fresh. The click in
+// Mercbot that opened the page is none of these to the helper, however the page takes the focus as it loads.
+const justActed = () => Date.now() - pressedAt < PRESS_MS && document.activeElement === frame.value &&
+  (!navigator.userActivation || navigator.userActivation.isActive);
+
+function onLine(message) {
+  if (!message || props.preview) return;
+  if (message.kind === "pressed") pressedAt = Date.now();
+  else if (message.kind === "link" && justActed()) window.open(message.href, "_blank", "noopener,noreferrer");
+  else if (message.kind === "open-app" && justActed()) emit("open-app", message);
+}
 
 function onMessage(event) {
   if (props.preview || !frame.value || event.source !== frame.value.contentWindow || event.origin !== "null") return;
   const message = readPageMessage(event.data);
   if (!message) return;
-  if (message.kind === "height") height.value = message.height;
+  if (message.kind === "line") takeLine(event.ports?.[0]);
+  else if (message.kind === "height") height.value = message.height;
   else if (message.kind === "ticks") pagesApi.tick(props.botId, props.path, message.items, props.chatId).catch((error) => emit("failure", error));
-  else if (message.kind === "link" && justActed()) window.open(message.href, "_blank", "noopener,noreferrer");
-  else if (message.kind === "open-app" && justActed()) emit("open-app", message);
 }
 
 let stopWatching = () => {};
@@ -74,6 +108,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   window.removeEventListener("message", onMessage);
+  dropLine();
   stopWatching();
 });
 watch(() => [props.botId, props.chatId, props.path], () => {

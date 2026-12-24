@@ -12,7 +12,8 @@ import { sizeText } from "./gateway.js";
 // connection; as it closes it gives back what it took and didn't use. A bot's connections are taken from its
 // minute a few at a time (LEASE_MOST at most), and what a gateway took but didn't use goes back when it closes. A
 // write that fails is tried again after a pause, FLUSH_MS and twice as long each time up to RETRY_MOST_MS, never at
-// once: a database that refuses isn't asked again with every chunk.
+// once: a database that refuses isn't asked again with every chunk. While the database can't give a share, a gateway
+// lets through one share of its own at most, then refuses (uncountedMessage) until a share is taken again.
 
 const MB = 1024 ** 2;
 const MINUTE_MS = 60 * 1000;
@@ -96,6 +97,16 @@ export function minuteMessage(perMinute, at) {
   const seconds = Math.max(1, Math.ceil((MINUTE_MS - (at.getTime() % MINUTE_MS)) / 1000));
   return `Mercbot's gateway refused a connection: slow down. This bot opened ${perMinute} new internet connections ` +
     `this minute, the most a bot may; try again in ${seconds} s.`;
+}
+
+/**
+ * What a bot is told when its home's day can't be taken from (the database refuses) and its gateway's own share is
+ * spent: why a connection was refused, or why its connections ended.
+ * @param {"refused" | "ended"} how
+ */
+export function uncountedMessage(how) {
+  const what = how === "ended" ? "ended this command's internet connections" : "refused a connection";
+  return `Mercbot's gateway ${what}: Mercbot can't count this home's internet right now. Try again in a few minutes.`;
 }
 
 /**
@@ -191,9 +202,10 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
 
   /**
    * One gateway's meter (gateway.js): a command's, or a computer's session's, for a bot (`botId`, whose minute its
-   * connections are taken from) in a home. A failed read or write is said and the work goes on: a gateway never
-   * refuses for the database (a share it couldn't take is its own), and what it couldn't write is written next time,
-   * after a pause that doubles while its writes keep failing.
+   * connections are taken from) in a home. A failed read or write is said: a share it couldn't take is its own, once
+   * (its first such share), and past it the gateway refuses new connections and ends its open ones until the database
+   * gives a share again; what it couldn't write is written next time, after a pause that doubles while its writes keep
+   * failing.
    * @param {{ workspaceId: string | number, botId?: string | number | null }} owner
    */
   function forGateway({ workspaceId, botId = null }) {
@@ -213,6 +225,9 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
     let share = { day: "", left: 0, over: 0, own: 0 };
     let taking = null;
     let spentOn = "";
+    // Whether it has had its one share of its own, and whether the last take failed past it.
+    let hadOwn = false;
+    let uncounted = false;
     // The connections taken from the bot's minute: how many are left and how many were taken last; the minute
     // refused, until it ends.
     let lease = { minute: -1, left: 0, size: 0 };
@@ -265,9 +280,16 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
     /** Takes another share of `day`, one at a time however many connections wait for it. */
     function takeShare(day) {
       taking ??= takeFromDay(home, day, SHARE_BYTES).catch((error) => {
-        console.warn(`Taking from home ${home}'s internet day failed; its connections go on: ${error?.message}`);
+        if (hadOwn) {
+          console.warn(`Taking from home ${home}'s internet day failed again; its gateway refuses until it can: ${error?.message}`);
+          return { got: 0, over: 0, failed: true };
+        }
+        hadOwn = true;
+        console.warn(`Taking from home ${home}'s internet day failed; its gateway goes on with one share of its own: ${error?.message}`);
         return { got: SHARE_BYTES, over: 0, own: SHARE_BYTES };
-      }).then(({ got, over, own = 0 }) => {
+      }).then(({ got, over, own = 0, failed = false }) => {
+        uncounted = failed;
+        if (failed) return;
         if (share.day !== day) share = { day, left: 0, over: 0, own: 0 };
         share.left += got;
         share.over += over;
@@ -279,9 +301,15 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       return taking;
     }
 
-    /** Whether `bytes` may pass from today's share, taking more of the day until they may or it's spent. */
+    /**
+     * Whether `bytes` may pass from today's share, taking more of the day until they may, it's spent or it can't be
+     * taken from (`uncounted`).
+     */
     async function cover(day, bytes) {
-      while (spentOn !== day && !(share.day === day && share.left >= bytes)) await takeShare(day);
+      while (spentOn !== day && !(share.day === day && share.left >= bytes)) {
+        await takeShare(day);
+        if (uncounted) break;
+      }
       return share.day === day && share.left >= bytes;
     }
 
@@ -298,7 +326,11 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       async connection() {
         const at = now();
         const day = dayOf(at);
-        if (!(await cover(day, 1))) return { status: "403 Forbidden", key: "day", message: dayMessage(limits.homeDay, at, "refused") };
+        if (!(await cover(day, 1))) {
+          return uncounted
+            ? { status: "503 Service Unavailable", key: "uncounted", message: uncountedMessage("refused") }
+            : { status: "403 Forbidden", key: "day", message: dayMessage(limits.homeDay, at, "refused") };
+        }
         if (bot) {
           const minute = Math.floor(at.getTime() / MINUTE_MS);
           if (refusedIn === minute) return minuteRefusal(at);
@@ -326,8 +358,9 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       },
       /**
        * A chunk one way (`bytesIn` received or `bytesOut` sent), before it passes: null when all of it may, now; else
-       * `{ passes, ended }`, how much of it may (what's left of the home's day) and why the connections end, or a
-       * promise of either while more of the day is taken.
+       * `{ passes, ended, key }`, how much of it may (what's left of the home's day, or of the gateway's own share) and
+       * why the connections end ("day", or "uncounted" when the day can't be taken from), or a promise of either while
+       * more of the day is taken.
        */
       add(bytesIn, bytesOut) {
         const day = dayOf(now());
@@ -343,7 +376,9 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
           }
           const passes = share.day === day ? Math.max(0, share.left) : 0;
           pass(bytesIn && passes, bytesOut && passes);
-          return { passes, ended: dayMessage(limits.homeDay, now(), "ended") };
+          return uncounted
+            ? { passes, ended: uncountedMessage("ended"), key: "uncounted" }
+            : { passes, ended: dayMessage(limits.homeDay, now(), "ended"), key: "day" };
         });
       },
       /**

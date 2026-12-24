@@ -16,8 +16,8 @@ import { inputOnce } from "./toolInputs.js";
 export const DRIVES = { "google-drive": google, onedrive: microsoft };
 const DRIVE_NAME = "Google Drive or OneDrive";
 
-const drive = ({ integrations, reach, call, skip }, account) =>
-  connectedKey({ integrations, reach, call, skip }, Object.keys(DRIVES), DRIVE_NAME, account);
+const drive = ({ integrations, reach, call, skip, changes = false, writer }, account) =>
+  connectedKey({ integrations, reach, call, skip, changes, writer }, Object.keys(DRIVES), DRIVE_NAME, account);
 const where = (folder) => (folder ? ` in ${folder}` : " at the top of the drive");
 // Where a moved file goes.
 const into = (folder) => (folder ? ` into ${folder}` : " to the top of the drive");
@@ -65,6 +65,8 @@ const CHANGES = {
   },
   share: {
     reversible: (args) => args.personAsked,
+    // Asked by the person only when their words name the address it's shared with (botTools.js turnSays).
+    named: (args) => [args.email],
     say: ({ file, email, role }) => `share "${file}" with ${email} (${role || "view"})`,
     // Someone new can open the file, and Google or Microsoft emails them unless told not to.
     sends: ({ file, email, role = "view", notify = true }) => ({
@@ -90,6 +92,7 @@ const COMMENTS = {
 export const DRIVE_ACTIONS = {
   ...Object.fromEntries(Object.entries(CHANGES).map(([name, spec]) => [`drive_change.${name}`, {
     reversible: spec.reversible,
+    ...(spec.named ? { named: spec.named } : {}),
     describe: (args) => `${spec.say(args)} in the person's drive`,
     question: (args) => `Shall I ${spec.say(args)}?`,
     async run(context, args) {
@@ -113,6 +116,9 @@ export const DRIVE_ACTIONS = {
   }])),
   ...Object.fromEntries(Object.entries(COMMENTS).map(([name, spec]) => [`drive_comments.${name}`, {
     reversible: (args) => args.personAsked,
+    // A comment goes to everyone the file is shared with, under the person's name, and names no one the person's words
+    // could: never asked by the model's word alone (botTools.js turnSays).
+    named: () => [],
     describe: (args) => `${spec.say(args)} as the person`,
     question: (args) => `Shall I ${spec.say(args)}?`,
     async run(context, args) {

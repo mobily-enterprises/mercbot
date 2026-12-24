@@ -41,6 +41,24 @@ const hasCome = (field) => ({
   }
 });
 
+/** How often the layers' schedule brings a linked calendar or book up to date when no notice says it changed (D-254). */
+export const LAYER_TURN_SECONDS = 15 * 60;
+
+/**
+ * A link whose turn a calendar's notice may bring forward (`floor`, seconds; layerSchedule.js `notice`): its turn not
+ * come yet, and its last turn, which put the next one LAYER_TURN_SECONDS on, at least `floor` seconds ago, on the
+ * database's clock. A turn further on than the schedule's own may be. So notices bring a calendar's turn forward once a
+ * `floor` at most, however many come.
+ */
+const turnForwardable = (field) => ({
+  type: "integer",
+  applyFilter(query, floor, { column }) {
+    query.whereRaw("?? > now()", [column(field)]).where((either) => either
+      .whereRaw("?? <= now() + make_interval(secs => ?)", [column(field), LAYER_TURN_SECONDS - Number(floor)])
+      .orWhereRaw("?? > now() + make_interval(secs => ?)", [column(field), LAYER_TURN_SECONDS]));
+  }
+});
+
 /** A lease that is free (`free: true`): none, or ended, on the database's clock. */
 const leaseFree = (field) => ({
   type: "boolean",
@@ -265,6 +283,18 @@ const auditSearch = Object.freeze({
       if (proposed) query.whereRaw("(??->>'proposed') IS NOT NULL", [column("changes")]);
     }
   },
+  // The entries that still hold a value for any of these fields (ids), as anything but [null, null]: those an upgrade's
+  // clear blanks (dataUpgrades.js), with tableId on ix_audit_events_watch.
+  holdsAny: {
+    type: "array",
+    items: { type: "string" },
+    applyFilter(query, fieldIds, { column }) {
+      query.whereRaw(
+        "exists (select 1 from jsonb_array_elements_text(?::jsonb) as held(id) where coalesce(?? -> held.id, '[null, null]'::jsonb) <> '[null, null]'::jsonb)",
+        [JSON.stringify(fieldIds), column("changes")]
+      );
+    }
+  },
   actorId: {
     type: "string",
     applyFilter(query, actorId, { column }) {
@@ -335,7 +365,7 @@ const PLATFORM_OWNS = Object.freeze([
     }
   },
   // The layers' schedule (layerSchedule.js): the links whose turn has come, by ix_layer_links_due.
-  { resource: layerLinkResource, searchSchema: { due: hasCome("nextSyncAt"), leaseFree: leaseFree("leaseUntil") } },
+  { resource: layerLinkResource, searchSchema: { due: hasCome("nextSyncAt"), leaseFree: leaseFree("leaseUntil"), turnForwardable: turnForwardable("nextSyncAt") } },
   // The homes the layers' schedule looks for links in (layerSchedule.js `adoptDue`): those whose look has come.
   { resource: layerHomeResource, searchSchema: { due: hasCome("nextLookAt") } },
   // An app's send counts by day (appSending.js): those past their days, removed, and a send's several kinds (whats)

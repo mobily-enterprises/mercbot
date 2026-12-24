@@ -2,7 +2,8 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publishIn } from "@local/notices/server/publishIn";
 import { isFileField } from "../shared/formulas.js";
 import { appBotOf } from "./appBots.js";
-import { personCallFor, personOf, refused } from "./scriptConnected.js";
+import { personCallFor, personOf } from "./scriptConnected.js";
+import { refused } from "./hostRefusal.js";
 
 // Bots and pictures for scripts (D-136): `ai.bots()`, `ai.work(...)` and `ai.picture(...)`, for a button's and a job's
 // scripts (a screen's would spend on every view), when the app's owners and admins allowed "AI: bots and pictures"

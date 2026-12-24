@@ -4,7 +4,8 @@ import { calculatedFormulas, isCalculated, storedFieldIds } from "../shared/calc
 import { copiedLinkField } from "../shared/bodges.js";
 import { fieldsIn } from "../shared/definitions.js";
 import { BUILT_IN_FUNCTIONS, celSchema, evaluateFormula, formulaValue, isFileField, isFormula, isTimeZone } from "../shared/formulas.js";
-import { ScriptError, runFunction } from "../shared/sandbox.js";
+import { runFunction } from "../shared/sandbox.js";
+import { HostRefusal, refused } from "./hostRefusal.js";
 import { EVERY_GROUPS, everyOf, everyProblem } from "../shared/rhythm.js";
 import { JOB_EVERY } from "../shared/schedules.js";
 import { orderStops } from "../shared/route.js";
@@ -147,12 +148,12 @@ function totalsUnsaid(code) {
  * @returns {{ all: boolean, page: number | null }}
  */
 export function totalsPaging(options) {
-  if (options.all !== undefined && options.all !== true && options.all !== false) throw new ScriptError("records.totals: all is true, for every group.");
+  if (options.all !== undefined && options.all !== true && options.all !== false) throw refused("records.totals: all is true, for every group.");
   if (options.page !== undefined && !(Number.isInteger(options.page) && options.page >= 1)) {
-    throw new ScriptError(`records.totals: page is 1, 2, …, each ${TOTALS_GROUPS} groups, the largest first.`);
+    throw refused(`records.totals: page is 1, 2, …, each ${TOTALS_GROUPS} groups, the largest first.`);
   }
   if (options.all === true && options.page !== undefined) {
-    throw new ScriptError("records.totals takes all: true for every group, or page: 1, 2, … for one page of them, not both.");
+    throw refused("records.totals takes all: true for every group, or page: 1, 2, … for one page of them, not both.");
   }
   return { all: options.all === true, page: options.page ?? null };
 }
@@ -210,15 +211,15 @@ const textList = (value) => Array.isArray(value) && value.length <= 100 && value
  */
 export function checkQuery(table, options) {
   const extra = Object.keys(options).find((key) => !QUERY_SETTINGS.includes(key));
-  if (extra) throw new ScriptError(`records.query: "${extra}" isn't a setting of a query: it has ${QUERY_SETTINGS.join(", ")}, and only reads.`);
+  if (extra) throw refused(`records.query: "${extra}" isn't a setting of a query: it has ${QUERY_SETTINGS.join(", ")}, and only reads.`);
   if (options.every === undefined) {
-    throw new ScriptError("records.query needs every: { date, amount? }, how often each group runs out; records.totals counts and adds up.");
+    throw refused("records.query needs every: { date, amount? }, how often each group runs out; records.totals counts and adds up.");
   }
   if (!table.fields.some((field) => !field.obsolete && field.key === options.groupBy)) {
-    throw new ScriptError(`records.query: ${table.label} has no field "${options.groupBy}" to group by.`);
+    throw refused(`records.query: ${table.label} has no field "${options.groupBy}" to group by.`);
   }
   const wrong = everyProblem(table, options);
-  if (wrong) throw new ScriptError(`records.query: ${wrong[0]} ${wrong[1]}`);
+  if (wrong) throw refused(`records.query: ${wrong[0]} ${wrong[1]}`);
 }
 
 /** Whether a value given to a tool's input is of its type (D-164): a list holds at most 200 texts, numbers or yes/nos. */
@@ -252,9 +253,9 @@ export function toolInputProblems(tool, given) {
  */
 export function titlesAsked(table, options) {
   if (options?.titles === undefined || options.titles === false) return false;
-  if (options.titles !== true) throw new ScriptError("titles is true, for each link's record's title under titles, or left out.");
+  if (options.titles !== true) throw refused("titles is true, for each link's record's title under titles, or left out.");
   if (table.fields.some((field) => !field.obsolete && field.key === "titles")) {
-    throw new ScriptError(`${table.label} has a field called titles, so its links' titles can't come back under that name.`);
+    throw refused(`${table.label} has a field called titles, so its links' titles can't come back under that name.`);
   }
   return true;
 }
@@ -291,11 +292,11 @@ const linkTitlesOf = (table, titleOf) =>
 /** The where of records.list/totals: a formula over the table's fields, with `params` for values. */
 export function whereFor(table, where, params) {
   if (!where) return null;
-  if (!isFormula(where)) throw new ScriptError('where is a formula starting with "=", like "=stage == params.stage".');
+  if (!isFormula(where)) throw refused('where is a formula starting with "=", like "=stage == params.stage".');
   // A list the where reads is at most 100 texts (D-166); any other would be left out of params and read as missing.
   const badList = Object.entries(params || {}).find(([name, value]) =>
     Array.isArray(value) && !textList(value) && new RegExp(`\\bparams\\.${name.replace(/[^\w]/gu, "")}\\b`, "u").test(where));
-  if (badList) throw new ScriptError(`where: params.${badList[0]} is a list of at most 100 texts (ids are texts, as records give them).`);
+  if (badList) throw refused(`where: params.${badList[0]} is a list of at most 100 texts (ids are texts, as records give them).`);
   const clean = Object.fromEntries(
     Object.entries(params || {}).filter(([, value]) => ["string", "number", "boolean"].includes(typeof value) || textList(value))
   );
@@ -305,17 +306,17 @@ export function whereFor(table, where, params) {
   const keyToId = new Map([...storedFieldIds(table), ["id", "id"]]);
   try {
     const plan = compileWhere({ ...celSchema(table), ...variables }, where, { calculated: calculatedFormulas(table) });
-    if (!idsOnlyMatched(plan)) throw new ScriptError('where: a record\'s id is matched with ==, != or in, like "=id in params.ids" or "=id == params.id".');
+    if (!idsOnlyMatched(plan)) throw refused('where: a record\'s id is matched with ==, != or in, like "=id in params.ids" or "=id == params.id".');
     return { plan: planToIds(plan, keyToId), variables, values: { params: clean } };
   } catch (error) {
-    if (error instanceof ScriptError) throw error;
+    if (error instanceof HostRefusal) throw error;
     // A calculated number or money field made of arithmetic is worked out in the database (D-140); any other calculated
     // field the where names is why it can't run there, said alone, as a screen's filter says it (check.js).
     const calculated = fieldsIn(where, { bareTable: table.key })
       .map(([, name]) => table.fields.find((field) => !field.obsolete && field.key === name))
       .find((field) => isCalculated(field) && !["number", "money"].includes(field.type));
-    if (calculated) throw new ScriptError(`where: "${calculated.key}" is calculated, so it can't be filtered on: filter on the fields it's worked out from`);
-    throw new ScriptError(`where: ${error.message === "needs attention" ? "names a field this table doesn't have" : error.message}`);
+    if (calculated) throw refused(`where: "${calculated.key}" is calculated, so it can't be filtered on: filter on the fields it's worked out from`);
+    throw refused(`where: ${error.message === "needs attention" ? "names a field this table doesn't have" : error.message}`);
   }
 }
 

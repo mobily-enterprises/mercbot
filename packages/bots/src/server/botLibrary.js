@@ -57,16 +57,22 @@ export function createBotLibrary({ records, apps, files }) {
 
   /**
    * A bot's Library, its card's on Team: what it made in every chat the person can open, and nothing from the others.
-   * The newest made things, then the pinned ones older than those, so a pin never drops out of Pinned. Two reads. `older`
-   * says it left older things out, so the card never shows the newest as all the bot made.
+   * The newest made things, then the pinned ones older than those, so a pin never drops out of Pinned. `older` says it
+   * left older things out, so the card never shows the newest as all the bot made. Each entry's `inChat` says whether
+   * the person is one of the people of the chat it was made in, as pinning it or deleting a page needs (writableChat):
+   * someone reading a public room without joining it isn't. Three reads, whatever the chats: the newest, the older pins
+   * (only when there are older things) and the person's seats.
    */
   async function library(botId, options) {
     const bot = await bots.get(botId, options);
     const { rows: newest, more } = await messages.madePage(null, MADE_READ, options, { botId: bot.id });
-    if (!more) return { items: madeItems(newest), older: false };
-    const olderPinned = await messages.pinnedBefore(null, String(newest.at(-1).id), options, { botId: bot.id });
     const read = new Set(newest.map((message) => String(message.id)));
-    return { items: madeItems([...newest, ...olderPinned]).filter((item) => item.pinned || read.has(item.messageId)), older: true };
+    const items = more
+      ? madeItems([...newest, ...(await messages.pinnedBefore(null, String(newest.at(-1).id), options, { botId: bot.id }))])
+        .filter((item) => item.pinned || read.has(item.messageId))
+      : madeItems(newest);
+    const seated = await chats.seatedIn(items.map((item) => item.chatId), options);
+    return { items: items.map((item) => ({ ...item, inChat: seated.has(item.chatId) })), older: Boolean(more) };
   }
 
   /**
@@ -88,15 +94,22 @@ export function createBotLibrary({ records, apps, files }) {
     return message;
   }
 
-  /** The chat a made message is in, to change it from the Library: an archived one is refused (409). */
+  /**
+   * The chat a made message is in, to change it from the Library: an archived one is refused (409), and so is someone
+   * who can read it without being one of its people, a home member who hasn't joined a public room (403), as writing
+   * there is.
+   */
   async function writableChat(message, options) {
     const chat = await chats.get(message.conversation_id, options);
     if (chat.archived_at) throw archivedRefusal();
+    if (!(await chats.isPerson(chat.id, personOf(options), options))) {
+      throw new BotsError(403, "Join this room to change its Library.", { code: "bots_chat_join_first" });
+    }
     return chat;
   }
 
   /**
-   * A Library entry pinned or unpinned, by anyone who can open the chat it was made in, unless that chat is archived.
+   * A Library entry pinned or unpinned, by one of the people of the chat it was made in, unless that chat is archived.
    * Answers the Library.
    */
   async function pinItem(botId, { messageId, path, pinned } = {}, options) {
@@ -120,9 +133,9 @@ export function createBotLibrary({ records, apps, files }) {
   }
 
   /**
-   * Deleting a page from the Library, after the person confirmed, by anyone who can open the chat it was made in
-   * (never from an archived chat, 409): its file goes (one already gone is fine), with its versions and its link (D-74),
-   * and every card of it says it was deleted, wherever the same file shows: the home's shared folder is everyone's, the
+   * Deleting a page from the Library, after the person confirmed, by one of the people of the chat it was made in
+   * (never from an archived chat, 409; someone who reads a public room without joining it is refused, 403): its file
+   * goes (one already gone is fine), with its versions and its link (D-74), and every card of it says it was deleted, wherever the same file shows: the home's shared folder is everyone's, the
    * bot's folder the bot's in all its chats, and a chat's folder that chat's (R6). It's the person's own action, so the
    * chat's place reaches the bot's and the home's folders even from a private chat (D13). Answers the Library and the
    * cards in the page's chat.

@@ -120,7 +120,9 @@ test("a template's sample records that don't fit an existing table are skipped, 
   const { registry, options, ctx, install } = await installHome(context, "apps-tpl-sample");
   await registry.createTable(ctx.actor, { key: "candidates", fields: [{ key: "name", type: "text", required: true }, { key: "stage", type: "choice", choices: ["Open", "Closed"] }] }, options);
   const hiring = await install("hiring", { sample: true });
-  assert.equal(hiring.skipped, 2, "both sample candidates have a stage this table doesn't offer");
+  // Both sample candidates have a stage this table doesn't offer, and both sample roles are in Job openings, which the
+  // template keeps to the home's owners and admins (D-138, amended 2026-12-23): Pat, no owner here, adds neither.
+  assert.equal(hiring.skipped, 4, "both sample candidates, and both sample roles");
   // The template's stage moves name values this stage hasn't, so they never come (D-169's amendment of 2026-12-22), and
   // the install says what of the app doesn't fit: a candidate's page offers no moves, and the tests that press them.
   assert.deepEqual(hiring.errors, [

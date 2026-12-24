@@ -15,6 +15,9 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `packages/apps/src/server/layerSchedule.js`
 - `packages/apps/src/server/layerParts.js`
 - `packages/apps/src/server/appsRuntime.js`
+- `packages/apps/src/server/platformTables.js`
+- `packages/apps/src/server/registerRoutes.js`
+- `packages/account/src/server/workCheck.js`
 - `packages/apps/src/server/homeLayers.js`
 - `packages/apps/src/server/accountLayers.js`
 - `packages/apps/src/server/scriptLayers.js`
@@ -86,7 +89,9 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   `linkingOf`, `whileLinking`, a `layer_links` lease on the record id `linking:<sha256>`, which no record has), before
   the home's rows are looked at, and lets it go and takes it off the schedule once the calendar or book is made or taken
   up; two people linking the same one at once make one, and the second is refused: "This calendar is being linked by
-  someone else right now: try again in a moment." ("This address book …" likewise). A link made inside a script run's
+  someone else right now: try again in a moment." ("This address book …" likewise). A linked calendar keeps its colour
+  only as a #-code of 3, 6 or 8 hex digits, else none, as every member's picker draws it (`calendarSync.js` `link`), and
+  a feed linked by its link before is listed by the id made from it, never by the link, its secret. A link made inside a script run's
   transaction lets its claim go before the run commits, so a second link in that moment can still make a second one. A provider's change saves the record here before its version, so
   one the home refused is read again at the next sync.
 - One sync a link (D-15, `layerSchedule.js` `lease`; `layer_links.lease_until`/`lease_token`): every sync, whatever asks
@@ -141,11 +146,18 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - Schedule (D-254): `layer_links`, one row per linked calendar or book, synced every 15 minutes by the apps' background
   loop (its own part of `runDue`, beside the scripts' jobs) as the person who linked it, so a home's private events or
   contacts are theirs to keep; a new link's first turn is 15 minutes on, so another server's loop can't read it before
-  the link's transaction ends and drop it. Provider notices at `POST /api/hooks/layers/<home>.<calendar>.<seal>` (202
-  when sealed, else 404; Microsoft's `validationToken` echoed; a failure of the server's own 500
-  `apps_layer_hook_failed`, logged) bring its turn forward. Both are asked of `listening(token)` first: a home a copy's
-  publish check refuses (`mercbot.publish-check`, D-267, `kind: "layer-notice"`, the calendar's id) is 403
-  `apps_layer_hook_refused`, "This calendar isn't taking notices.", its turn left where it was.
+  the link's transaction ends and drop it. Provider notices at `POST /api/hooks/layers/<home>.<calendar>.<seal>` (120 a
+  minute from one client address, the route's rate limit, as the address is anyone's who has it; 202 when sealed and
+  the calendar is on the schedule, else 404 `apps_layer_hook_missing`; Microsoft's `validationToken` echoed; a failure
+  of the server's own 500 `apps_layer_hook_failed`, logged) bring its turn forward to now, but only while it hasn't come
+  and its last turn was a minute ago or more (`layerSchedule.js` `notice`, `NOTICE_FLOOR_SECONDS`; `platformTables.js`
+  `turnForwardable`, on the database's clock), so however many notices come they bring at most one turn a minute.
+  Notices and Microsoft's check are both asked of `listening(token)` first: a home a copy's publish check refuses (`mercbot.publish-check`, D-267, `kind: "layer-notice"`, the calendar's id) is 403
+  `apps_layer_hook_refused`, "This calendar isn't taking notices.", its turn left where it was. Each turn the loop
+  claims (its next turn already set) asks the copy's optional work check first (D-338 amended 2026-12-23,
+  `mercbot.work-check`, kind `layer-sync`, the calendar's or book's record id, the person who linked it; scripts.md):
+  a refused turn reads and writes nothing, and the link waits for its next. An app's nudge (`layers.refresh`) keeps
+  bringing a turn forward as before.
 - Adopting (D-254, amended; `adopt`, `adoptDue`; `layer_homes`, filled once by its migration with the homes that had an
   old Calendar's `cal_calendars` or shared `calendars` or `address_books`): each look first claims up to five due homes (SKIP
   LOCKED, the next look an hour on) and puts every linked calendar and book with no `layer_links` row on the schedule,
@@ -196,5 +208,7 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/calendarSeriesCounts.integration.test.js`, `tests/server/layerLinkRace.integration.test.js`
 - `tests/server/layerWriteCounts.integration.test.js`, `tests/server/layerPageWhole.integration.test.js`
 - `tests/server/appsPublishCheck.integration.test.js` (a refused home's notices, D-267)
+- `tests/server/appsWorkCheck.integration.test.js` (a refused home's calendar isn't read at its turn, D-338)
+- `tests/server/appsMemberRoutes.test.js` (the notices' route and its limit)
 - `tests/server/accountRemovalForgetsSync.integration.test.js` (an account that goes takes its copies, D-315)
 - `tests/server/onlyConnectorWrites.test.js` (an account its connector keeps: linking it, and another member's write-through, refused)

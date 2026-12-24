@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { useRouter } from "vue-router";
 import MercbotAddAccount from "./MercbotAddAccount.vue";

@@ -111,7 +111,8 @@ test("a change in a calendar someone else connected, with the person's Auto-revi
 
 test("sending a draft the person asked for from a mailbox someone else connected goes ahead", async (context) => {
   context.mock.method(console, "info", () => {});
-  const turn = calendarTurn(context, { connectedBy: "8", said: "Send the rota draft", mail: true });
+  // Their words name whom the draft goes to, as a send needs to count as their own ask (D-311).
+  const turn = calendarTurn(context, { connectedBy: "8", said: "Send the rota draft to ana@example.com", mail: true });
   assert.equal((await turn.tools.mailDrafts.execute({ action: "send", acknowledgement: "", id: "d1", personAsked: true })).status, "done");
   assert.deepEqual(turn.after, [], "no card");
   assert.deepEqual(turn.before.map((line) => line.body.text), ["Sent the draft: Rota"]);

@@ -310,7 +310,7 @@ export function createWatches({ resources, repository, systemContext, registry, 
    *   person: string | number | null }} input
    * @param {object} options the home's call options
    */
-  async function matchEvents({ table, events, condition, skip, everyone = false, person = null }, options) {
+  async function matchEvents({ table, events, condition, skip, everyone = false, person = null, withKind = false }, options) {
     const keyOf = new Map(table.fields.map((field) => [field.id, field.key]));
     const wanted = events.filter((event) => !skip(event));
     // An app's job reads everyone's records of a personal table, as its run does (D-145); a bot's watch never has one.
@@ -346,7 +346,9 @@ export function createWatches({ resources, repository, systemContext, registry, 
         if (!field.obsolete && isCalculated(field) && String(before[field.key]) !== String(row[field.key])) changed.push(field.key);
       }
       if (condition && !holds(table, condition, { ...row, row, before, changed })) continue;
-      matches.push({ action: event.action, by: who(event.actor), changed, record: row });
+      // An app's job is also told what kind of caller made it (`byKind`), as its rules are (D-140, amended 2026-12-23).
+      const kind = withKind ? { byKind: kindOf(event.actor) } : {};
+      matches.push({ action: event.action, by: who(event.actor), ...kind, changed, record: row });
     }
     return matches;
   }
@@ -358,10 +360,12 @@ export function createWatches({ resources, repository, systemContext, registry, 
    * @param {object} options the home's call options, in the claim's transaction
    * @param {{ table: object, on: string, cursor: string, horizon: string,
    *   condition: string | null, skip: (event: object) => boolean, keep: number, everyone?: boolean,
-   *   person: string | number | null }} input `everyone`: an app's job, which reads every person's records of a personal
-   *   table (D-145); `person`: whom the records are read as (D-138), the watch's maker or the job's person
+   *   person: string | number | null, withKind?: boolean }} input `everyone`: an app's job, which reads every person's
+   *   records of a personal table (D-145); `person`: whom the records are read as (D-138), the watch's maker or the job's
+   *   person; `withKind`: an app's job, whose changes each say who made it by kind (byKind)
    */
-  async function matchChanges(options, { table, on, cursor, horizon, condition, skip, keep, everyone = false, person = null }) {
+  async function matchChanges(options, input) {
+    const { table, on, cursor, horizon, condition, skip, keep, everyone = false, person = null, withKind = false } = input;
     const kept = [];
     let count = 0;
     for (let after = 0; ; ) {
@@ -370,12 +374,15 @@ export function createWatches({ resources, repository, systemContext, registry, 
         options
       );
       if (!events.length) return { matches: kept, count };
-      const matches = await matchEvents({ table, events, condition, skip, everyone, person }, options);
+      const matches = await matchEvents({ table, events, condition, skip, everyone, person, withKind }, options);
       count += matches.length;
       kept.push(...matches.slice(0, Math.max(0, keep - kept.length)));
       after = events.at(-1).id;
     }
   }
+
+  /** Who made a change, by kind: a person, a bot, a script, a public visitor, or the system. */
+  const kindOf = (actor) => (["person", "bot", "script", "visitor"].includes(actor?.type) ? actor.type : "system");
 
   const who = (actor) =>
     actor?.type === "visitor"

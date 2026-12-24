@@ -222,3 +222,22 @@ test("the Monday running-low note goes to the home's owners, in the words it ret
   const { value, notices } = await sent("running_low_weekly", runningOut(1, () => "Bread"));
   assert.deepEqual([value, notices], [{ text: "Running low: Bread runs out today" }, [["member", { to: "owners", text: "Running low: Bread runs out today" }]]]);
 });
+
+// What a caller sends is held to what a person could type: a running-low thing's Add (its amount given) keeps its name
+// to 100 characters as typed text does, and a tick off the list buys a sane number of a thing, else one.
+test("a thing added with its amount given keeps its name to 100 characters", async () => {
+  const records = { shopping_items: [], shopping_wants: [] };
+  const { calls } = await run("add", { text: "b".repeat(150), amount: 2 }, records);
+  const names = made(calls, "create").map(([table, values]) => [table, values.name]);
+  assert.deepEqual(names, [["shopping_items", `B${"b".repeat(99)}`], ["shopping_wants", `B${"b".repeat(99)}`]]);
+});
+
+test("a tick off the list with an amount below one or past a thousand buys one", async () => {
+  const records = { shopping_items: [{ name: "Milk" }], shopping_wants: [] };
+  const amounts = [];
+  for (const amount of [-50, 0.5 - 1, 1e308, 1001]) {
+    const { calls } = await run("bought", { item: "1", amount }, records);
+    amounts.push(...made(calls, "create").map(([, values]) => values.amount));
+  }
+  assert.deepEqual(amounts, [1, 1, 1, 1]);
+});

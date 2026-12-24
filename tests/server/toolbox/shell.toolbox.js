@@ -5,12 +5,14 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { after, before, describe, test } from "node:test";
 import { promisify } from "node:util";
+import { appsHome, appsParts } from "../../support/appsHome.mjs";
 import { seedChat } from "../../support/chatFixtures.mjs";
 import { cleanupStack } from "../../support/cleanupStack.mjs";
 import { moduleClock } from "../../support/moduleClock.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
 import { fileStoreIn, tempFolder } from "../../support/tempFolder.mjs";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
+import { createDatabaseReads } from "../../../packages/files/src/server/databaseReads.js";
 import { toolboxRoot } from "../../../packages/files/src/server/gvisor.js";
 import { programEnv } from "../../../packages/files/src/server/programEnv.js";
 import { __testables } from "../../../packages/files/src/server/shell.js";
@@ -160,6 +162,64 @@ test("the records' Database files are there to read and copy from, never to chan
   assert.match(run.output, /^picture\ncopied\n/u);
   assert.match(run.output, /pic\.png.*Read-only file system/u);
   assert.match(run.output, /\/files\/db\/x.*Read-only file system/u);
+});
+
+// A command's Database files are its reader's (D-130 amended 2026-12-23): a home whose owner Ann made a managers-only
+// table (staff, D-138), a personal one (journal, D-145) and one everyone reads (posters), each with a record's file, and
+// a command run for Ben, a member, in a chat of his. The covers are the real sandbox's mounts.
+test("a command sees a table everyone reads, and neither a managers-only table's files nor another person's own record's", { skip: SKIP }, async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "shell-db-covers" });
+  const benId = String((await home.knex("users").orderBy("id").offset(1).first()).id);
+  await home.knex("workspace_memberships").insert([
+    { workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" },
+    { workspace_id: home.workspaceId, user_id: benId, role_sid: "member", status: "active" }
+  ]);
+  const dir = await tempFolder(cleanup, "mercbot-shell-db-covers-");
+  const store = fileStoreIn(dir);
+  const { registry, gate } = appsParts(home, {
+    context,
+    recordFiles: {
+      write: store.writeRecordFile,
+      remove: store.removeRecordFile,
+      real: async (homeId, virtualPath) => (await store.existingFile(store.gateChecked(store.homePlace(homeId)), virtualPath)).real
+    }
+  });
+  store.useDatabaseReads(createDatabaseReads({ gate, registry, systemContext: () => home.systemContext }));
+  const ann = { options: home.options, actor: { type: "person", id: home.userId, name: "Ann" }, via: { kind: "data" } };
+  const benOptions = home.memberOptions(benId, home.workspace);
+  await registry.createTable(ann.actor, { key: "journal", label: "Journal", personal: true, fields: [{ key: "title", type: "text" }, { key: "note", type: "file" }] }, home.options);
+  await registry.createTable(ann.actor, { key: "staff", label: "Staff details", access: "managers", fields: [{ key: "name", type: "text" }, { key: "contract", type: "file" }] }, home.options);
+  await registry.createTable(ann.actor, { key: "posters", label: "Posters", fields: [{ key: "title", type: "text" }, { key: "sheet", type: "file" }] }, home.options);
+  const attach = async (table, field, name, text) => {
+    const record = await gate.create(ann, table, table === "staff" ? { name } : { title: name });
+    await fs.writeFile(path.join(dir, name), text);
+    const fieldId = (await registry.loadTables(home.options)).find((entry) => entry.key === table).fields.find((entry) => entry.key === field).id;
+    return (await gate.attachFile(ann, table, record.id, field, { source: path.join(dir, name), name, type: "text/plain" }))[fieldId].path;
+  };
+  const annNote = await attach("journal", "note", "ann.txt", "Ann's own note");
+  const contract = await attach("staff", "contract", "contract.txt", "Pay: 90,000");
+  const poster = await attach("posters", "sheet", "poster.txt", "Everyone's poster");
+  const [bot] = await home.knex("bots").insert({ made_by: home.userId, workspace_id: home.workspaceId, name: "Shelly", color: "#1E86FC" }).returning("id");
+  const botId = String(bot.id);
+  const chat = await seedChat(home.knex, { homeId: home.workspaceId, kind: "public", people: [benId], bots: [botId] });
+  const { shell } = await startShell(home.knex, cleanup, { store });
+  const asBen = async () => ({ options: benOptions, actor: { type: "person", id: benId, name: "Ben" } });
+  const place = store.readsAs(store.placeFor({ homeId: home.workspaceId, chatId: chat.id, chatKind: "public", botId }), asBen);
+  const run = await shell.start({
+    place, workspaceId: String(home.workspaceId), botId, chatBotId: chat.chatBotIds.get(botId), userId: benId, why: "test",
+    script: `cat ${poster}; echo; ls -A /files/db/tables; ls -A /files/db/tables/staff /files/db/tables/journal; cat ${contract} ${annNote} 2>&1; echo end`
+  });
+  assert.equal(run.status, "done", run.output);
+  assert.equal(run.output, [
+    "Everyone's poster",
+    "journal", "posters", "staff",
+    "/files/db/tables/journal:", "", "/files/db/tables/staff:",
+    `cat: ${contract}: No such file or directory`,
+    `cat: ${annNote}: No such file or directory`,
+    "end",
+    ""
+  ].join("\n"));
 });
 
 test("asked by another bot, the chat's and the home's folders are read-only", { skip: SKIP }, async () => {

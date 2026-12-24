@@ -341,10 +341,15 @@ export function carryTicks(document, before) {
 const SCRIPT_ADDRESS = /^(javascript|vbscript|data:text\/html)/iu;
 const ADDRESS_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "xlink:href", "data", "poster"]);
 const runsScript = (value) => SCRIPT_ADDRESS.test([...String(value)].filter((char) => char.codePointAt(0) > 32).join(""));
+// What an SVG animation sets an attribute to as it runs (<animate>, <set>): an address among them makes a link of it;
+// `values` is a list, by semicolons.
+const ANIMATED_ATTRIBUTES = new Set(["to", "from", "by", "values"]);
+const setsScript = (value) => String(value).split(";").some(runsScript);
 
 /**
  * Takes out every script, so a page shows without them (a page opened by its link, D-74): script
- * elements, event handler attributes, script addresses and targets. The page's policy forbids them too.
+ * elements, event handler attributes, script addresses and targets, and an SVG animation's values that would set a script
+ * address. The page's policy forbids them too.
  */
 export function withoutScripts(document) {
   for (const element of elementsIn(document, { templates: true })) {
@@ -353,7 +358,8 @@ export function withoutScripts(document) {
       continue;
     }
     element.attrs = element.attrs.filter((entry) =>
-      !/^on/iu.test(entry.name) && entry.name !== "target" && !(ADDRESS_ATTRIBUTES.has(entry.name) && runsScript(entry.value)));
+      !/^on/iu.test(entry.name) && entry.name !== "target" && !(ADDRESS_ATTRIBUTES.has(entry.name) && runsScript(entry.value)) &&
+      !(ANIMATED_ATTRIBUTES.has(entry.name) && setsScript(entry.value)));
   }
 }
 

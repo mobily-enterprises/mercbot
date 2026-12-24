@@ -82,6 +82,9 @@ home, with every change audited and nothing ever deleted (D-35).
 - `src/components/apps/sheets.js`
 - `packages/apps/src/server/rollups.js`
 - `packages/apps/src/server/tableGuard.js`
+- `packages/apps/src/server/jobReach.js`
+- `packages/apps/src/server/reminders.js`
+- `packages/apps/src/shared/reminders.js`
 - `packages/apps/src/server/homeZone.js`
 - `packages/apps/src/server/periodTotals.js`
 - `packages/apps/src/server/calculatedTotals.js`
@@ -170,7 +173,11 @@ home, with every change audited and nothing ever deleted (D-35).
   the record dialog's Save say "Waiting for the file…"); one that fails or is cancelled takes the record away again
   (`obsoleteRecord`), the form keeping what was typed and the file (the person's choice, 28 Nov). A request cut short
   (Cancel, a lost connection) sets nothing (`apps_file_incomplete`). `recordFile` serves one by record and field through the gate's visitor rules, for
-  a copy's public routes. Files lists `/files/db` read-only in every place (files.md).
+  a copy's public routes. Files shows `/files/db` read-only in every place, and reads a record's files under
+  `/files/db/tables/…` only as this gate lets the place's reader read the record (D-130 amended 2026-12-23,
+  `packages/files/src/server/databaseReads.js`, files.md): a table they can't read is 403 `apps_table_private`, another
+  person's record of a personal table a file that isn't there (404 `files_file_gone`), a folder taken whole that isn't
+  all theirs 403 `files_db_not_whole`, and a sandbox's `/files/db` covers the tables they can't read whole.
 - **Related records** (`gate.related`, `relatedRecords.js`): the records linking to one, grouped by
   table and link field, the first 10 of each with its count. That's one read per link field
   pointing at the table, whatever the counts. A visitor gets only the tables their app lets them list, by a link field
@@ -451,9 +458,13 @@ home, with every change audited and nothing ever deleted (D-35).
   writes for one record as for a hundred, none for a table without reminders. A practice copy's records remind no one.
   The apps' background loop (every minute) claims the unsent ones whose time has come with SKIP LOCKED
   (`ix_app_reminders_due`), marks each sent and sends it once, as the field and record are then, as a notice from the
-  home's main bot (`appSending.js remind`) to those still in the home: "From <table>: <title>, <field> <moment>" in the
-  home's time zone, the field's own words first; its statements don't grow with the reminders already sent. None goes
-  for a removed field or table, a record put away or a moment already past; the hourly prune takes those a week past.
+  home's main bot (`appSending.js remind`) to those still in the home who may read the record (`reminders.js`
+  `readerOf`, D-138, D-145: on a private table its readers, on a personal table its own person alone): "From <table>:
+  <title>, <field> <moment>" in the home's time zone, the field's own words first; its statements don't grow with the
+  reminders already sent. None goes for a removed field or table, a record put away or a moment already past; the
+  hourly prune takes those a week past. Before each is sent the copy's optional work check is asked (D-338 amended
+  2026-12-23, `mercbot.work-check`, kind `reminder`, the reminder's id, no person: the home's main bot sends it,
+  scripts.md); a refused one is not sent, and never later, as it was claimed as sent.
   A change to a field's reminder holds from each record's next save (`appsFieldReminders.integration.test.js`).
 - **Fields holding several (D-334, `shared/multiple.js`):** a person or link field made with `multiple: true` (kept in
   its options; any other type, or a one-to-one link, is 400 `apps_field_multiple_invalid`) holds a list of members' or
@@ -597,8 +608,11 @@ home, with every change audited and nothing ever deleted (D-35).
   indexed; the plain `whose` person field a template's update adds before its own step makes it the owner takes an
   indexed slot too, `fieldStorage`, as AnyAPI keeps a field's slot from when it's added) the gate alone sets: a new record is the acting person's whatever was sent, and it never changes. Every read
   (lists, search, one record, totals, counts, link pickers and labels, link checks, imports, history) is ANDed with
-  `whose == <the acting person>`; a change or put-away of another's answers 404. A job's run (`everyone`) reaches all and
-  names `whose` on what it adds, else 400. Visitors, a bot's watch, a roll-up onto a shared table and removing `whose` are
+  `whose == <the acting person>`; a change or put-away of another's answers 404. A job's run (`everyone`) reaches all
+  of the personal tables its code names as quoted keys or watches (`jobReach.js` `reachOf`; any other only as its
+  person, D-145 amended 2026-12-23) and names `whose` on what it adds, else 400; only owners and admins publish a job
+  that does (permissions.md). A member's screen, button or rule script that read one in a run changes no shared table
+  (403 `apps_personal_shared`) and sends nothing out (403 `apps_personal_out`) in that run (scripts.md). Visitors, a bot's watch, a roll-up onto a shared table and removing `whose` are
   refused; Activity shows a personal table's values only to who made the change. `data_tables` and the Data tab say so.
   A table everyone shared becomes personal only through a template's `own` upgrade (above), never by adding the field.
 - **Private tables (D-138):** `app_tables.access` { read, change, people } (null is everyone), set by owners and admins
@@ -610,7 +624,9 @@ home, with every change audited and nothing ever deleted (D-35).
   get, totals, count, history, related, create, change, import and file goes through `tableAs` (403
   `apps_table_private`); a link into an unreadable table is `{ id, label: null }`, a roll-up over one reads empty,
   related records leave it out, and table lists leave it out (`gate.canReach`), but a bot's `data_tables` names one
-  closed to the person it helps under `closed` (D-138, amended 2026-12-18). A visitor keeps to visitor access.
+  closed to the person it helps under `closed` (D-138, amended 2026-12-18). A visitor keeps to visitor access. A
+  screen's, a button's or a rule's script (`ctx.author`) reaches a private table only as far as whoever made it live,
+  or for a draft's preview whoever last saved it, may too (`authorReaches`, D-138 amended 2026-12-23, scripts.md).
 - **The home's time zone (D-140):** `app_settings.time_zone` (null is UTC), chosen by owners and admins
   (`PUT /api/w/:home/apps-time-zone`, audited); until one is (`GET …/apps-theme` answers `timeZoneChosen`), an owner's
   or admin's page sets it from their browser's (`browserTimeZone.js`, with `unlessChosen`, which leaves a zone set
@@ -654,6 +670,7 @@ home, with every change audited and nothing ever deleted (D-35).
   `tests/client/appMoneyCurrency.vitest.js` (the home's currency: its owner's as it's made, chosen by owners and admins
   alone, and shown wherever money shows)
 - `tests/server/appsPersonalTables.integration.test.js`
+- `tests/server/appsWorkCheck.integration.test.js` (a refused home's reminder isn't sent, nor later, D-338)
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsBulkData.integration.test.js`
 - `tests/server/appsUpgrades.integration.test.js`

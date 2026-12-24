@@ -13,6 +13,9 @@
 // and digits with a digit in them ("AB12CD"). Not part of a date ("21 Nov 2026" included), time, price, number or
 // address.
 export const CODE = /(?<![\w$€£#+.,:/@-])(?<!\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,? )(\d{3,4}[ -]\d{3,4}|\d{4,8}|(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{6,8})(?![\w%@]|[.,:/-]\w)/gu;
+// The same, as hidden on a line near a sign-in line: a code straight after ":" or "#" ("Your code:123456", "Code
+// #483920") is a code there, where hiding an order number too is the safer mistake (the security review, 23 Dec 2026).
+const NEAR_CODE = new RegExp(CODE.source.replace("(?<![\\w$€£#+.,:/@-])", "(?<![\\w$€£+.,/@-])"), "gu");
 
 /** Words of a line that talks about a sign-in code, a sign-in, or verifying someone. */
 const SIGN_IN_WORDS =
@@ -51,7 +54,7 @@ export function hideSignInSecrets(text, { primed = false } = {}) {
       return HIDDEN_LINK;
     });
     if (!close) return linked;
-    return linked.replace(PREFIXED, "").replace(CODE, () => {
+    return linked.replace(PREFIXED, "").replace(NEAR_CODE, () => {
       hidden += 1;
       return HIDDEN_CODE;
     });

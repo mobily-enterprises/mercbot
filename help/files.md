@@ -87,13 +87,15 @@ You can upload files (**Upload**) and make a folder (**New folder**, then a name
 
 Copying keeps the original; moving takes it away from where it was. If a file with the same name is already there, the new one gets a number added, such as "Report (2).pdf".
 
+A public room you can open but haven't joined is yours to copy out of. To copy or move a file into it, or move one out of it, join it first: otherwise Mercbot says "Join this room to change its files." and nothing changes.
+
 You can also drag a file or folder onto a place in the left column: dragging moves it. Hold **Ctrl** (**⌥** on a Mac) while you drag to copy it instead. The place says **Move to…** or **Copy to…** while you hold the file over it.
 
 If the file comes from a private room or chat and the place you chose can be opened by more people, such as **Home files**, a bot's files or a public room, Mercbot asks first, naming the place, for example "Everyone who can open Home files will see this file." Nothing is copied or moved unless you select **Copy** or **Move** there (adding a file to a chat from your files asks the same, with **Copy**).
 
 ### Database files
 
-**Database files** holds the files and pictures your home's records keep, such as a contact's photo or a to-do's attachment, in a folder for each table, record and field. Anyone in the home can open, download and copy them out with **Copy to…**, but nothing there is uploaded, renamed, moved or deleted by hand: they belong to their records. Dragging one out copies it. To change a record's file, open the record and choose another one. See [Your data: tables, fields and records](/help/apps-data#files-and-pictures).
+**Database files** holds the files and pictures your home's records keep, such as a contact's photo or a to-do's attachment, in a folder for each table, record and field. Anyone who may see a record can open, download and copy out its files with **Copy to…**: a private table's only those who may see its records, and a table where each person keeps their own records only that person's. Nothing there is uploaded, renamed, moved or deleted by hand: they belong to their records. Dragging one out copies it. To change a record's file, open the record and choose another one. See [Your data: tables, fields and records](/help/apps-data#files-and-pictures).
 
 Bots can read and copy them too, and put a file on a record when you ask, but they can't change them either.
 
@@ -102,7 +104,7 @@ Bots can read and copy them too, and put a file on a record when you ask, but th
 By default, Mercbot keeps the bots' files. A home's owners and admins can choose to keep them elsewhere, in **Settings** → **File storage**:
 
 - **In Google Drive:** a Google Drive account connected in the home in **Connect accounts**. Mercbot makes a folder named after the home (“Mercbot – Rossi family” for a home called Rossi family) at the top of that Drive and moves this home's files into it, and only those: the rest of your Drive stays as it is. The Home files page shows only that folder, and you can open it in Google Drive like any other. Connecting the Drive is what gives the home its reach: everyone in the home, and their bots, can find, read and change files anywhere in that Drive, not just Mercbot's folder (see [Google Drive and OneDrive](#google-drive-and-onedrive)), so a private Drive belongs in a home of your own.
-- **In the home's own storage:** Nextcloud or any storage with a WebDAV address, a NAS at home included. The bots' files live there, in a Mercbot folder. Services built on Mercbot that many people use take only an address on the internet, not one on your own network. Some services built on Mercbot don't offer this at all: then it isn't in the list, and a home that already kept its files there sees "This copy of Mercbot no longer offers it": the files stay there, and the bots keep using them, until you choose another place.
+- **In the home's own storage:** Nextcloud or any storage with a WebDAV address, a NAS at home included. The bots' files live there, in a Mercbot folder. A copy of Mercbot can be set to take only an address on the internet, not one on your own network, or not to offer this at all: then it isn't in the list, and a home that already kept its files there sees "This copy of Mercbot no longer offers it": the files stay there, and the bots keep using them, until you choose another place.
 
 Changing where the files are kept moves all of them to the new place, every time, and the new place becomes an exact copy: whatever was there before is replaced. It usually takes a few minutes, and **Settings** → **File storage** shows how far it's got, with **Cancel** for owners and admins. Meanwhile the files can be read but not changed: the bots and the Home files page say "Moving this home's files…", and changes work again once it's done. Once it's done, a Google Drive folder left behind goes to that Drive's bin (Google keeps it for 30 days), and Mercbot's own copy is deleted. A move that's cancelled or fails leaves the files where they were.
 
@@ -213,7 +215,7 @@ If you already have a website, a page can go on it too, at an address of its own
 - **Publish again** after the bot changes the page, to replace the copy on your website. **Unpublish** takes it off.
 - A page that moves keeps its address; a page that's deleted is taken off your website.
 
-Only the home's owners and admins publish; anyone in the home can unpublish.
+Only the home's owners and admins publish and unpublish; everyone in the home sees where a page is published.
 
 ### Keep a copy of a page
 

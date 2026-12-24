@@ -61,7 +61,9 @@ server to answer, a backup, preparing a release, stopping, bringing the database
 standard error, which every refusal goes to too (exit 1), so standard output keeps each command's answer (`backup`'s
 archive). A backup that fails during an upgrade stops it before anything changed, the release before running on; a
 restore whose database can't be brought up to date leaves Mercbot stopped, saying to run the same `mercbot restore`
-once the reason is fixed and where what was there before is kept.
+once the reason is fixed and where what was there before is kept. A backup to restore is refused as "isn't a backup of Mercbot." before anything
+changes when a member is named from / or through `..`, or its data, settings, version or database is a link rather
+than a folder or file; GNU tar never writes a member through a link it unpacked that may lead out.
 
 Vibe64's Preview opens the copy the same way (`tools/preview-identity`, the Stack's Preview identity): signing in as
 `you@mercbot.localhost` opens `/open` with the key from the copy's data folder (the one the command is given, the

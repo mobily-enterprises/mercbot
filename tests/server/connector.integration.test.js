@@ -463,6 +463,18 @@ test("an app whose sign-in can't be trusted or used gets a plain answer", async 
   assert.equal(fake.state.registrations, 2);
 });
 
+// The copy's own registered app (plugin.json "mcp": { "env" }) is for an app at the catalogue's own address: for an app
+// each person reaches at their own (D-265), the sign-in server is one the person chose, which would be sent the app's
+// secret at the first code exchange. Refused there, as an app with no registration is, and nothing is stored.
+test("an app each person reaches at their own address never signs in with this copy's own registered app", async (context) => {
+  const { knex, fake, accountId, serve, as, app } = await setup(context, { mcp: { env: "TASKS", address: { path: "/mcp" } } });
+  await knex("plugin_accounts").where({ id: accountId }).update({ address: fake.url });
+  fake.settings.registration = false;
+  const own = serve({ ...ENV, TASKS_CLIENT_ID: "copy-client", TASKS_CLIENT_SECRET: "copy-secret" });
+  const answer = await own.connections.connect(accountId, as).then(() => "started", (error) => [error.statusCode, error.code]);
+  assert.deepEqual([answer, await app()], [[409, "integrations_connector_unregistered"], undefined]);
+});
+
 test("an app that can't be reached says so", async (context) => {
   // A port the system gave this test and took back, so nothing listens there.
   const closed = net.createServer();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -410,6 +410,100 @@ test("restore refuses a backup whose version is a path, before anything changes"
   assert.deepEqual(refused.calls, []);
   assert.equal(readFileSync(path.join(state, "database"), "utf8"), "0.1.0's data");
   assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
+});
+
+// A backup someone else made may hold members that reach outside the folder it's unpacked in. Each is refused before
+// anything changes: no stand-in is called, the database, data and settings stay, and nothing is written outside.
+
+/** A backup of 0.1.0 as backupOf makes one, then changed by `change(made)` and packed with tar's `extra` members. */
+function hostileBackup(root, name, change, extra = []) {
+  const made = path.join(root, "made");
+  rmSync(made, { recursive: true, force: true });
+  mkdirSync(path.join(made, "data"), { recursive: true });
+  for (const [file, text] of [["version", "0.1.0\n"], ["mercbot.env", "MERCBOT_VAULT_KEY=x\n"], ["database.dump", "another database"]]) {
+    writeFileSync(path.join(made, file), text);
+  }
+  change(made);
+  const archive = path.join(root, name);
+  execFileSync("tar", ["-czf", archive, "-P", "-C", made, "version", "mercbot.env", "database.dump", "data", ...extra]);
+  return archive;
+}
+
+/** What a refused restore must leave: no stand-in called, and the copy's database, data folder and settings as they were. */
+async function refusedRestore(home, state, mercbot, archive) {
+  const settings = readFileSync(path.join(home, "mercbot.env"), "utf8");
+  const refused = await mercbot(["restore", archive]);
+  assert.deepEqual([refused.status, refused.stderr, refused.calls], [1, `${archive} isn't a backup of Mercbot.\n`, []]);
+  assert.equal(readFileSync(path.join(state, "database"), "utf8"), "0.1.0's data");
+  assert.equal(lstatSync(path.join(home, "data")).isDirectory(), true, "the data folder is still a folder, not a link");
+  assert.equal(readFileSync(path.join(home, "data", "mercbot.key"), "utf8"), `${KEY}\n`);
+  assert.equal(readFileSync(path.join(home, "mercbot.env"), "utf8"), settings);
+  assert.deepEqual(readdirSync(home).filter((entry) => entry.startsWith("restore.")), [], "nothing is left unpacked");
+}
+
+test("restore refuses a backup with a member named through ..: nothing is written beside its folder", async (context) => {
+  const { root, home, state, mercbot } = await computer(context);
+  // tar -P keeps the name as given: ../outside.txt, unpacked in MERCBOT_HOME/restore.*, would land in MERCBOT_HOME.
+  writeFileSync(path.join(root, "outside.txt"), "planted");
+  const archive = hostileBackup(root, "dotdot-member.tar.gz", () => {}, ["../outside.txt"]);
+  rmSync(path.join(root, "outside.txt"));
+  await refusedRestore(home, state, mercbot, archive);
+  assert.deepEqual([existsSync(path.join(home, "outside.txt")), existsSync(path.join(root, "outside.txt"))], [false, false]);
+});
+
+test("restore refuses a backup with a member named from /: nothing is written there", async (context) => {
+  const { root, home, state, mercbot } = await computer(context);
+  const planted = path.join(root, "elsewhere", "planted.txt");
+  mkdirSync(path.dirname(planted));
+  writeFileSync(planted, "planted");
+  const archive = hostileBackup(root, "absolute-member.tar.gz", () => {}, [planted]);
+  rmSync(planted);
+  await refusedRestore(home, state, mercbot, archive);
+  assert.equal(existsSync(planted), false);
+});
+
+test("restore refuses a backup whose data is a link to another folder, which would become the copy's data", async (context) => {
+  const { root, home, state, mercbot } = await computer(context);
+  const elsewhere = path.join(root, "elsewhere");
+  mkdirSync(elsewhere);
+  const archive = hostileBackup(root, "data-link.tar.gz", (made) => {
+    rmSync(path.join(made, "data"), { recursive: true });
+    symlinkSync(elsewhere, path.join(made, "data"));
+  });
+  await refusedRestore(home, state, mercbot, archive);
+  assert.deepEqual(readdirSync(elsewhere), []);
+});
+
+test("restore refuses a backup whose settings are a link to another file, which would be read in as the settings", async (context) => {
+  const { root, home, state, mercbot } = await computer(context);
+  const secret = path.join(root, "secret.txt");
+  writeFileSync(secret, "PRIVATE=someone's key\n");
+  const archive = hostileBackup(root, "settings-link.tar.gz", (made) => {
+    rmSync(path.join(made, "mercbot.env"));
+    symlinkSync(secret, path.join(made, "mercbot.env"));
+  });
+  await refusedRestore(home, state, mercbot, archive);
+});
+
+test("restore never writes a member through a link the backup holds that leads out of its folder", async (context) => {
+  const { root, home, state, mercbot } = await computer(context);
+  const elsewhere = path.join(root, "elsewhere");
+  mkdirSync(elsewhere);
+  // The link data/out -> elsewhere first, then a member data/out/planted.txt that would be written through it.
+  const archive = hostileBackup(root, "through-link.tar.gz", (made) => symlinkSync(elsewhere, path.join(made, "data", "out")));
+  const later = path.join(root, "later");
+  mkdirSync(path.join(later, "data", "out"), { recursive: true });
+  writeFileSync(path.join(later, "data", "out", "planted.txt"), "planted");
+  execFileSync("gzip", ["-d", archive]);
+  execFileSync("tar", ["-rf", archive.replace(/\.gz$/u, ""), "-C", later, "data/out/planted.txt"]);
+  execFileSync("gzip", [archive.replace(/\.gz$/u, "")]);
+  const refused = await mercbot(["restore", archive]);
+  assert.equal(refused.status, 1);
+  assert.equal(refused.stderr.split("\n").at(-2), `${archive} can't be read as a backup.`, "tar says why first, in its own words");
+  assert.deepEqual(refused.calls, []);
+  assert.deepEqual(readdirSync(elsewhere), [], "nothing was written through the link");
+  assert.equal(readFileSync(path.join(state, "database"), "utf8"), "0.1.0's data");
+  assert.equal(readFileSync(path.join(home, "data", "mercbot.key"), "utf8"), `${KEY}\n`);
 });
 
 test("the settings are NAME=value lines: anything else stops the command without showing the line", async (context) => {

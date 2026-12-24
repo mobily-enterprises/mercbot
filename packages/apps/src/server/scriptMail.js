@@ -1,4 +1,5 @@
 import { NOT_ALLOWED } from "./scriptConnected.js";
+import { hostWords, refused } from "./hostRefusal.js";
 
 // The mail interface for apps' scripts (D-256): `mail.mailboxes()`, `mail.arrived(mailbox, position)`,
 // `mail.read(mailbox, messageId)` and `mail.draft(mailbox, { to, cc, subject, text })`, one shape for the home's Gmail,
@@ -22,7 +23,7 @@ const ADDRESS = /^[^\s\p{Cc}@<>()[\]\\,;:"]+@[^\s\p{Cc}@<>()[\]\\,;:"]+\.[^\s\p{
 
 /** The answer of a tool, or its refusal thrown in its words. */
 function answered(answer) {
-  if (answer?.error) throw new Error(String(answer.error));
+  if (answer?.error) throw refused(String(answer.error));
   return answer;
 }
 
@@ -42,7 +43,7 @@ const listed = (message) => ({
 function providerOf(mailbox) {
   // Its own names only: "toString" and the like are any object's, never a provider.
   const app = Object.hasOwn(MAIL_PROVIDERS, String(mailbox?.provider)) ? MAIL_PROVIDERS[mailbox.provider] : null;
-  if (!app) throw new Error(`a mailbox is one mail.mailboxes() gave: { provider: ${Object.keys(MAIL_PROVIDERS).join(", ")}, account, id }`);
+  if (!app) throw refused(`a mailbox is one mail.mailboxes() gave: { provider: ${Object.keys(MAIL_PROVIDERS).join(", ")}, account, id }`);
   return app;
 }
 
@@ -81,7 +82,7 @@ export function createScriptMail({ connectedApps }) {
             }
           }
         } catch (error) {
-          problems.push({ provider, problem: String(error?.message || error), notAllowed: error?.code === NOT_ALLOWED });
+          problems.push({ provider, problem: hostWords("mail", "mailboxes", error), notAllowed: error?.code === NOT_ALLOWED });
         }
       }
       return { mailboxes: found, problems };
@@ -122,10 +123,10 @@ export function createScriptMail({ connectedApps }) {
     async function draft(mailbox, { to = [], cc = [], subject = "", text = "" } = {}) {
       const app = providerOf(mailbox);
       const list = (value) => (Array.isArray(value) ? value : String(value || "").split(",")).map((entry) => String(entry).trim()).filter(Boolean);
-      if (!list(to).length) throw new Error("a draft names who it's to: { to: [addresses], subject, text }");
+      if (!list(to).length) throw refused("a draft names who it's to: { to: [addresses], subject, text }");
       const odd = [...list(to), ...list(cc)].find((address) => !ADDRESS.test(address));
       if (odd !== undefined) {
-        throw new Error(`a draft's to and cc are email addresses, such as kim@example.com: ${JSON.stringify(odd.slice(0, 200))} isn't one`);
+        throw refused(`a draft's to and cc are email addresses, such as kim@example.com: ${JSON.stringify(odd.slice(0, 200))} isn't one`);
       }
       if (app === "sedna") {
         const team = mailbox.id ? { team: String(mailbox.id) } : {};
@@ -140,7 +141,7 @@ export function createScriptMail({ connectedApps }) {
       if (name === "arrived") return arrived(first, second);
       if (name === "read") return read(first, second);
       if (name === "draft") return draft(first, second);
-      throw new Error(`mail.${name} isn't available here`);
+      throw refused(`mail.${name} isn't available here`);
     };
   }
 

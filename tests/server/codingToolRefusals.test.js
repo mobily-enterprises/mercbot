@@ -6,11 +6,14 @@ import { buildCodingTools } from "../../packages/bots/src/server/codingTools.js"
 // a run that didn't start. The chat's computer is the edge, a stand-in answering as computer.code does: the tools on it
 // and its run, or an error.
 
-/** The coding tools on a computer whose `code` answers `answer(request)`; `before` is what the reply posts first. */
-function codingTools(answer) {
+/**
+ * The coding tools on a computer whose `code` answers `answer(request)` and whose `status` says how it is (awake unless
+ * given); `before` is what the reply posts first.
+ */
+function codingTools(answer, { status = async () => ({ state: "awake", url: "" }) } = {}) {
   const before = [];
   const tools = buildCodingTools({
-    computer: { code: async (_computerId, request) => answer(request) },
+    computer: { code: async (_computerId, request) => answer(request), status },
     computerId: "21",
     before,
     inTime: (work) => work,
@@ -52,4 +55,15 @@ test("check_coding on a computer that can't answer says why", async () => {
     throw new Error("The computer didn't answer.");
   });
   assert.deepEqual(await tools.checkCoding.execute({}), { error: "The computer couldn't say: The computer didn't answer." });
+});
+
+// A coding run wakes the computer: a start that failed is said as the computer tells its people, never its own error.
+test("a coding run on a computer that didn't start says so as the computer's people see it, never its own error", async () => {
+  const { tools, before } = codingTools(() => {
+    throw new Error("tar failed: /srv/mercbot/.data/computers/chat-21/Default: Permission denied");
+  }, { status: async () => ({ state: "asleep", url: "", error: "The computer couldn't start." }) });
+  assert.deepEqual(await tools.startCoding.execute({ tool: "codex", folder: "/files/chat/app", brief: "Make the tests pass, please." }), {
+    error: "It couldn't start: The computer couldn't start."
+  });
+  assert.deepEqual(before, []);
 });

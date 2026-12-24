@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { appFetch } from "@jskit-ai/http-runtime/client";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import extensions from "./extensions.js";
 import { fileUrl, isHomePage, isHtmlPage, previewUrl } from "./filesApi.js";
 import WEBSITE_PARTS from "./websiteParts.js";

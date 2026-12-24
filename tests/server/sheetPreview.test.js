@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import writeExcelFile from "write-excel-file/node";
-import { SHEET_LIMITS, sheetPreview } from "../../packages/files/src/server/sheetPreview.js";
+import { SHEET_LIMITS, __testables, sheetPreview } from "../../packages/files/src/server/sheetPreview.js";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { xlsxParts, zipOf } from "../support/zipArchive.mjs";
 
@@ -167,6 +167,76 @@ test("previewing a big spreadsheet reads it in a worker thread, beside the serve
   assert.equal(started.length, 1, "the big one was read in a worker thread");
   assert.deepEqual(await sheetPreview(small, "csv"), { sheets: [{ name: "Sheet", rows: [["Port"], ["Northport"]], more: false }], more: false });
   assert.equal(started.length, 1, "the small one was read where it was asked");
+});
+
+/** Every worker thread this process starts while the test runs, as Node tells of it, and the most alive at once. */
+function workersSeen(context) {
+  const seen = { started: 0, alive: 0, most: 0 };
+  const noted = ({ worker }) => {
+    seen.started += 1;
+    seen.alive += 1;
+    seen.most = Math.max(seen.most, seen.alive);
+    worker.once("exit", () => (seen.alive -= 1));
+  };
+  diagnostics.subscribe("worker_threads", noted);
+  context.after(() => diagnostics.unsubscribe("worker_threads", noted));
+  return seen;
+}
+
+// What reading an .xlsx costs is what its parts unpack to, not the file's size: one of repeated cells packs a hundred
+// times smaller than it unpacks, so it's read beside the server's own work by what its archive's directory says.
+test("an .xlsx that is small on disk but unpacks big is read in a worker thread, beside the server's own work", async (context) => {
+  const file = path.join(await folder(context), "packed.xlsx");
+  const [workbook, relations, sheet] = xlsxParts({ name: "Gaps", cell: "Port" });
+  const cell = (row, column) => `<c r="${column}${row}" t="inlineStr"><is><t>Port</t></is></c>`;
+  const rows = Array.from({ length: 30000 }, (_row, index) => `<row r="${index + 1}">${cell(index + 1, "A")}${cell(index + 1, "B")}</row>`).join("");
+  const archive = zipOf([workbook, relations, { ...sheet, text: `<worksheet xmlns="${sheet.text.match(/xmlns="([^"]*)"/u)[1]}"><sheetData>${rows}</sheetData></worksheet>` }]);
+  assert.ok(archive.length < 256 * 1024 && rows.length > 2 * 1024 * 1024, `${archive.length} bytes on disk, ${rows.length} unpacked`);
+  await writeFile(file, archive);
+  const seen = workersSeen(context);
+
+  const { sheets } = await sheetPreview(file, "xlsx");
+  assert.deepEqual(sheets.map((one) => [one.name, one.rows.length, one.rows[0], one.more]), [["Gaps", 500, ["Port", "Port"], true]]);
+  assert.equal(seen.started, 1, "it was read in a worker thread");
+});
+
+/** A .csv big enough (some 6 MB) to be read beside the server's own work, in `dir`. */
+async function bigCsv(dir, name) {
+  const file = path.join(dir, name);
+  const line = (index) => `row ${index},a longer description of the thing ${index},beta beta beta,${index * 3},gamma delta,${index % 7},zeta eta iota kappa`;
+  await writeFile(file, Array.from({ length: 60000 }, (_row, index) => line(index)).join("\n"));
+  return file;
+}
+
+// Each spreadsheet read beside the server's own work takes a worker thread of its own, which may take some 400 MB:
+// previews asked for at once wait their turn, two at a time, rather than each taking its own.
+test("at most two spreadsheets are read beside the server's own work at once, and the others wait their turn", async (context) => {
+  const dir = await folder(context);
+  const files = await Promise.all(["a.csv", "b.csv", "c.csv", "d.csv"].map((name) => bigCsv(dir, name)));
+  const seen = workersSeen(context);
+
+  const previews = await Promise.all(files.map((file) => sheetPreview(file, "csv")));
+  assert.deepEqual(previews.map(({ sheets }) => sheets[0].rows.length), [500, 500, 500, 500]);
+  assert.deepEqual({ started: seen.started, most: seen.most }, { started: 4, most: 2 });
+});
+
+// A spreadsheet whose reading goes on past its time is stopped, its worker thread with it, and the person told: the
+// time is the server's clock, moved here.
+test("a spreadsheet read beside the server's own work for more than a minute is stopped, saying so", async (context) => {
+  const file = await bigCsv(await folder(context), "slow.csv");
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const seen = workersSeen(context);
+  const preview = sheetPreview(file, "csv");
+  while (__testables.beside().reading === 0) await new Promise((resolve) => setImmediate(resolve));
+  context.mock.timers.tick(60 * 1000);
+
+  await assert.rejects(preview, {
+    status: 503,
+    code: "files_preview_slow",
+    message: "This spreadsheet took more than 60 seconds to preview. Download it to open it."
+  });
+  while (seen.alive) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(__testables.beside(), { reading: 0, waiting: 0 });
 });
 
 // An .xlsx is a .zip whose parts the preview reads whole, and a zip bomb is a small one whose parts unpack to gigabytes:

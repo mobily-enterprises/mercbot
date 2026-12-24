@@ -53,6 +53,45 @@ async function bytesAt(handle, at, length) {
 }
 
 /**
+ * The parts of an .xlsx (opened as `handle`) that read-excel-file reads, as its archive's directory lists them, and what
+ * they say they unpack to together (`total`), read from the directory alone: nothing is unpacked.
+ * @param {import("node:fs/promises").FileHandle} handle
+ */
+async function listedParts(handle) {
+  const { size } = await handle.stat();
+  // The directory's end record is the last 22 bytes, before a comment of up to 64 KB.
+  const tail = await bytesAt(handle, Math.max(0, size - 22 - 0xffff), Math.min(size, 22 + 0xffff));
+  const end = tail.lastIndexOf(DIRECTORY_END);
+  if (end < 0 || end + 22 > tail.length) throw unreadable(" isn't a .zip archive");
+  const count = tail.readUInt16LE(end + 10);
+  const directorySize = tail.readUInt32LE(end + 12);
+  const directoryAt = tail.readUInt32LE(end + 16);
+  // A ZIP64 archive (its counts and offsets past these fields) holds more than 4 GB or 65,535 parts.
+  if (count === 0xffff || directorySize === 0xffffffff || directoryAt === 0xffffffff) throw tooBig();
+  if (directoryAt + directorySize > size) throw unreadable(" isn't a whole .zip archive");
+  const directory = await bytesAt(handle, directoryAt, directorySize);
+  const listed = [];
+  let total = 0;
+  for (let at = 0, index = 0; index < count; index += 1) {
+    if (at + 46 > directory.length || directory.readUInt32LE(at) !== 0x02014b50) throw unreadable(" isn't a whole .zip archive");
+    const nameLength = directory.readUInt16LE(at + 28);
+    const part = {
+      flags: directory.readUInt16LE(at + 8),
+      method: directory.readUInt16LE(at + 10),
+      packed: directory.readUInt32LE(at + 20),
+      unpacked: directory.readUInt32LE(at + 24),
+      local: directory.readUInt32LE(at + 42),
+      name: directory.toString("utf8", at + 46, at + 46 + nameLength)
+    };
+    at += 46 + nameLength + directory.readUInt16LE(at + 30) + directory.readUInt16LE(at + 32);
+    if (!READ_PART.test(part.name)) continue;
+    total += part.unpacked;
+    listed.push(part);
+  }
+  return { listed, total };
+}
+
+/**
  * An .xlsx's parts that read-excel-file reads, unpacked, by name: those its archive's directory lists, whose sizes
  * there are added up, and refused past SHEET_LIMITS.unpacked, before any is unpacked. Each is unpacked to at most the
  * size it says, and must be that size. A part only its own header names (the directory doesn't list it) is never read.
@@ -62,37 +101,8 @@ async function bytesAt(handle, at, length) {
 async function xlsxParts(real) {
   const handle = await fs.promises.open(real, "r");
   try {
-    const { size } = await handle.stat();
-    // The directory's end record is the last 22 bytes, before a comment of up to 64 KB.
-    const tail = await bytesAt(handle, Math.max(0, size - 22 - 0xffff), Math.min(size, 22 + 0xffff));
-    const end = tail.lastIndexOf(DIRECTORY_END);
-    if (end < 0 || end + 22 > tail.length) throw unreadable(" isn't a .zip archive");
-    const count = tail.readUInt16LE(end + 10);
-    const directorySize = tail.readUInt32LE(end + 12);
-    const directoryAt = tail.readUInt32LE(end + 16);
-    // A ZIP64 archive (its counts and offsets past these fields) holds more than 4 GB or 65,535 parts.
-    if (count === 0xffff || directorySize === 0xffffffff || directoryAt === 0xffffffff) throw tooBig();
-    if (directoryAt + directorySize > size) throw unreadable(" isn't a whole .zip archive");
-    const directory = await bytesAt(handle, directoryAt, directorySize);
-    const listed = [];
-    let total = 0;
-    for (let at = 0, index = 0; index < count; index += 1) {
-      if (at + 46 > directory.length || directory.readUInt32LE(at) !== 0x02014b50) throw unreadable(" isn't a whole .zip archive");
-      const nameLength = directory.readUInt16LE(at + 28);
-      const part = {
-        flags: directory.readUInt16LE(at + 8),
-        method: directory.readUInt16LE(at + 10),
-        packed: directory.readUInt32LE(at + 20),
-        unpacked: directory.readUInt32LE(at + 24),
-        local: directory.readUInt32LE(at + 42),
-        name: directory.toString("utf8", at + 46, at + 46 + nameLength)
-      };
-      at += 46 + nameLength + directory.readUInt16LE(at + 30) + directory.readUInt16LE(at + 32);
-      if (!READ_PART.test(part.name)) continue;
-      total += part.unpacked;
-      if (total > SHEET_LIMITS.unpacked) throw tooBig();
-      listed.push(part);
-    }
+    const { listed, total } = await listedParts(handle);
+    if (total > SHEET_LIMITS.unpacked) throw tooBig();
     const parts = new Map();
     for (const part of listed) {
       if (part.flags & 1) throw unreadable(" is protected with a password");
@@ -294,22 +304,89 @@ function shown(name, data, formats = new Map()) {
  * @returns {Promise<{ sheets: Array<{ name: string, rows: string[][], more: boolean }>, more: boolean }>}
  */
 export async function sheetPreview(real, ext) {
-  const { size } = await fs.promises.stat(real);
-  return size > BESIDE_BYTES ? readBeside(real, ext) : readSheets(real, ext);
+  return (await readingWeight(real, ext)) > BESIDE_BYTES ? readBeside(real, ext) : readSheets(real, ext);
 }
 
-/** readSheets in a worker thread of this module's own, its refusal or failure as it would throw here. */
-function readBeside(real, ext) {
+/**
+ * What reading a spreadsheet costs, in bytes: a .csv's size, and what an .xlsx's parts that are read unpack to (its
+ * archive's directory says), however small the file itself is: an .xlsx of repeated cells packs a hundred times smaller.
+ * An archive whose directory can't be read is read where it's asked, which refuses it.
+ */
+async function readingWeight(real, ext) {
+  if (ext !== "xlsx") return (await fs.promises.stat(real)).size;
+  const handle = await fs.promises.open(real, "r");
+  try {
+    return (await listedParts(handle)).total;
+  } catch {
+    return 0;
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * At most this many spreadsheets are read beside the server's own work at once, each in a worker thread of its own
+ * that may take some 400 MB (SHEET_LIMITS), for at most READ_SECONDS, and at most WAITING more wait their turn: past
+ * that a preview is refused for now, so previews asked for at once never take the server's memory.
+ */
+const BESIDE = Object.freeze({ atOnce: 2, waiting: 20, seconds: 60, memoryMb: 1024 });
+const busy = () => new FilesError(503, "Spreadsheet previews are busy right now. Try again in a moment, or download it to open it.", {
+  code: "files_preview_busy"
+});
+const tooSlow = () => new FilesError(503, `This spreadsheet took more than ${BESIDE.seconds} seconds to preview. Download it to open it.`, {
+  code: "files_preview_slow"
+});
+let reading = 0;
+// readable-check: allow no-process-state - per-process: the previews waiting for one of this server's own worker threads
+const turns = [];
+
+/** readSheets in a worker thread of this module's own, its refusal or failure as it would throw here, in its turn. */
+async function readBeside(real, ext) {
+  if (reading >= BESIDE.atOnce) {
+    if (turns.length >= BESIDE.waiting) throw busy();
+    await new Promise((resolve) => turns.push(resolve));
+  }
+  reading += 1;
+  try {
+    return await readInWorker(real, ext);
+  } finally {
+    reading -= 1;
+    turns.shift()?.();
+  }
+}
+
+/**
+ * readSheets in a worker thread, answered once the thread has ended: its answer, its failure, or, past BESIDE.seconds,
+ * tooSlow, the thread stopped.
+ */
+function readInWorker(real, ext) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { sheetPreview: { real, ext } } });
-    worker.once("message", (answer) => {
-      if (answer.ok) resolve(answer.preview);
-      else reject(answer.status ? new FilesError(answer.status, answer.message, { code: answer.code }) : new Error(answer.message));
+    const worker = new Worker(new URL(import.meta.url), {
+      workerData: { sheetPreview: { real, ext } },
+      resourceLimits: { maxOldGenerationSizeMb: BESIDE.memoryMb }
     });
-    worker.once("error", reject);
-    worker.once("exit", (code) => reject(new Error(`Reading the spreadsheet stopped (${code}).`)));
+    let outcome = null;
+    const settle = (answer) => {
+      outcome ??= answer;
+      clearTimeout(timer);
+      worker.terminate();
+    };
+    const timer = setTimeout(() => settle({ error: tooSlow() }), BESIDE.seconds * 1000);
+    worker.once("message", (answer) => settle(answer.ok
+      ? { preview: answer.preview }
+      : { error: answer.status ? new FilesError(answer.status, answer.message, { code: answer.code }) : new Error(answer.message) }));
+    worker.once("error", (error) => settle({ error }));
+    worker.once("exit", (code) => {
+      clearTimeout(timer);
+      const { preview, error } = outcome ?? { error: new Error(`Reading the spreadsheet stopped (${code}).`) };
+      if (error) reject(error);
+      else resolve(preview);
+    });
   });
 }
+
+/** How many spreadsheets are being read beside the server's own work, and how many wait their turn. */
+export const __testables = Object.freeze({ beside: () => ({ reading, waiting: turns.length }), BESIDE });
 
 /** The sheets of an .xlsx or .csv file, read here (sheetPreview). */
 async function readSheets(real, ext) {

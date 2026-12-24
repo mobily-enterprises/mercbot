@@ -2,7 +2,8 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { isFileField } from "../shared/formulas.js";
 import { appBotOf } from "./appBots.js";
 import { homeIdOf } from "./callOptions.js";
-import { personOf, refused } from "./scriptConnected.js";
+import { personOf } from "./scriptConnected.js";
+import { refused } from "./hostRefusal.js";
 import { GateError } from "./validate.js";
 
 // Programs for scripts (D-146): `computer.run({ command, files, recordFiles, seconds, bring, keep })`, for a button's and
@@ -102,6 +103,9 @@ export function createScriptComputer({ resources, gate, directory, computer }) {
         await gate.attachFile(ctx, place.table, place.id, place.field, { source, name, type: typeOf(name) });
         return { name, size };
       }]));
+      // A program reaching the internet could send on what the run read, so a member's script that read a personal
+      // table runs one only offline (D-145, amended 2026-12-23; tableGuard.js refuseSendingOut), its records' files read.
+      if (settings.internet) await gate.refuseSendingOut(ctx, "run a program that reaches the internet");
       try {
         return await programs.run({
           workspaceId: String(script.workspaceId ?? homeIdOf(ctx.options)),

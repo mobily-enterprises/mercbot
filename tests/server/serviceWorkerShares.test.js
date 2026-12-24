@@ -104,6 +104,48 @@ test("a share announcing more than 100 MB and the form's room is refused before 
   assert.deepEqual(worker.shared(), [], "nothing of it is kept");
 });
 
+test("a share that announces no size is refused once its body passes 100 MB and the form's room, and nothing is kept", async () => {
+  const worker = startWorker();
+  const chunk = new Uint8Array(MB);
+  let pulled = 0;
+  // A body sent in pieces with no content-length (a cross-site form can post one): far past the cap, never ending.
+  const body = new ReadableStream({
+    pull(controller) {
+      pulled += 1;
+      controller.enqueue(chunk);
+    }
+  });
+  const request = {
+    url: `${ORIGIN}/share`,
+    method: "POST",
+    headers: new Headers({ "content-type": "multipart/form-data; boundary=x" }),
+    body,
+    formData: async () => {
+      throw new Error("the share's whole body was read");
+    }
+  };
+  const answer = await worker.share(request);
+  assert.equal(answer.headers.get("location"), `${ORIGIN}/?go=share&refused=size`);
+  assert.deepEqual(worker.shared(), [], "nothing of it is kept");
+  assert.equal(pulled, 103, "read no further than the cap, and the piece after it it was already given");
+});
+
+test("a share sent in pieces with no content-length, under the cap, is kept", async () => {
+  const worker = startWorker();
+  const small = shareOf("Recipes");
+  const request = {
+    url: small.url,
+    method: "POST",
+    headers: new Headers({ "content-type": small.headers.get("content-type") }),
+    body: small.body,
+    formData: async () => {
+      throw new Error("read through the worker's own count");
+    }
+  };
+  const answer = await worker.share(request);
+  assert.deepEqual(worker.shared(), [`/shared/${keyOf(answer)}/meta`, `/shared/${keyOf(answer)}/0`]);
+});
+
 test("a share announcing exactly 100 MB and the form's room is read, and a small one in it is kept", async () => {
   const worker = startWorker();
   const small = shareOf("Recipes");

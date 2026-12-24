@@ -126,7 +126,7 @@ test("a step still going after the time limit is said to be still going, not to 
   const still = Object.assign(new Error("That step is still going after two minutes and may yet finish. Look at what it was changing before you try it again."), { stillGoing: true });
   const slow = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: { act: async () => { throw still; }, status: async () => null }, seat: SEAT }));
   assert.deepEqual(await slow.tools.useWebPage.execute({ instruction: "Click Post", final: false }), { error: still.message });
-  const broken = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: { act: async () => { throw new Error("No such button."); }, status: async () => null }, seat: SEAT }));
+  const broken = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: { act: async () => { throw new Error("No such button."); }, status: async () => ({ state: "awake" }) }, seat: SEAT }));
   assert.deepEqual(await broken.tools.useWebPage.execute({ instruction: "Click Post", final: false }), { error: "That didn't work: No such button." });
 });
 

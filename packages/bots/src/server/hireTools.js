@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { HOME_TONE, TONE_LABELS, mayChangeTone } from "@local/homes/tones";
 import { mayChangeBot } from "./botAdditions.js";
 import { BotsError } from "./botsError.js";
@@ -22,6 +21,8 @@ import { GALLERY } from "./templates.js";
 export const HIRE_MOST = 3;
 /** Where a file put into another bot's knowledge is copied to, in its folder (useBotKnowledge.js KNOWLEDGE_FOLDER). */
 const KNOWLEDGE_FOLDER = "/files/bot/Knowledge";
+/** The biggest file copied into another bot's knowledge: as big as an upload may be (files' uploadedFile.js UPLOAD_LIMIT). */
+export const KNOWLEDGE_FILE_BYTES = 150 * 1024 * 1024;
 // The colours and shapes a home template's bot is suggested in, in turn (the brand's are Mercbot's own).
 const COLOURS = BOT_PALETTE.filter((colour) => colour !== "#000000" && colour !== BRAND_COLOR);
 
@@ -246,9 +247,16 @@ export const BOT_CARD_ACTIONS = Object.freeze({
       const ownFolder = String(place.botId) === String(botId) && file.startsWith("/files/bot/");
       let at = file;
       if (!ownFolder) {
-        const found = await files.store.existingFile(place, file);
+        // Read from the file opened, its size as opened told before any of it is read, never past the most (a bot's
+        // command can make a file of any size, or swap it for a link meanwhile).
+        const { bytes, size } = await files.store.readBytes(place, file, { most: KNOWLEDGE_FILE_BYTES });
+        if (!bytes) {
+          throw new BotsError(413, `${file.split("/").pop()} is ${Math.ceil(size / 1024 / 1024)} MB, more than the ${KNOWLEDGE_FILE_BYTES / 1024 / 1024} MB a bot's knowledge takes from one file.`, {
+            code: "bots_knowledge_file_too_big"
+          });
+        }
         at = `${KNOWLEDGE_FOLDER}/${file.split("/").pop()}`;
-        await files.store.write(files.store.botPlace({ homeId: place.homeId, botId }), at, await readFile(found.real));
+        await files.store.write(files.store.botPlace({ homeId: place.homeId, botId }), at, bytes);
         await files.store.settle(place.homeId);
       }
       return botChanges.addKnowledge(String(botId), { title: title || file.split("/").pop(), file: at }, call);

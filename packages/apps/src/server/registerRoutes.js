@@ -2,9 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { managesHome } from "@local/account/manages-home";
+import { streamPlaces } from "@local/account/stream-places";
 import { homeOf } from "@local/homes/server/homeOf";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { fieldByNames, isCalculated } from "../shared/calculated.js";
+import { accessOf } from "../shared/tableAccess.js";
 import { IMPORT_LIMITS } from "../shared/sheetColumns.js";
 import { scopeStyle } from "./appStyle.js";
 import { templateNeedsAi } from "./templates.js";
@@ -111,11 +113,14 @@ const ACTIVITY_PAGE = 50;
 
 /** Where Google's and Outlook's notices of a linked calendar come (D-254). */
 const LAYER_HOOK_PATH = "/api/hooks/layers/:token";
+/** The most apps-events streams one person keeps open in a home on one server: one a page that shows an app. */
+const APPS_EVENTS_MOST = 8;
 
 /**
- * A notice at a linked calendar's address (D-254): 202 once its turn is brought forward, 404 for an address the server
- * didn't seal, 403 for a home the copy's publish check refuses (D-267); Microsoft Graph's check of the address answered
- * with its code as plain text, nothing changed; a failure of the server's own is 500 without its cause, which is logged.
+ * A notice at a linked calendar's address (D-254): 202 once taken (its turn brought forward, at most once a minute), 404
+ * for an address the server didn't seal or whose calendar is on no schedule, 403 for a home the copy's publish check
+ * refuses (D-267); Microsoft Graph's check of the address answered with its code as plain text, nothing changed; a
+ * failure of the server's own is 500 without its cause, which is logged.
  * @param {{ listening: (token: string) => Promise<object | null>, notice: (token: string) => Promise<boolean> }} schedule
  */
 const answerLayerNotice = (schedule) => async (request, reply) => {
@@ -135,6 +140,76 @@ const answerLayerNotice = (schedule) => async (request, reply) => {
     if (statusCode === 500) return reply.code(500).send({ error: "That notice didn't go through. Try again.", code: "apps_layer_hook_failed" });
     return reply.code(statusCode).send({ error: error.message, code: error.code || "apps_layer_hook_failed" });
   }
+};
+
+/**
+ * GET apps-events (registerRoutes): which of the home's tables changed, as server-sent events from any server, for open
+ * views: only the tables the person may read (D-138), as every list of tables names them, so a private table's changes
+ * never reach the rest. `streamPlace` (streamPlaces) holds the server's count of each person's streams.
+ */
+const appsEvents = ({ registry, gate, notices, streams, streamPlace }) => async (request, reply) => {
+  const { workspaceId, userId } = homeOf(request);
+  const options = await request.callOptions();
+  // Each stream holds a notices subscription and checks its tables at every change: a person's are few on a server
+  // (one a page), and one past APPS_EVENTS_MOST is refused until one of theirs closes.
+  const release = streamPlace(`${workspaceId}:${userId}`);
+  const busy = `You have ${APPS_EVENTS_MOST} pages open on this home's live data: close one, then reload this page.`;
+  if (!release) {
+    reply.code(429).send({ error: busy, code: "apps_events_too_many" });
+    return;
+  }
+  // A private table is checked as the person is at that event (a fresh ctx: a role taken away counts at once).
+  const readable = async (event) => {
+    const ids = Array.isArray(event?.tables) ? event.tables.map(String) : [];
+    const tables = await registry.loadTables(options);
+    const ctx = { options, workspaceId, userId, actor: { type: "person", id: String(userId), name: "Someone" } };
+    const kept = [];
+    for (const id of ids) {
+      const table = tables.find((entry) => String(entry.id) === id);
+      if (!table) continue;
+      if (accessOf(table).read === "everyone" || (await gate.canReach(ctx, table, "read"))) kept.push(id);
+    }
+    return kept;
+  };
+  let unsubscribe = null;
+  let keepAlive = null;
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(keepAlive);
+    unsubscribe?.();
+    streams.delete(reply.raw);
+    release();
+  };
+  // Events are written in the order they came, each once its tables are checked; one naming none the person reads isn't.
+  let written = Promise.resolve();
+  const send = (event) => {
+    written = written.then(async () => {
+      const tables = await readable(event);
+      if (tables.length && !reply.raw.writableEnded) reply.raw.write(`event: data\ndata: ${JSON.stringify({ ...event, tables })}\n\n`);
+    }).catch((error) => console.error("An apps-events notice couldn't be checked for its reader:", error));
+  };
+  // A stream that fails as it starts (its page already gone) gives its place back and holds nothing.
+  try {
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+      "x-accel-buffering": "no"
+    });
+    reply.raw.write(": connected\n\n");
+    unsubscribe = notices.subscribe("apps-data", workspaceId, send);
+    keepAlive = setInterval(() => reply.raw.write(": keep-alive\n\n"), 20000);
+    streams.add(reply.raw);
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  // A page that went while the request was checked has already closed, so the stream stops at once.
+  if (request.raw.destroyed) stop();
+  else request.raw.on("close", stop);
 };
 
 /** How long one Update all request goes on starting updates: less than a proxy waits for an answer. */
@@ -372,6 +447,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   // Publishing and taking a template's update first run the app's saved tests, up to a minute of the server's work
   // (D-175): one client does each at most 10 times a minute.
   const testsFirst = Object.freeze({ ...home, rateLimit: { max: 10, timeWindow: "1 minute" } });
+  const streamPlace = streamPlaces(APPS_EVENTS_MOST);
 
   // A call to an app's webhook (D-213, appWebhooks.js): no session, its address is its key; a record in the app's
   // table at once, or 404, 413, 415 (refuseBodyType), 429 or a repeat's 200, never a bot or the AI.
@@ -379,7 +455,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   router.register("POST", WEBHOOK_PATH, hook, answerWebhook(webhooks));
   // A provider's notice that a linked calendar changed (D-254, layerSchedule.js): no session, the address is its key;
   // its turn on the layers' schedule brought forward, or 404. Microsoft's check of the address has its code back.
-  router.register("POST", LAYER_HOOK_PATH, hook, answerLayerNotice(appsRuntime.layerSchedule));
+  // Its address is anyone's who has it: at most 120 notices a minute from one client address.
+  router.register("POST", LAYER_HOOK_PATH, Object.freeze({ ...hook, rateLimit: { max: 120, timeWindow: "1 minute" } }), answerLayerNotice(appsRuntime.layerSchedule));
   /** Routes for one app answer "not found" when the home has no such app. */
   const appRoute = (work) => handle(async (request, ctx) => {
     await apps.find(request.params.slug, ctx.options);
@@ -575,30 +652,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     home,
     appRoute((request, ctx) => views.updateCopy(ctx.actor, request.params.slug, request.params.screen, ctx.options))
   );
-  // Which of the home's tables changed, as server-sent events from any server, for open views.
-  router.register("GET", "/api/w/:workspaceSlug/apps-events", home, (request, reply) => {
-    reply.hijack();
-    reply.raw.writeHead(200, {
-      "content-type": "text/event-stream",
-      "cache-control": "no-cache, no-transform",
-      connection: "keep-alive",
-      "x-accel-buffering": "no"
-    });
-    reply.raw.write(": connected\n\n");
-    const unsubscribe = notices.subscribe("apps-data", homeOf(request).workspaceId, (event) => {
-      reply.raw.write(`event: data\ndata: ${JSON.stringify(event)}\n\n`);
-    });
-    const keepAlive = setInterval(() => reply.raw.write(": keep-alive\n\n"), 20000);
-    streams.add(reply.raw);
-    const stop = () => {
-      clearInterval(keepAlive);
-      unsubscribe();
-      streams.delete(reply.raw);
-    };
-    // A page that went while the request was checked has already closed, so the stream stops at once.
-    if (request.raw.destroyed) stop();
-    else request.raw.on("close", stop);
-  });
+  // Which of the home's tables changed, as server-sent events from any server, for open views (appsEvents).
+  router.register("GET", "/api/w/:workspaceSlug/apps-events", home, appsEvents({ registry, gate, notices, streams, streamPlace }));
 
   // Tables of the home, with how many records they hold and which apps use them. `app` (an app's id)
   // keeps the tables that app uses and counts only those; `brief` answers the tables alone, without

@@ -79,6 +79,14 @@ const KEEP_UP = {
   tests: [{ name: "catches up", input: {}, addressBooks: { catchUp: { synced: [] } }, expect: { synced: [] } }]
 };
 
+const NEW_CONTACTS = {
+  key: "new_contacts",
+  kind: "action",
+  summary: "Chooses the address book new contacts go to.",
+  code: "async function main(input) { return addressBooks.newContacts(input.id); }",
+  tests: [{ name: "chooses it", input: { id: "1" }, addressBooks: { newContacts: { newContacts: "1" } }, expect: { newContacts: "1" } }]
+};
+
 test("the Address books part reads a whole address book into the home's contacts, and the contacts layer keeps them", async (context) => {
   const cleanup = cleanupStack(context);
   const google = providers();
@@ -98,7 +106,7 @@ test("the Address books part reads a whole address book into the home's contacts
   await registry.createTable(owner, { key: "contacts", fields: catalog("contacts").fields.filter((field) => CONTACT_FIELDS.includes(field.key)) }, options);
   for (const key of ["address_books", "contact_sources"]) await registry.createTable(owner, { key, fields: catalog(key).fields }, options);
   await apps.createApp(owner, { name: "Contacts" }, options);
-  assert.deepEqual((await scripts.save(owner, "contacts", KEEP_UP, options)).errors, []);
+  for (const script of [KEEP_UP, NEW_CONTACTS]) assert.deepEqual((await scripts.save(owner, "contacts", script, options)).errors, [], script.key);
   const screen = "people";
   const definition = { home: screen, screens: { [screen]: { title: "People", content: [{ type: "address_books", title: "Your address books" }] } } };
   assert.deepEqual((await apps.saveDraft(owner, "contacts", definition, "The address books part", options)).errors, []);
@@ -144,6 +152,14 @@ test("the Address books part reads a whole address book into the home's contacts
         { provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false },
         { provider: "CardDAV", problem: "this app may not use carddav: the home's owners and admins allow connected accounts in the app's Logic tab", notAllowed: true }
       ]
+    });
+  });
+
+  await context.test("a script choosing an address book that isn't linked for new contacts hears why in the layer's words", async () => {
+    await assert.rejects(scripts.runNamed("action", app.id, "new_contacts", { id: "999999999" }, { kind: "button" }, null, options, { confirms: [] }), {
+      statusCode: 422,
+      code: "apps_script_failed",
+      message: "Something went wrong in “Chooses the address book new contacts go to.”: That address book isn't linked any more, so new contacts can't go to it."
     });
   });
 

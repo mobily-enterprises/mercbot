@@ -37,7 +37,7 @@ function turn({ status = 200 } = {}) {
       if (action === "close") tabs.splice(tab - 1, 1);
       return action === "switch" ? { url: tabs[current], title: `Title of ${tabs[current]}`, text: "text", screenshot: "9-s.jpg", tabs: list() } : { tabs: list() };
     },
-    status: async () => null
+    status: async () => ({ state: "awake", url: "" })
   };
   const run = buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer, seat: SEAT }));
   return { run, calls };

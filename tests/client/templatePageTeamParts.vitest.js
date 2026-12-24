@@ -45,9 +45,9 @@ beforeEach(() => {
     authenticated: true,
     template: PANTRY,
     parts: [
-      part("Pricing", async () => true),
+      part("Notes", async () => true),
       part("Reviews", async () => false),
-      part("Partners", async () => { throw new Error("Request failed with status 503."); }),
+      part("Extras", async () => { throw new Error("Request failed with status 503."); }),
       part("Support")
     ]
   });
@@ -70,7 +70,7 @@ async function badges() {
 
 describe("a team template's page, to someone signed in", () => {
   it("adds each part a copy adds whose check says it is for them, and each with no check", async () => {
-    expect(await partsKept()).toEqual(["Pricing", "Support"]);
+    expect(await partsKept()).toEqual(["Notes", "Support"]);
   });
 
   it("draws each part it adds under the badge, given the template", async () => {
@@ -78,7 +78,7 @@ describe("a team template's page, to someone signed in", () => {
       await setup.load();
       setup.parts = [world.parts[0]];
     });
-    expect(wordsIn(html, /data-part/u)).toEqual(["Pricing for weekly-meal-planner"]);
+    expect(wordsIn(html, /data-part/u)).toEqual(["Notes for weekly-meal-planner"]);
   });
 
   it("shows the tested badge once its check passed", async () => {

@@ -1,5 +1,5 @@
 import { DEFAULT_RETRYABLE_CSRF_ERROR_CODES, createHttpClient } from "@jskit-ai/http-runtime/client";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "./serverUrl.js";
 import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 
 // One HTTP client for Mercbot's own API clients (src/components/mercbot/*Api.js, apps/appsApi.js, templatesApi.js), so a
@@ -9,7 +9,8 @@ import { AUTH_PATHS } from "@jskit-ai/auth-core/shared/authPaths";
 // requests that need it together. Each server path goes to the app's server (serverUrl: the path itself on the web, the
 // server's address inside a phone app, where the client also sends the app's token instead of the cookie). Nothing goes
 // anywhere else: JSKIT's client puts the app's token on whatever address it's given, so an address that isn't the
-// server's (another host's, or one starting "//") is refused by serverUrl before anything is sent.
+// server's (another host's, one starting "//", or one a browser reads as another host's, "/\host") is refused by
+// serverUrl (serverUrl.js) before anything is sent.
 export const httpClient = createHttpClient({
   credentials: "include",
   csrf: { sessionPath: AUTH_PATHS.SESSION },

@@ -220,8 +220,8 @@ acts only on its own home's, never asking its home's routes for another home's c
   (none, or more, 400 `bots_chats_read_invalid`), the person's own unread places in them read and their "@" cleared in
   one UPDATE under their own rights, whatever their number (another person's place, or a chat they may not read, is never
   touched; `records/chatRepository.js` `markReadMany`), and their pages told once, of the chats that changed; answers
-  `{ ok: true }`. `POST …/typing {typing}` (true or false, else 400 `bots_typing_invalid`; only one
-  of the chat's people, else 403 `bots_chat_join_first`; at most 120 a minute per client address, past which JSKIT
+  `{ ok: true }`. `POST …/typing {typing}` (only one of the chat's people, else 403 `bots_chat_join_first`, checked
+  before what was sent; then true or false, else 400 `bots_typing_invalid`; at most 120 a minute per client address, past which JSKIT
   answers 429) tells the chat's other people at once, as a `typing` event `{chatId, userId, typing}` on bot-events, and
   keeps nothing. A page says so at the person's first word in the box and again every 3 seconds while they type, and
   that they stopped when they send, empty it, pause for 5 seconds, or leave the chat; opening a chat with a draft isn't
@@ -346,7 +346,8 @@ active bots not in it ("Bots"), with "Everyone in the home can open “<room>”
 can be taken out again." Who may add a person is the room's own people, in any room but the everyone chat
 (`chatRights` `addPeople`; the server's `addPerson` requires the caller in the chat). Picks are chips in one field that filters on the page over
 the home's people and bots already loaded (`useTeam.js`); its Invite button sends them all in one `POST …/chats/:chatId/members
-{people, bots}` (`chatInvites.js`): people by someone in the room, bots by whoever may invite them, up to 200 of each
+{people, bots}` (`chatInvites.js`): people by someone in the room, bots by whoever may invite them, each checked
+before anything sent is (`requireInChat`, `requireMayInviteBots`: a refusal, 403, tells no limit), then up to 200 of each
 (400 `bots_chat_too_many`; none, 400 `bots_chat_add_none`), every one or none, in one transaction and the same
 statements however many, a line for each bot that reads only the latest messages, and one notice to the room's people.
 `POST …/people {userId}` and `POST …/bots {botId}` add one the same way.
@@ -361,9 +362,11 @@ room, invitation or inviter; JSKIT's `workspace_invites` has no room of its own)
 the room's invitations' ids (`{ inviteIds }`) to its people. Both need a room the caller can open (404 otherwise) and is
 one of the people of (403 `bots_chat_join_first`), never a direct chat or the everyone chat (409 `bots_chat_everyone`),
 and a POST without an invitation's id is 400 `bots_chat_invite_missing`. Only an invitation of this home still pending
-and not past its time brings someone in (JSKIT's `workspaces.core` invitations' records,
-`findPendingByIdForWorkspace`): another home's, a withdrawn, answered or expired one is 404
-`bots_chat_invite_not_found` ("That invitation isn't there: send it again."), nothing kept. The rows of invitations no
+and not past its time, sent by the caller, brings someone in (JSKIT's `workspaces.core` invitations' records,
+`findPendingByIdForWorkspace`, `roomInvites.js` `inviteToRoom`): another home's, another person's, a withdrawn,
+answered or expired one is the same 404
+`bots_chat_invite_not_found` ("That invitation isn't there: send it again."), nothing kept, so nobody learns which ids
+are pending. The rows of invitations no
 longer pending are forgotten, in one read of the home's pending invitations, as the room's people read its invitations
 (unless their person joined the home by it and waits to be added) and at the home's next change of people. Once the person joins the home by that
 invitation, the home's change of people (`botsService.js` `homeChanged`, `joinInvitedRooms`) adds them to the room by

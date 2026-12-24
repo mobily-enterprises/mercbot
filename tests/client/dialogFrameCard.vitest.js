@@ -40,8 +40,8 @@ describe("the shared dialog frame in amazing mode", () => {
   });
 
   it("leaves out the close of a card that stays until it's done", async () => {
-    const { card } = await rendered({ open: true, title: "Add credit", closable: false }, "#cards");
-    expect([words(card), card.includes('aria-label="Close"')]).toEqual(["Add credit Body Done", false]);
+    const { card } = await rendered({ open: true, title: "Set up", closable: false }, "#cards");
+    expect([words(card), card.includes('aria-label="Close"')]).toEqual(["Set up Body Done", false]);
   });
 
   // A frame whose work is under way (New home making the home, an import importing) stays until it's done: its close is

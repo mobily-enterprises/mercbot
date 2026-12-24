@@ -20,7 +20,7 @@ const OWN_SECRETS = {
   // A secret named with a suffix after its kind (an AppRole's role and secret ids, a webhook secret per environment).
   OPENBAO_ROLE_ID: "development-role-id",
   OPENBAO_SECRET_ID: "development-secret-id",
-  STRIPE_WEBHOOK_SECRET_LIVE: "development-webhook-secret"
+  PAYMENTS_WEBHOOK_SECRET_LIVE: "development-webhook-secret"
 };
 const emptied = Object.fromEntries(Object.keys(OWN_SECRETS).map((name) => [name, ""]));
 

@@ -82,10 +82,14 @@ resume them. Each answers the bot as the home lists it; everyone in the home hea
 **Library** (`botLibrary.js`): `GET …/bots/:botId/library` lists what the bot made (files, charts, pictures, pages and
 views, one entry per path) in every chat the person can open, and nothing from the others: the newest 400, then every
 older pinned one, so a pin never drops out (two reads), with `older: true` when it left older things out (its page of 400
-says whether more are older; 2026-12-11), so the card never shows the newest as all the bot made. `POST …/library/pin {messageId, path, pinned}` pins or unpins
-one, by anyone who can open its chat (404 `bots_library_entry_not_found` otherwise); a card's own pin is merged in by
-the database, so a delete that marked it meanwhile isn't undone. `DELETE …/library/pages/:messageId` deletes a page,
-after the person confirmed, by anyone who can open the chat it was made in: its file goes with its versions and link
+says whether more are older; 2026-12-11), so the card never shows the newest as all the bot made; each entry's
+`inChat` says whether the person is one of the people of the chat it was made in (one read more, for every chat at
+once). `POST …/library/pin {messageId, path, pinned}` pins or unpins
+one, by one of its chat's people (404 `bots_library_entry_not_found` for a chat they can't open; 403
+`bots_chat_join_first` for someone who reads a public room without joining it, as writing there is, D-74 amended
+2026-12-23); a card's own pin is merged in by the database, so a delete that marked it meanwhile isn't undone. `DELETE
+…/library/pages/:messageId` deletes a page, after the person confirmed, by one of the people of the chat it was made in
+(the same 404 and 403): its file goes with its versions and link
 (D-74), and every card of it is marked deleted wherever the same file shows (the home's shared folder is everyone's,
 the bot's folder the bot's in all its chats, a chat's folder that chat's). It's the person's own action, so it
 reaches the bot's and the home's folders even from a Private chat (D13). It answers the Library and the cards in the
@@ -133,7 +137,9 @@ it and the choice before kept, and the bot as kept goes to the team's list (`cha
 archived bot, reads it with "Only the home's owners change it.", under "Chats inside apps stay calm: never more
 playful than Neutral." Then "Files" ("This chat" when opened from a chat and "<Bot>'s files", then "Home files →" to
 the Home files page; Move to… still offers Home files, D-119), "Library" (Pinned, then each day, each
-item with Pin, and Open, Share… and Delete for a page; empty: "Anything <Bot> makes in the chats you can open, like
+item with Pin, and Open, Share… and Delete for a page, Pin and Delete only on an entry whose chat the person is in
+(`inChat`), so one from a public room they read without joining offers a page's Open and Share… alone, and a file
+there no "…" at all; empty: "Anything <Bot> makes in the chats you can open, like
 pages, views and files, will be kept here."; a first read that failed says so in place with Try again, never as an
 empty Library, and a later one keeps the rows shown). A card has no Computer tab (D-323): a chat's computer is shown in
 that chat's details. Archive says in one line what it does ("Removes

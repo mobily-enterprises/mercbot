@@ -115,6 +115,40 @@ test("another server's call signed with a wrong secret of the same length runs n
   assert.deepEqual(asked, []);
 });
 
+test("another server's call with no secret, an empty one, or one shorter or longer than the servers' runs nothing: each a 403", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { computers, asked } = await computersOf(context, "internal-secret-shapes");
+  await computers.register({ address: "127.0.0.1", port: 4103 });
+  const secret = (await knex("mercbot_settings").where({ name: "internal_secret" }).first()).value;
+  const tried = {
+    "no header": {},
+    "an empty header": { "x-mercbot-internal": "" },
+    "one character short": { "x-mercbot-internal": secret.slice(1) },
+    "one character long": { "x-mercbot-internal": `${secret}a` },
+    "the secret twice, as a list": { "x-mercbot-internal": [secret, secret] }
+  };
+  for (const [what, headers] of Object.entries(tried)) {
+    await assert.rejects(computers.answer(headers, { operation: "sleep", computerId: "5" }), {
+      statusCode: 403,
+      code: "computer_internal_forbidden",
+      message: "Not allowed."
+    }, what);
+  }
+  assert.deepEqual(asked, []);
+});
+
+test("a server that hasn't registered, and so has no secret yet, answers no other server's call, even an unsigned one", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { computers, asked } = await computersOf(context, "internal-unregistered");
+  for (const headers of [{}, { "x-mercbot-internal": "" }, { "x-mercbot-internal": "null" }, { "x-mercbot-internal": "undefined" }]) {
+    await assert.rejects(computers.answer(headers, { operation: "sleep", computerId: "5" }), {
+      statusCode: 403,
+      code: "computer_internal_forbidden"
+    }, JSON.stringify(headers));
+  }
+  assert.deepEqual(asked, []);
+});
+
 test("another server's call for an operation computers don't have runs nothing: refused as a 400 with its code", async (context) => {
   context.mock.method(console, "warn", () => {});
   const { computers, asked } = await computersOf(context, "internal-operation");

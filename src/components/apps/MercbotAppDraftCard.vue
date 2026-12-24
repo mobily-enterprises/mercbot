@@ -11,7 +11,13 @@ import { NO_PREVIEW, PREVIEW_KEY } from "../mercbot/previewStage.js";
 // decides. Publish acts as the person who clicks it, in any chat; published, the card leads on to the app, live. Opened
 // again later, a card whose draft is no longer the app's says it was published or replaced.
 // `chatId`: the chat the card is in, told of a publish so a chat making an app asks whether the person is done (D-324).
-const props = defineProps({ message: { type: Object, required: true }, chatId: { type: [String, Number], default: null } });
+// `seated`: whether the person is one of that chat's people. Someone reading a public room without joining it may look
+// at the draft but isn't offered Publish there, as telling the chat needs a seat (403 bots_chat_join_first).
+const props = defineProps({
+  message: { type: Object, required: true },
+  chatId: { type: [String, Number], default: null },
+  seated: { type: Boolean, default: true }
+});
 // Preview opens the draft the one way an app opens (D-202): on its own screen, its icon in the bar.
 const openApp = useOpenApp();
 const body = computed(() => props.message.body || {});
@@ -71,6 +77,7 @@ async function checkDraft() {
 onMounted(checkDraft);
 
 async function publish() {
+  if (!props.seated) return;
   state.value = "publishing";
   problem.value = "";
   try {
@@ -110,12 +117,15 @@ async function publish() {
     </template>
     <div v-else-if="state === 'gone'" class="text-on-surface-variant">This draft has been published or replaced.</div>
     <template v-else>
-      <div v-if="amazing" class="text-on-surface-variant">Have a look on practice data, ask for changes there, then press Publish to start using it.</div>
+      <div v-if="!seated" class="text-on-surface-variant" data-draft-join-first>
+        {{ amazing ? "Have a look on practice data." : "Try it in Preview on practice data." }} Join this room to publish it from here.
+      </div>
+      <div v-else-if="amazing" class="text-on-surface-variant">Have a look on practice data, ask for changes there, then press Publish to start using it.</div>
       <div v-else class="text-on-surface-variant">Try it in Preview on practice data, then press Publish to start using it.</div>
       <div class="d-flex flex-wrap ga-2 mt-2">
         <v-btn v-if="amazing" variant="tonal" size="small" data-testid="draft-have-a-look" @click="haveALook">Have a look</v-btn>
         <v-btn v-else variant="tonal" size="small" @click="openApp({ slug: body.slug, name: body.name || body.slug }, `/apps/${body.slug}?version=draft`)">Preview</v-btn>
-        <v-btn color="primary" variant="flat" size="small" :disabled="state === 'publishing'" @click="publish">{{ state === "publishing" ? "Publishing…" : "Publish" }}</v-btn>
+        <v-btn v-if="seated" color="primary" variant="flat" size="small" :disabled="state === 'publishing'" @click="publish">{{ state === "publishing" ? "Publishing…" : "Publish" }}</v-btn>
       </div>
     </template>
     <div v-if="problem" class="text-error mt-1">{{ problem }}</div>

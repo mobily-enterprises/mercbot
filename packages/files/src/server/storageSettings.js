@@ -22,6 +22,11 @@ const NEARLY_FULL_BYTES = 1024 ** 3;
 // How long a server keeps its working copy of a home's Google Drive, with the saves waiting there, once the Drive's
 // account needs signing in again (D-317, amended): a day to sign in again, after which the copy goes at the next sweep.
 const SIGNED_OUT_KEEPS_MS = 24 * 60 * 60 * 1000;
+// Settings → Files looks at a home's Google Drive at most this many times a minute on each server, whoever in the home
+// asks (D-80): each look is a call to Google with the home's key, so asking in a loop can't use up its Drive's quota or
+// get its key throttled. Past that, Settings tells what was last seen until the minute ends.
+const FRESH_LOOKS_PER_MINUTE = 10;
+const MINUTE_MS = 60 * 1000;
 
 /**
  * Each home's choice of where its files live (D-26, D-36, D-80): Mercbot's own storage, its own
@@ -58,6 +63,18 @@ export function createStorageSettings({
   const inHome = (homeId) => ({ context: systemContext("open a home's own file storage for its bots' files and commands").forWorkspace(String(homeId)) });
   // The looks at a home's Google Drive that a key renewal began and that haven't ended (driveKey), which drain waits for.
   const looks = new Set();
+  // Each home's fresh looks this minute (driveState): { from, count }, the minute's start by `now`.
+  const freshLooks = new Map();
+
+  /** Whether Settings → Files may look at the home's Drive now (FRESH_LOOKS_PER_MINUTE), counting the look if so. */
+  function mayLookFresh(homeId) {
+    const at = now();
+    for (const [home, minute] of freshLooks) if (at - minute.from >= MINUTE_MS) freshLooks.delete(home);
+    const minute = freshLooks.get(String(homeId)) || { from: at, count: 0 };
+    if (minute.count >= FRESH_LOOKS_PER_MINUTE) return false;
+    freshLooks.set(String(homeId), { from: minute.from, count: minute.count + 1 });
+    return true;
+  }
 
   /** The home's row in the call's home, or null; `driveLook` is what Mercbot last saw of its Google Drive (D-80). */
   async function row(options, fields = ["kind", "settings"]) {
@@ -202,14 +219,14 @@ export function createStorageSettings({
   /**
    * What Settings → Files and the Files page say of a home's Google Drive (D-80): Mercbot's folder `here`, in the
    * `bin` or `missing`, and the Drive's space, with `nearlyFull` under NEARLY_FULL_BYTES free. `fresh` (Settings →
-   * Files) looks at Drive now and keeps what it saw; otherwise (the Files page) what was last seen is told, as the
-   * renewals keep it.
+   * Files) looks at Drive now, up to FRESH_LOOKS_PER_MINUTE a minute, and keeps what it saw; otherwise (the Files
+   * page), or past that, what was last seen is told, as the renewals keep it.
    * @returns {Promise<{ folderState: string | null, space: object | null, signedIn: boolean }>}
    */
   async function driveState(homeId, settings, found, account, fresh) {
     let seen = lookOf(found, settings);
     let signedIn = account?.status === "connected";
-    if (fresh && signedIn) {
+    if (fresh && signedIn && mayLookFresh(homeId)) {
       const look = await drive.look(homeId, settings).catch((error) => {
         // Drive turned the key down and Google refused to renew it: the account is signed out now.
         if (error?.code === "files_storage_sign_in_again") signedIn = false;

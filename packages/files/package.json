@@ -19,11 +19,12 @@
     "./server/standaloneFiles": "./src/server/standaloneFiles.js"
   },
   "dependencies": {
-    "@jskit-ai/database-runtime": "0.1.329",
-    "@jskit-ai/kernel": "0.2.62",
-    "@jskit-ai/resource-core": "0.1.253",
-    "@jskit-ai/resource-runtime": "0.2.100",
+    "@jskit-ai/database-runtime": "0.1.330",
+    "@jskit-ai/kernel": "0.2.63",
+    "@jskit-ai/resource-core": "0.1.254",
+    "@jskit-ai/resource-runtime": "0.2.101",
     "@local/account": "0.1.0",
+    "@local/apps": "0.1.0",
     "@local/notices": "0.1.0",
     "aws4fetch": "1.0.20",
     "csv-parse": "7.0.3",

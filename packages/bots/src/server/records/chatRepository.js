@@ -576,6 +576,14 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return records.length > 0;
   }
 
+  /** Which of some chats the caller is one of the people of, by id: one read for them all. */
+  async function seatedIn(chatIds, options) {
+    const ids = [...new Set(chatIds.filter(isId).map(String))];
+    if (!ids.length) return new Set();
+    const records = await chatPeople.queryAll({ filters: { conversationIds: ids, userId: personOf(options) }, fields: ["conversationId"] }, passedOn(options));
+    return new Set(records.map((record) => String(record.conversationId)));
+  }
+
   /**
    * People rows added to a chat, skipping anyone already in it (chat_people_person_unique): how many, or with `who`
    * the ids of those this call added, so two calls at once never both count the same person.
@@ -962,6 +970,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     aloneIn: shared.aloneIn,
     place,
     isPerson,
+    seatedIn,
     create,
     direct,
     directsWith: directsMaker(resources, (options) => homeWide(options, systemContext("each person's private chat with a bot is made once"))),

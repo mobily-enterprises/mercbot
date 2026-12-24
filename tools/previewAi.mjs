@@ -8,25 +8,25 @@ import { startStandInModel } from "./standInModel.mjs";
 // and a GitHub App's private key (GITHUB_APP_PRIVATE_KEY, D-128), which makes keys to people's repositories. The
 // database's password and the copy's own secrets (the session secret, the Vault key, the files passphrase) don't match.
 const CREDENTIAL = /(^|_)(API_KEY|CLIENT_ID|CLIENT_SECRET|SECRET_KEY|SITE_KEY|ACCESS_KEY|ACCESS_KEY_ID|SECRET_ACCESS_KEY|TOKEN|PRIVATE_KEY)$/u;
-// A payment provider's test-mode key, which says so in its value and can't move money: Stripe's secret and restricted
-// test keys. Its live keys (sk_live_, rk_live_) are emptied like every other credential (D-116).
-const TEST_MODE_PAYMENT_KEY = /^(sk|rk)_test_/u;
-// A payment provider's live key, which takes real money: emptied whatever its setting is called.
-const LIVE_PAYMENT_KEY = /^(sk|rk)_live_/u;
+// A provider's test-mode key, which says so in its value and can't cost anything: a secret or restricted test key
+// (sk_test_, rk_test_). Its live keys (sk_live_, rk_live_) are emptied like every other credential (D-116).
+const TEST_MODE_KEY = /^(sk|rk)_test_/u;
+// Such a provider's live key, which can cost something: emptied whatever its setting is called.
+const LIVE_KEY = /^(sk|rk)_live_/u;
 
 /**
- * Empties every setting of `env` shaped like an outside service's credential, and every live payment key whatever its
+ * Empties every setting of `env` shaped like an outside service's credential, and every live key (LIVE_KEY) whatever its
  * name, so a Preview or Test Preview reaches no outside service with one: a feature without its key is off there, or
- * has its stand-in. A Preview then gives its AI keys back (aiKeysOf, D-118). The one exception is a payment
- * provider's test-mode key (Stripe's `sk_test_…` and `rk_test_…`), kept so a copy built on Mercbot that takes payments
- * can try them in its Preview (D-116). Run it after .env is loaded, which never replaces a variable that is set, even
+ * has its stand-in. A Preview then gives its AI keys back (aiKeysOf, D-118). The one exception is a
+ * provider's test-mode key (`sk_test_…` and `rk_test_…`), kept so a copy built on Mercbot that uses such a provider
+ * can try it in its Preview (D-116). Run it after .env is loaded, which never replaces a variable that is set, even
  * to "".
  * @param {Record<string, string | undefined>} env
  */
 export function withoutCredentials(env) {
   for (const name of Object.keys(env)) {
     const value = String(env[name] ?? "").trim();
-    if ((CREDENTIAL.test(name) && !TEST_MODE_PAYMENT_KEY.test(value)) || LIVE_PAYMENT_KEY.test(value)) env[name] = "";
+    if ((CREDENTIAL.test(name) && !TEST_MODE_KEY.test(value)) || LIVE_KEY.test(value)) env[name] = "";
   }
 }
 

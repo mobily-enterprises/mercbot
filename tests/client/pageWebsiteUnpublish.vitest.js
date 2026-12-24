@@ -2,11 +2,13 @@ import { reactive } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { pressOf, renderedWithPresses } from "./ssrPresses.js";
+import { rendered } from "./ssrRendered.js";
 import { nextTurn } from "./settle.js";
 
 // A published page's place on the home's own website, in its Share (MercbotPageWebsite.vue, D-84): Unpublish takes it
 // off and says so, or says the server's refusal; Copy puts its address on the clipboard, or says how to copy it when the
-// browser wouldn't; and Publish again, for the home's owners and admins only, publishes it anew. The website's routes
+// browser wouldn't; and Publish again and Unpublish, for the home's owners and admins only (D-84), publish it anew or
+// take it off. The website's routes
 // are a stand-in that records each call; the clipboard is a stand-in.
 const site = vi.hoisted(() => ({ calls: [], canPublish: true, refusal: null }));
 const PATH = "/files/bot/Pages/plan.html";
@@ -89,9 +91,11 @@ describe("Publish again on a published page", () => {
     expect((await pills()).words).toEqual(["Copy", "Open", "Publish again", "Unpublish"]);
   });
 
-  it("isn't offered to a member, who can still Unpublish", async () => {
+  it("isn't offered to a member, and neither is Unpublish: they copy and open its address, and are told who can", async () => {
     site.canPublish = false;
-    expect((await pills()).words).toEqual(["Copy", "Open", "Unpublish"]);
+    expect((await pills()).words).toEqual(["Copy", "Open"]);
+    const { text } = await rendered(MercbotPageWebsite, { botId: "7", path: PATH }, (setup) => setup.read());
+    expect(text).toContain("Only the home's owners and admins can publish it again or unpublish it.");
   });
 
   it("publishes the page anew", async () => {

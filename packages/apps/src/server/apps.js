@@ -12,12 +12,13 @@ import { removeFieldFromApp, screenNames } from "../shared/removal.js";
 import { listedStored } from "../shared/visitorAccess.js";
 import { MOST_PINS } from "../shared/index.js";
 import { createAppVisitorAccess } from "./appVisitorAccess.js";
+import { checkJobReach } from "./jobReach.js";
 import { createAppChecks } from "./appChecks.js";
 import { homeIdOf } from "./callOptions.js";
 import { internalOnly } from "./appConnectedAccess.js";
 import { RegistryError, frozen, holdHomeOf, keepLayerField, keepOwnerField, newId } from "./registry.js";
 import { pageBefore } from "./validate.js";
-import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
+import { asDrafted, createScriptDrafts, publisherOf } from "./scriptDrafts.js";
 import { createHomeZone } from "./homeZone.js";
 import { versionGuide } from "./appBots.js";
 import { builderShownOf, createBuilderOf } from "./appBuilder.js";
@@ -542,9 +543,9 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   const visitorAccessOf = createAppVisitorAccess({ resources, registry, find, addVersion, notAView });
 
   /**
-   * Publishing is a person's action; it turns the draft into the next live version. On a public
-   * app, wider visitor access needs an owner or admin (`canManage`). The draft's practice copy goes
-   * with it (D-71): the live app only ever has the live records.
+   * Publishing is a person's action; it turns the draft into the next live version. On a public app, wider visitor
+   * access needs an owner or admin (`canManage`), as does a new or changed job that works on everyone's records of a
+   * personal table (jobReach.js). The draft's practice copy goes with it (D-71): the live app only has the live records.
    */
   async function publish(actor, slugOrId, { canManage = false } = {}, options) {
     return appRows.withTransaction(options, async (txOptions) => {
@@ -554,13 +555,18 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       if (!app.draftVersionId) throw new RegistryError(409, "There is no draft to publish.", { code: "apps_draft_missing" });
       const draft = await appVersions.get(String(app.draftVersionId), {}, txOptions);
       // Checked again as it goes live (D-283, 2026-12-08): a draft saved before a rule is held to today's.
-      const drafted = asDrafted(await appScripts.queryAll({ filters: { appId: app.id } }, passedOn(txOptions)));
+      const scriptRows = await appScripts.queryAll({ filters: { appId: app.id } }, passedOn(txOptions));
+      const drafted = asDrafted(scriptRows);
       await checks.mustPass(app, draft.definition, drafted, txOptions, PUBLISH_REFUSED);
       await visitorAccessOf.checkWidening(app, draft.definition, canManage, txOptions);
+      const tables = await registry.loadTables(txOptions);
+      // A new or changed job on everyone's records of a personal table is an owner's or admin's (D-145, amended 2026-12-23).
+      checkJobReach(app, drafted, scriptRows.filter((row) => !row.draft), tables, canManage);
       const number = await nextNumber(app.id, txOptions);
       // The draft's scripts go live with it, kept with the version as they are now (D-139), and its guide written with them (D-147).
-      const scripts = await scriptDrafts.publish(app.id, txOptions);
-      const tables = await registry.loadTables(txOptions);
+      // Each script it makes live names who did (D-138, amended 2026-12-23): a screen's, a button's or a rule's reaches a
+      // private table only as far as they may.
+      const scripts = await scriptDrafts.publish(app.id, publisherOf(actor, app), txOptions);
       const guide = versionGuide(app, await namedBots(toNames(draft.definition, tables), true, txOptions), tables, scripts);
       await appVersions.patch(String(draft.id), { number, publishedAt: new Date().toISOString(), createdBy: actor, scripts, guide }, { ...txOptions, returning: "none" });
       await appRows.patch(app.id, { liveVersionId: String(draft.id), draftVersionId: null }, { ...txOptions, returning: "none" });
@@ -586,7 +592,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
         ? await appVersions.query({ filters: { id, appId: app.id, published: true }, page: { size: 1 } }, txOptions)
         : { records: [] };
       if (!old) throw new RegistryError(404, "No such published version.", { code: "apps_version_not_found" });
-      const definition = listedStored(old.definition, await registry.loadTables(txOptions));
+      const tables = await registry.loadTables(txOptions);
+      const definition = listedStored(old.definition, tables);
       // An app's older version goes live again only when it passes today's checks (D-283, 2026-12-08); a view's has its own.
       if (app.kind !== "view") {
         await checks.mustPass(app, definition, Array.isArray(old.scripts) ? old.scripts : null, txOptions, {
@@ -596,10 +603,13 @@ export function createApps({ resources, records, registry, anyapi, practices, no
         });
       }
       await visitorAccessOf.checkWidening(app, definition, canManage, txOptions);
+      // A job it brings back that reaches a personal table, unlike the live one, is an owner's or admin's (D-145, amended).
+      const live = await appScripts.queryAll({ filters: { appId: app.id, draft: false } }, passedOn(txOptions));
+      checkJobReach(app, Array.isArray(old.scripts) ? old.scripts : [], live, tables, canManage);
       await fork(app, txOptions);
       const restored = await addVersion(app, actor, definition, `Restored version ${old.number}`, "restore", txOptions);
       // Its scripts come back too, as they went live with it (D-139).
-      const scripts = await scriptDrafts.restore(app.id, old.scripts, txOptions);
+      const scripts = await scriptDrafts.restore(app.id, old.scripts, publisherOf(actor, { ...app, forkedAt: true }), txOptions);
       await appVersions.patch(restored.versionId, { scripts }, { ...txOptions, returning: "none" });
       return restored;
     });

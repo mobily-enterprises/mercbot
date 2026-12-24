@@ -12,7 +12,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 
 // Invitations shown inside the app: what Mercbot builds on from JSKIT's workspaces-core (0.2.102, catalog 0.2.177) when
 // a copy that serves many people turns invitations on (config/public.js: `workspaceInvitations: { enabled: true }` in its
-// config/extensions.js) and starts without the single-user gate (`gate: false`, seam S1). A home's owner invites an
+// config/extensions.js) and starts without the single-user gate (`gate: false`). A home's owner invites an
 // existing account by its address; that account, once it confirmed the address, finds the invitation in its bootstrap
 // and its pending list, and accepts or refuses it there (POST /api/workspace/invitations/redeem), or by the invitation's
 // link, whose page resolves the link's token and redeems it the same way. Mercbot's own configuration serves none of it.

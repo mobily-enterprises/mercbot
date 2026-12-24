@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
+import { toldPeople } from "../../packages/computer/src/server/wakeLimits.js";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // A computer whose start is under way (D-280) is put away only by stopping that start: its server stopping (D-19) stops
@@ -132,12 +133,12 @@ test("a computer still starting isn't put to sleep to make room for another, whi
   assert.deepEqual([events, starts.map((start) => start.computerId)], [[], ["1"]], "nothing put to sleep, and computer 2 waits");
 
   // Computer 1's start fails: its place is free, and computer 2 starts in it.
-  starts[0].reject(new Error("The computer's desktop didn't start."));
+  starts[0].reject(toldPeople("The computer's desktop didn't start."));
   await first;
   context.mock.timers.tick(2_000);
   await settled();
   assert.deepEqual(starts.map((start) => start.computerId), ["1", "2"]);
-  starts[1].reject(new Error("The computer's desktop didn't start."));
+  starts[1].reject(toldPeople("The computer's desktop didn't start."));
   await second;
   assert.deepEqual(states, [
     "1 waking", "2 waking", "1 asleep: The computer's desktop didn't start.", "2 asleep: The computer's desktop didn't start."

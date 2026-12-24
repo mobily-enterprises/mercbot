@@ -47,7 +47,7 @@ test("the agent evals give the agent, a case's setup and its judge only the envi
     AI_PREMIUM_API_KEY: "premium-test-key",
     DSH_DIR: path.join(root, "dsh"),
     DB_PASSWORD: "the developer's database password",
-    STRIPE_SECRET_KEY: "the developer's payments key",
+    PAYMENTS_SECRET_KEY: "the developer's payments key",
     AUTH_LOCAL_SESSION_SECRET: "the developer's session secret"
   };
   for (const only of ["python", "script"]) {

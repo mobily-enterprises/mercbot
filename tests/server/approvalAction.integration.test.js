@@ -74,3 +74,34 @@ test("an approved action that fails puts why on its line, for the bot to tell th
     "That didn't work: calendar isn't connected. Offer to connect it in Connect accounts, or use the website in your browser instead."
   ]);
 });
+
+test("a card's yes from a mailbox its connector kept for themselves since the card was made puts the refusal on its line, nothing sent", async (context) => {
+  const { knex, userId, bot } = await botOfFirstUser(context, "Forwarder");
+  const sent = [];
+  context.mock.method(globalThis, "fetch", async (url, init) => {
+    sent.push(`${init?.method || "GET"} ${url}`);
+    return new Response("{}", { status: 500 });
+  });
+  // Sam (no one in this home's test database) connected the mailbox and keeps it for themselves.
+  const sams = { id: "2", pluginId: "gmail", name: "", label: "sam@example.com", status: "connected", userId: "999999999", onlyConnectorWrites: true };
+  const integrations = {
+    reachableAccounts: async () => [sams],
+    toolSwitches: async () => ({ skip: {}, removed: [], turnedOff: [], connected: ["gmail"] }),
+    namesOf: async () => new Map([["999999999", "Sam"]]),
+    appName: (id) => ({ gmail: "Gmail" })[id] || id,
+    connections: { accessToken: async () => ({ accessToken: "sam" }), whenConnected: () => () => {}, github: { ready: () => false } }
+  };
+  const bots = (await startChatTurns(context, { integrations })).turns;
+  const [card] = await knex("messages").insert({
+    workspace_id: bot.workspace_id, author_bot_id: bot.id, conversation_id: bot.conversation_id, kind: "choice", role: "bot",
+    body: {
+      purpose: "approval", question: "Shall I forward this email to ana@example.com?", options: ["Go ahead", "Don't do it"], multi: false, chosen: null,
+      action: { id: "forward_email", args: { id: "m12345", to: ["ana@example.com"], account: "sam@example.com", personAsked: false } },
+      for: { id: String(userId), name: "Pat" }
+    }
+  }).returning("*");
+  const result = await bots.chat.answerChoice(bot.conversation_id, String(card.id), ["Go ahead"], memberOptions({ userId, homeId: bot.workspace_id }));
+  assert.equal(result.messages[1].body.detail,
+    "That didn't work: Sam keeps Gmail sam@example.com for themselves: only they can send or change things with it. Reading it is fine.");
+  assert.deepEqual(sent, [], "nothing read or sent with the kept mailbox");
+});

@@ -49,8 +49,14 @@ async function refusalOf(response) {
   return String(error.detail || error.title || body?.message || "").replace(/\s+/gu, " ").trim().slice(0, 200);
 }
 
+/** Whether an answer sends Mercbot elsewhere: a redirect, as fetch answers one it was told not to follow. */
+const redirected = (response) => response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
+
 /**
- * One call to Sedna's API: its JSON body (`{}` when it has none), or with `raw` the response itself (a redirect). The
+ * One call to Sedna's API: its JSON body (`{}` when it has none), or with `raw` the response itself (a redirect). An
+ * answer sending Mercbot elsewhere is never followed, as it could name any address, this server's own network's
+ * included: only a download (`raw`) reads Sedna's redirect, its signed link, and every other call takes one as Sedna
+ * unreachable (a change as one that may have been made). The
  * request waits its turn in the account's Request pace, and a busy Sedna (429) is the key's fetch's to handle: waited out
  * once when short, else integrations' AppBusyError, which goes up as it is (D-96). A refused key is made again once
  * (`access.renew`), as Sedna did nothing. A change Sedna didn't answer, or failed on its side, is never tried again: it
@@ -73,7 +79,7 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
       ...(body ? { "content-type": "application/vnd.api+json" } : {})
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
-    ...(raw ? { redirect: "manual" } : {}),
+    redirect: "manual",
     signal: AbortSignal.timeout(change ? 60000 : 30000)
   }).catch((error) => {
     // Busy: nothing was sent, or Sedna did nothing (D-96).
@@ -87,6 +93,12 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
     access.renewed = true;
     access.key = { ...access.key, token: await access.renew(access.key.token) };
     response = await ask();
+  }
+  if (!raw && redirected(response)) {
+    await response.body?.cancel().catch(() => {});
+    throw change
+      ? new SednaUncertainError(UNANSWERED_CHANGE, { person: mayHaveGone("Sedna didn't confirm it.") })
+      : new ConnectedAppError("Sedna couldn't be reached. Try again in a few minutes.");
   }
   if (response.status === 401) throw new SednaAuthError("Sedna refused this copy's API credentials. An owner or admin of the home enters them again in Connect accounts.");
   if (response.status === 403) {
@@ -426,7 +438,7 @@ async function bytesOf(response, max, name) {
 
 /**
  * One attachment's bytes: Sedna answers with a signed link (307, 30 minutes), fetched without the key. Only an https
- * link is followed, or the API's own address for the test stand-in.
+ * link is followed, or the API's own address for the test stand-in, and that link's own redirect never is.
  */
 export async function downloadDocument(access, document) {
   const response = await sednaCall(access, "GET", `/download/document/${document.id}`, { raw: true });
@@ -437,11 +449,14 @@ export async function downloadDocument(access, document) {
     throw new ConnectedAppError(`Sedna didn't give a download link for ${document.name}.`);
   }
   // The signed link is a request to Sedna's storage, not its API: it still goes in the account's pace.
-  const file = await access.key.fetch(link, { headers: { "user-agent": "Mercbot" }, signal: AbortSignal.timeout(120000) }).catch((error) => {
+  const file = await access.key.fetch(link, { headers: { "user-agent": "Mercbot" }, redirect: "manual", signal: AbortSignal.timeout(120000) }).catch((error) => {
     if (appBusy(error)) throw error;
     throw new ConnectedAppError(`${document.name} didn't download. Try again in a few minutes.`);
   });
-  if (!file.ok) throw new ConnectedAppError(`${document.name} didn't download. Try again in a few minutes.`);
+  if (!file.ok || redirected(file)) {
+    await file.body?.cancel().catch(() => {});
+    throw new ConnectedAppError(`${document.name} didn't download. Try again in a few minutes.`);
+  }
   return bytesOf(file, DOWNLOAD_MAX_BYTES, document.name);
 }
 

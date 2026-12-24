@@ -80,13 +80,14 @@ describe("an app on D-198's Publishing desk, published with its rule live", () =
     const result = await takeUpdate();
     assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
     // Each record exactly as it was: the showcase's new fields are counts worked out from the posts (each channel's,
-    // brand's and story's to approve and out so far) and the day a post went out, new and empty on the posts kept.
+    // brand's and story's to approve and out so far), the day a post went out, new and empty on the posts kept, and a
+    // channel's Posts to approve again, unticked.
     const fieldIds = Object.fromEntries((await home.apps.registry.loadTables(home.options)).map((table) => [table.key, Object.fromEntries(table.fields.map((field) => [field.key, field.id]))]));
     const added = (table, values) => Object.fromEntries(Object.entries(values).map(([key, value]) => [fieldIds[table][key], value]));
     assert.deepEqual(await records(tables), {
       publishing_brands: was.publishing_brands.map((record) => ({ ...record, ...added("publishing_brands", { drafts: 0, posted: 1 }) })),
       publishing_kinds: was.publishing_kinds,
-      publishing_channels: was.publishing_channels.map((record) => ({ ...record, ...added("publishing_channels", { drafts: 0, posted: 1 }) })),
+      publishing_channels: was.publishing_channels.map((record) => ({ ...record, ...added("publishing_channels", { drafts: 0, posted: 1, reapproving: null }) })),
       publishing_stories: was.publishing_stories.map((record) => ({ ...record, ...added("publishing_stories", { drafts: 0 }) })),
       publishing_posts: was.publishing_posts.map((record) => ({ ...record, ...added("publishing_posts", { posted_on: null }) }))
     }, "every record exactly as it was");

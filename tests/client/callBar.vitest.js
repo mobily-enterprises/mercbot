@@ -102,9 +102,9 @@ describe("the call bar when the bot's reply fails", () => {
 
   it("says the server's reason and listens again when the reply comes back as an error line", async () => {
     const { props, call } = await thinking();
-    props.messages = [...props.messages, { id: "error-1", kind: "error", role: "system", body: { text: "This home's plan has no hours left this month." } }];
+    props.messages = [...props.messages, { id: "error-1", kind: "error", role: "system", body: { text: "This copy refused the work." } }];
     await promiseSteps();
-    expect([call.bar().phase, call.bar().statusText, voice.sessions.length]).toEqual(["listening", "Chef couldn't answer: This home's plan has no hours left this month. Listening", 2]);
+    expect([call.bar().phase, call.bar().statusText, voice.sessions.length]).toEqual(["listening", "Chef couldn't answer: This copy refused the work. Listening", 2]);
     call.unmount();
   });
 

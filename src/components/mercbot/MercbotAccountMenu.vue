@@ -22,6 +22,10 @@ import { shellPreferences } from "./shellPreferences.js";
 // signing out: a person's own copy has neither (D-81). It is a menu (docs/ui-style.md, "Menus") named by the account
 // button, each row a menu item; on a computer a click on Spending's row opens Settings → Spending, as its box's See
 // spending does; on a phone Spending's row, which only says the month's figure, can't be chosen.
+// The seam's old name stops the menu, so a copy still naming it renames it rather than losing its section unseen.
+if (Object.hasOwn(extensions, "creditSection")) {
+  throw new Error("extensions.js names creditSection, which is now spendingActionSection: rename it there");
+}
 const paths = usePaths();
 const props = defineProps({
   displayName: { type: String, required: true },
@@ -73,8 +77,8 @@ function setMenuOpen(value) {
 // The row shows this month's spending (D-73), the whole home's for its owners and admins and a member's own. Its
 // submenu says whose it is, or what a copy built on Mercbot adds under it (the summary's `note`, shown as needing
 // attention when `attention` says so), and leads to Settings: to Spending by "See spending", and by the summary's
-// `action`, when a copy names one, to the section the copy names for it (extensions.js creditSection, Spending unless it
-// names another).
+// `action`, when a copy names one, to the section the copy names for it (extensions.js spendingActionSection, Spending
+// unless it names another; a copy still naming the seam's old name, creditSection, stops here, naming the new one).
 const useText = () => (usage.value ? spentWords(usage.value.monthNano, usage.value.unknownCalls) : "");
 function noteText() {
   if (!usage.value) return usageFailed.value ? "Spending couldn't be read just now. Open this menu again to retry." : "Checking your spending…";
@@ -137,7 +141,7 @@ function support(event) {
 function seeSpending(item) {
   menuOpen.value = false;
   if (item === "See spending") emit("usage");
-  else emit("settings", extensions.creditSection);
+  else emit("settings", extensions.spendingActionSection);
 }
 
 // The apps tour again (D-278), run by the shell's tour: a replay tells the server nothing.

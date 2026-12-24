@@ -6,6 +6,7 @@ import { splitChoices } from "../shared/choiceLooks.js";
 import { PREVIOUS_KEY, repeatByIds } from "../shared/repeats.js";
 import { uniqueTogetherByIds } from "../shared/uniqueTogether.js";
 import { isLookup, lookupShows } from "../shared/lookups.js";
+import { madeAccess } from "../shared/tableAccess.js";
 import { CATALOG, catalogTablesUsed } from "./tableCatalog.js";
 import { upgradesProblems } from "./dataUpgrades.js";
 import { sampleDayProblems } from "./sampleDays.js";
@@ -64,6 +65,8 @@ export function templateTables(template) {
     id: `t_${table.key}`,
     key: table.key,
     label: table.label || table.key,
+    // Who reads and changes it once installed (D-138, amended 2026-12-23): everyone, or the home's owners and admins.
+    access: madeAccess(table.access) ?? null,
     obsolete: false,
     fields: table.fields.map((field) => ({
       id: `f_${table.key}_${field.key}`,
@@ -133,6 +136,10 @@ export async function templateProblems(template, { checkScript, runTests }, { li
   }
   // Each shared table it uses is one of the catalog's, as installing the app would refuse any other.
   problems.push(...(template.uses ?? []).filter((key) => !CATALOG.has(key)).map((key) => atApp(`it uses "${key}", which isn't one of the shared tables`)));
+  // A table is everyone's in the home, or kept to its owners and admins (D-138, amended 2026-12-23), as installing makes it.
+  for (const table of template.tables.filter((entry) => madeAccess(entry?.access) === undefined)) {
+    problems.push({ where: `table ${table.key}`, message: 'its access is "managers" (the home\'s owners and admins alone), or none for everyone' });
+  }
   // Each choice's look is one the platform draws (D-334), as installing the app would refuse it.
   for (const table of template.tables) {
     for (const field of Array.isArray(table?.fields) ? table.fields : []) {

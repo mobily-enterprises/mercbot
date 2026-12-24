@@ -5,6 +5,7 @@ import { homeRoutes } from "./homeApi.js";
 // Client for the chat routes (D-112, packages/bots registerRoutes.js): the person's chat list, one chat, New room, its
 // members, the person's own place in each, and everything said in a chat.
 const { request, post, patch, remove } = homeRoutes(client);
+// Every id in an address is one part of it (encodeURIComponent), so one holding "/", "..", "?" or "#" reaches no other route.
 const chat = (chatId, path = "") => `/chats/${encodeURIComponent(chatId)}${path}`;
 
 /** Resolves after `ms` milliseconds: the retry pauses here, and the client's paced steps. */
@@ -153,30 +154,30 @@ export const chatsApi = {
   stopWork: (chatId) => post(chat(chatId, "/stop")),
   // The person published an app from its draft card here: a chat making an app asks whether they're done (D-324).
   appPublished: (chatId) => post(chat(chatId, "/app-published")),
-  react: (chatId, messageId, emoji) => request(chat(chatId, `/messages/${messageId}/reaction`), { method: "PUT", body: { emoji } }),
+  react: (chatId, messageId, emoji) => request(chat(chatId, `/messages/${encodeURIComponent(messageId)}/reaction`), { method: "PUT", body: { emoji } }),
   // A GitHub card's answer may name another repository chosen on it (D-128).
   answer: (chatId, messageId, selected, repository = null) =>
-    post(chat(chatId, `/choices/${messageId}`), { selected, ...(repository ? { repository } : {}) }),
-  settleHandover: (chatId, messageId, outcome) => post(chat(chatId, `/handover/${messageId}`), { outcome }),
-  settleSecureForm: (chatId, messageId, answer) => post(chat(chatId, `/secure-forms/${messageId}`), answer),
+    post(chat(chatId, `/choices/${encodeURIComponent(messageId)}`), { selected, ...(repository ? { repository } : {}) }),
+  settleHandover: (chatId, messageId, outcome) => post(chat(chatId, `/handover/${encodeURIComponent(messageId)}`), { outcome }),
+  settleSecureForm: (chatId, messageId, answer) => post(chat(chatId, `/secure-forms/${encodeURIComponent(messageId)}`), answer),
   // An item added from a Vault card that asked for it (D-263) → { messages, item }.
-  settleVaultCard: (chatId, messageId, data) => post(chat(chatId, `/vault-cards/${messageId}`), { data }),
+  settleVaultCard: (chatId, messageId, data) => post(chat(chatId, `/vault-cards/${encodeURIComponent(messageId)}`), { data }),
   // The person started signing in from a connect card: the bot finishes its task once the app is connected.
-  connectFromCard: (chatId, messageId) => post(chat(chatId, `/connect-cards/${messageId}`), where()),
+  connectFromCard: (chatId, messageId) => post(chat(chatId, `/connect-cards/${encodeURIComponent(messageId)}`), where()),
   // Not now on a connect card: it closes for good, and the bot reads that the person said no ({ messages, chat }).
-  declineConnectCard: (chatId, messageId) => post(chat(chatId, `/connect-cards/${messageId}/decline`), {}),
-  settleDraft: (chatId, messageId, answer) => post(chat(chatId, `/drafts/${messageId}`), answer),
+  declineConnectCard: (chatId, messageId) => post(chat(chatId, `/connect-cards/${encodeURIComponent(messageId)}/decline`), {}),
+  settleDraft: (chatId, messageId, answer) => post(chat(chatId, `/drafts/${encodeURIComponent(messageId)}`), answer),
   // Discuss (D-115): a card proposed with the question ({ messages }), then each press on it ({ message }). Start, One
   // more round and Wrap up are given where the person is, as replies are.
   discuss: (chatId, question) => post(chat(chatId, "/discussions"), { question }),
   discussion: (chatId, messageId, press, input = {}) =>
-    post(chat(chatId, `/discussions/${messageId}/${press}`), ["start", "round", "wrap"].includes(press) ? { ...where(), ...input } : {}),
+    post(chat(chatId, `/discussions/${encodeURIComponent(messageId)}/${encodeURIComponent(press)}`), ["start", "round", "wrap"].includes(press) ? { ...where(), ...input } : {}),
   advance: (chatId, step) => post(chat(chatId, "/onboarding/advance"), { step }),
   chooseName: (chatId, name) => post(chat(chatId, "/onboarding/name"), { name }),
-  voiceCall: (chatId, botId, seconds) => post(chat(chatId, `/bots/${botId}/voice-call`), { seconds }),
+  voiceCall: (chatId, botId, seconds) => post(chat(chatId, `/bots/${encodeURIComponent(botId)}/voice-call`), { seconds }),
   // Teaching a bot a task on the chat's computer (D14, D-197).
-  teachStart: (chatId, botId) => post(chat(chatId, `/bots/${botId}/teach/start`)),
-  teachStop: (chatId, botId, discard = false) => post(chat(chatId, `/bots/${botId}/teach/stop`), { discard }),
+  teachStart: (chatId, botId) => post(chat(chatId, `/bots/${encodeURIComponent(botId)}/teach/start`)),
+  teachStop: (chatId, botId, discard = false) => post(chat(chatId, `/bots/${encodeURIComponent(botId)}/teach/stop`), { discard }),
   // Routines belong to a bot in a chat: a chat's, and a bot's in the chats the person can open, each { routines }.
   routinesIn: (chatId, botId = null) => request(chat(chatId, botId ? `/routines?bot=${encodeURIComponent(botId)}` : "/routines")),
   routinesOf: (botId) => request(`/bots/${encodeURIComponent(botId)}/routines`),

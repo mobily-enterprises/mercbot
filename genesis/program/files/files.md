@@ -119,13 +119,36 @@ files are kept.
   now, so your account wasn't deleted. Try again in a few minutes."), at JSKIT's `account.deletion-check`, before any
   package removes anything, and again at `account.deleting`: nothing could find those files once the homes' rows go. **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
   people, bots' file tools and office apps (403 `files_db_protected`: "Database files belong to their table's records:
-  copy one out instead of moving it."), and mounted read-only for bots' commands and computers; it is never a Move-to
-  destination. Copying out works everywhere: Copy to… (`POST …/files/transfer`) takes a path under `/files/db` from any
-  place, while moving one is refused. Only the apps' data gate writes there, through the writer the files
+  copy one out instead of moving it."); it is never a Move-to destination, and moving one out is refused.
+  **A record's files are read as the record is** (D-130 amended 2026-12-23, `databaseReads.js`, which FilesFeature plugs
+  in with `store.useDatabaseReads`): before the store opens, lists or copies anything under `/files/db/tables`
+  (`existingEntry`, `existingFiles`, `folderAt` and `listFolder`, `list`) it asks the apps' data gate as the place's
+  reader. Only server code names one, as with `widened`: `store.readsAs(place, reader)`, the reader a function answering
+  the gate's ctx; the file routes' `placeOf` and Copy to…'s places (`fileTransfer.js` `resolve`) read as the caller, a
+  bot's tools as its data tools read (`botTools.js`, `botGateCtx` with everyone who can open the chat, so a private
+  table only when all of them may read it); `store.gateChecked(place)` marks the apps' own reads of a record's file
+  (`useRecordFiles`' `real` and `text`), which their gate checked already; a place with no reader reads only the tables
+  everyone in the home reads. A table the reader can't read is the gate's 403 `apps_table_private`, another person's
+  record of a personal table (D-145) a file that isn't there (404 `files_file_gone`), and listings leave both out,
+  the walk never going into a table or record the reader can't read, so the walk's 5,000-file cap never leaves out the
+  reader's own files (`readsOf`: for one call of the store's, one gate ctx, each table looked up once, a personal
+  table's named records in one `getMany`); a folder whose name no table
+  could have is a file that isn't there. A folder taken whole (Copy to… of a table's folder, or of all of them)
+  needs every record in it to be the reader's: a personal table's is 403 `files_db_not_whole` ("<Table> is each person's
+  own: copy your own record's file instead."), and all tables' folder while any table is hidden from them the same
+  code ("Some of these tables' files aren't everyone's: copy each record's file you need instead."). Sandboxes take
+  their folders from `store.sandboxFolders(place)` (`prepare`'s, with `dbHidden`: every personal table, each private
+  table the reader can't read, and any folder no live table has, each made first so a later record's file lands under
+  the cover), and `gvisor.js` `databaseMounts` mounts `/files/db` read-only with an empty read-only tmpfs over each of
+  those tables; folders without `dbHidden` (`prepare` alone), or with a folder to hide that no table could have (which no cover's
+  path can name), get no `/files/db` at all. Bots' commands and sessions
+  (`shell.md`), the office apps and a computer's desktop (`computer/bot-computer.md`) are all given them so. Only the
+  apps' data gate writes there, through the writer the files
   feature plugs into apps at start (`recordFileStore.js`: `writeRecordFile` to `tables/<table>/<record>/<field>/<name>`,
   a taken name numbered, the name without folders, control or text-direction characters or leading dots, and at most
   200 bytes with its extension kept, and `removeRecordFile` only inside `tables/`). The file browser lists it as **Database files**,
-  locked: open, download and Copy to… only, and a drag out copies. A configured folder without the marker is unavailable, so files
+  locked: open, download and Copy to… only, and a drag out copies; it shows only the tables and records the person
+  may read. A configured folder without the marker is unavailable, so files
   never land on one server's own disk. What writes into the files folder outside the store (the
   usage archive, D-73) reaches the bucket through the working copy the files feature hands the account's sweeps (`files.volume.sync`, `useFilesSync`).
 - People's profile pictures (D-19) are kept with the bots' files, in `profile-pictures/<user>/avatar`
@@ -165,7 +188,8 @@ files are kept.
   a screenshot nobody is shown is never queued. Every server sweeps once it listens, when the first waiting row falls
   due (it reads `min(check_after)` and sleeps until then, at most a minute; a server that queues rows sends the
   `media-checks` notice, which has every server look again at once, D-222): one transaction claims up to 25 due rows (`SKIP LOCKED`) and holds them five minutes; they're checked three at a time,
-  and the rows done go in one statement. A blocked file is removed (a file through `existingFile(…, {writing:
+  each file read once as the store opened and checked it (never by its path, never waiting on a pipe swapped in, so one
+  a bot's command replaced meanwhile is gone rather than stalling later checks), and the rows done go in one statement. A blocked file is removed (a file through `existingFile(…, {writing:
   true})`, so it waits while the home's files move, D-80); one that can't be checked now waits a minute, then twice as long each time, up to 30 minutes;
   a file gone, or no longer a picture or video, leaves the queue; one over 100 MB is removed unchecked. A saved file
   removed leaves one of Mercbot's lines in its chat naming it and why (`records.messages.appendLines`, a home's in
@@ -180,7 +204,8 @@ files are kept.
   (`media_screenshot_invalid`), each a 400 `FilesError`.
 - `store.prepare(place)` answers the place's real folders, `{chat, bot, shared, db, readOnly, askedReads}` (`chat` and
   `bot` null when the place has none; `readOnly` the ones it may only read, always `db`; `askedReads` those of them an
-  `asked` place only reads, `chat` and `shared`, else none). `resolve`, `existingFile`,
+  `asked` place only reads, `chat` and `shared`, else none); `store.sandboxFolders(place)` the same with `dbHidden`,
+  the Database files tables a sandbox covers (above), which every sandbox takes its folders from. `resolve`, `existingFile`,
   `list(place)` (the files of each folder and its sub-folders, newest first, `{chat?, bot?,
   shared, left, partial}`: each folder's newest 300 files, and in `left` how many older ones each
   longer folder has; a folder's walk stops at 5,000 files, so listings stay cheap on every turn
@@ -209,8 +234,11 @@ files are kept.
   opened (`/proc/self/fd/<n>/<name>`) once that folder's own link is checked to be in the place's folders and one the
   place may change (`openFolderIn`, behind the store's `write`, `openFolder`, `remove`, `move` and `transfer`); a file
   written over is opened and checked before it's emptied, and a new one is made only where nothing is. A copy opens each
-  file and folder it copies without following a link at its name, leaving one out. A push from a working copy still
-  reads each file by its path (next.md).
+  file and folder it copies without following a link at its name, leaving one out. A push from a working copy sends
+  each file as opened in its folder opened and checked (`syncedTree.js` `pushNow`: `O_NOFOLLOW`, never waiting on a
+  pipe, sent by its `/proc/<pid>/fd/<n>` path), never by its path, so a folder swapped for a link once the walk found it
+  sends nothing from where the link leads; rclone, another program, is sent a copy made from the opened file in the
+  tree's temporary folder beside the home's (`remoteMounts.js` `rcloneRemote` `upload`).
 - Everything the office apps run is in the bots' gVisor sandbox (D-49), through
   `gvisorProcess` in `shell.js`: the toolbox, no network at all (unlike commands, which have a gateway, D-126), the
   place's folders (`noexec`) and the shell's limits. Without gVisor, the toolbox or the apps, `apps.available()` is false and nothing
@@ -219,10 +247,15 @@ files are kept.
   `<app>-cli mcp` in its own sandbox, reads its tools page after page (`tools/list`'s `nextCursor`, at most 50 pages),
   and keeps its open documents until `close()`, which also removes the sandbox.
 - `apps.pagesOf` turns a file into PNGs of its first 20 pages in one sandbox run, and `apps.textOf`
-  reads a document's text; both see the folders read-only and write only to a scratch `/out`. The records' plug-in
+  reads a document's text; both see the folders read-only and write only to a scratch `/out`. A record's file in
+  Database files is opened as the place's reader may and copied into that `/out` first (`officeApps.js` `givenIn`), as
+  the sandbox may not hold its table (D-130 amended 2026-12-23), so its person still previews and reads their own. The records' plug-in
   (`apps.useRecordFiles`) carries `textOf` as `text`, how an app's script reads a record's file (D-143).
   `apps.chartImage` draws a chart into the folders; `apps.voiceMemo` runs Piper (mounted at
-  `/opt/piper`) on the text, into the folders.
+  `/opt/piper`) on the text, into the folders. What a sandbox wrote in `/out` (pages' pictures, a record's document) is
+  read only as a regular file opened without following a link, at most 20 MB a page and 100 MB a document
+  (`withOutput`, `OUTPUT_BYTES`), and a voice memo through the file store, opened and checked, at most 32 MB, so a link
+  swapped in while it was made is refused.
 - `appFor(path)` names the app that opens a file, and `appIcon(app)` its icon. On a computer's
   desktop the apps run in its desktop sandbox (`computer/bot-computer.md`).
 
@@ -367,7 +400,11 @@ Routes, all under `/api/w/:workspaceSlug/files`, name their place in the query (
 `?chat=` the chat's folder, `?bot=` the bot's, both a bot in that chat, always with the home's; without either, the
 home's folder alone. A chat the caller can't open, a bot not in the home or not in that chat is 404
 `files_place_not_found` ("That chat or bot isn't here."). What a person does here is their own doing, so a Private
-chat's wider folders take it (the place is widened, D13). The page names the chat in every address (`filesApi.js`
+chat's wider folders take it (the place is widened, D13), and its Database files are read as the caller
+(`store.readsAs`, D-130 amended 2026-12-23). A chat's files change only by one of its people (`seated`,
+`records.chats.isPerson`): an upload, move, new folder, delete or checklist tick naming a chat (`?chat=`, or `?bot=`
+in a chat) by someone who reads a public room without joining it is 403 `bots_chat_join_first` ("Join this room to
+change its files."), as writing there is (D-74 amended 2026-12-23). The page names the chat in every address (`filesApi.js`
 through `chatPlace.js` `placeQuery`), and `path` is a bot path (`/files/chat/…`, `/files/bot/…`, `/files/shared/…`):
 
 - `GET …/files?folder=[&q=]` lists one of the place's folders (`listFolder`; `q`, Find's words, at most 200
@@ -383,9 +420,9 @@ through `chatPlace.js` `placeQuery`), and `path` is a bot path (`/files/chat/…
   "The page changed while it was being ticked. Try again.".
 
 Two routes name their places in the body instead (`fileTransfer.js`, D-120), each place
-`{kind: "home"} | {kind: "bot", botId} | {kind: "chat", chatId}`, resolved with the caller's rights as `placeOf` does
-(404 `files_place_not_found` for one they can't open, a bot of another home or an id that isn't one; a chat's place is
-widened, the person's own doing):
+`{kind: "home"} | {kind: "bot", botId} | {kind: "chat", chatId}`, resolved with the caller's rights to open it, as
+`placeOf` reads them (404 `files_place_not_found` for one they can't open, a bot of another home or an id that isn't
+one; a chat's place is widened, the person's own doing, and its Database files read as the caller, `resolve`):
 
 - `GET …/files/places` answers `{places, more}`: `{kind: "home", label: "Home files"}`, then every bot of the home that
   isn't archived, in id order (`{kind: "bot", botId, name, color, shape, main}`), then the newest 30 chats the person
@@ -401,13 +438,17 @@ widened, the person's own doing):
   place's own folder: `/files/shared/…` for the home, `/files/bot/…` for a bot, `/files/chat/…` for a chat (400
   `files_path_outside` for any other, or for the folder itself as the source). A folder that isn't there yet is made;
   a name taken there gets " (2)", " (3)" before its extension. Refusals: 404 `files_file_gone` for a source that isn't
-  there; 409 `files_transfer_same` for a move into the folder it's in, or a folder into itself or one of its folders;
-  409 `bots_chat_archived` into an archived chat, or a move out of one; 409 `files_storage_moving` while the home's
+  there, or a personal table's record that isn't the caller's; 403 `apps_table_private` and `files_db_not_whole` for
+  Database files they can't read, or can't read whole (above); 409 `files_transfer_same` for a move into the folder it's in, or a folder into itself or one of its folders;
+  403 `bots_chat_join_first` ("Join this room to change its files.", `fileTransfer.js` `joinFirst`, D-74 amended
+  2026-12-23) for a copy or move into a chat, or a move out of one, by someone who isn't one of its people (copying out
+  of a room they can open is theirs); 409 `bots_chat_archived` into an archived chat, or a move out of one; 409 `files_storage_moving` while the home's
   files move (D-80); and 409 `files_wider_needs_confirm` ("Everyone who can open <place> will see this file.
   Continue?", `params.place`) when the source is a private chat (a private room, a chat with a bot or between two
   people) and the destination is the home's files, a bot's, a public room, or a private chat with someone not among
   the source's people, unless `confirmed` is `true`. The store's `transfer` (`fileCopies.js` `placeTransfer`) renames
-  a move (copying then removing across disks), and copies a folder one directory entry at a time, links left out,
+  a move (copying then removing across disks, the source removed one entry at a time through each folder as opened
+  without following links, so a link swapped in is removed itself, never what it leads to), and copies a folder one directory entry at a time, links left out,
   never reading the tree into memory. Every file that arrived is queued for a copy's check like a bot's saved file
   (`media.filesLater`, 200 at a time, each batch after the files are settled, D-90); the moved pages' versions and
   publications follow them, into another bot's folder too, all of the move's pages together once the files have moved
@@ -438,7 +479,9 @@ widened, the person's own doing):
   `space` `{used, limit, free, nearlyFull, at}` in bytes (`limit` and `free`
   null for a Drive without a limit), `nearlyFull` under 1 GB free
   (`NEARLY_FULL_BYTES`); with `?fresh=1` (Settings → File storage) Mercbot looks at the
-  Drive now, otherwise (the Files page) it tells what it last saw. Settings →
+  Drive now, at most 10 times a minute for a home on each server (`storageSettings.js` `mayLookFresh`,
+  `FRESH_LOOKS_PER_MINUTE`: each look is a call to Google with the home's key, which any member may ask for), past which
+  it tells what it last saw until the minute ends, as it always does otherwise (the Files page). Settings →
   File storage shows the space beside the folder and, through `storageNotices.js`, says
   when the folder is in the bin (what the bots save goes there with it; Google
   empties the bin after 30 days) or deleted, with Choose again for owners and

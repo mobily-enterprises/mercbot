@@ -523,9 +523,9 @@ test("a computer's time and a command's computation are recorded for whom they n
   ], "a computer that couldn't start is let go, never finished (D-206)");
 });
 
-// AI calls outside tracked work (D-73, amended 6 Dec 2026): they charge no home, so each one says so in the server's
+// AI calls outside tracked work (D-73, amended 6 Dec 2026): no home's usage records them, so each one says so in the server's
 // log, naming who made it, for a host to see whether any are legitimate before refusing them.
-const UNTRACKED_MESSAGE = "An AI call was made outside tracked work, so no home is charged for it.";
+const UNTRACKED_MESSAGE = "An AI call was made outside tracked work, so no home's usage records it.";
 const PROMPT = "Write to alice@example.com about her overdraft";
 
 /** The log the untracked calls go to while `work` runs: each warning as [fields, message]. */
@@ -603,7 +603,7 @@ test("every untracked call site passes its caller's name, and these are all of t
 test("a call its recorder refuses is no provider failure", async () => {
   const failures = [];
   const sent = [];
-  const refused = refuseWork("Out of credit.", { code: "no_credit" });
+  const refused = refuseWork("This home's work is paused.", { code: "work_paused" });
   const meter = createMeter({ recorder: keptCalls({ refuse: refused }), recordError: (failure) => failures.push(failure) });
   const sending = keepingErrors(createMeteredFetch({}, "together", { kind: "premium" }, async (input) => {
     sent.push(input);
@@ -611,7 +611,7 @@ test("a call its recorder refuses is no provider failure", async () => {
   }), { kind: "premium", provider: "together", secret: "k" });
   await assert.rejects(
     meter.track({ workspaceId: "5" }, () => sending("https://provider", { method: "POST", body: JSON.stringify({ model: "m", messages: [] }) })),
-    (error) => refusalOf(error)?.message === "Out of credit."
+    (error) => refusalOf(error)?.message === "This home's work is paused."
   );
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([sent, failures], [[], []]);

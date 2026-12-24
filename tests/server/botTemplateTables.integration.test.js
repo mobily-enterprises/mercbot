@@ -3,6 +3,7 @@ import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { createTableCatalog } from "../../packages/apps/src/server/tableCatalog.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
+import { ownerMember } from "../support/homeMembers.mjs";
 
 // A bot template's own tables keep the rules its instructions give, in the home's data and not only in what the bot
 // remembers to check (D-130, D-140): made as adding the bot makes them, a second row the template says there's one of is
@@ -73,6 +74,8 @@ test("Kindly's Reviews table keeps one row per review: the same review's link fo
 
 test("Shortlist's Candidates link each to its role in Job openings, with the day they applied and of their next step", async (context) => {
   const { gate, ctx, registry, home } = await homeWith(context, "recruiting-coordinator");
+  // Shortlist's tables are kept to the home's owners and admins (D-138, amended 2026-12-23): the person is its owner.
+  await ownerMember(home);
   const designer = await gate.create(ctx, "job_openings", { title: "Designer", status: "Open" });
   const ada = await gate.create(ctx, "candidates", { name: "Ada", opening: designer.id, stage: "Interview", applied: "2026-11-24", next_step: "2026-12-08" });
   const read = await gate.get(ctx, "candidates", ada.id);

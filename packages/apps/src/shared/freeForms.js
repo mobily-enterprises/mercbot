@@ -1,5 +1,5 @@
 import { isFormHeading, isObject } from "./definitions.js";
-import { LIMITED_TYPES, PATTERN_TYPES } from "./fieldChecks.js";
+import { LIMITED_TYPES, PATTERN_TYPES, patternProblem } from "./fieldChecks.js";
 
 // A form of its own fields (D-334): `fields: [{ "key", "type", "label", … }]` and neither `record` nor `table`. It asks
 // for values a record never keeps (a report's period, a question's answers) and hands them to its buttons' steps and its
@@ -13,15 +13,6 @@ const FREE_SETTINGS = new Set(["key", "type", "label", "required", "showIf", "hi
 const KEY = /^[a-z][a-z0-9_]{0,63}$/u;
 // The field's own rules, kept where a table's field keeps them (`options`).
 const OPTIONS = ["choices", "min", "max", "pattern", "patternMessage"];
-
-/** Whether a pattern is one a browser can run. */
-const compiles = (pattern) => {
-  try {
-    return Boolean(new RegExp(pattern, "u"));
-  } catch {
-    return false;
-  }
-};
 
 /** Whether a part is a form of its own fields: a form naming neither a record nor a table, its fields entries with a key. */
 export const isFreeForm = (node) => node?.type === "form" && !node.record && !node.table &&
@@ -79,8 +70,12 @@ export function checkFreeFields(path, fields, report) {
       if (!LIMITED_TYPES.has(entry.type)) report(`${at}.${name}`, `only number, money and date fields have a ${name}.`);
       else if (entry.type === "date" ? !/^\d{4}-\d{2}-\d{2}$/u.test(String(entry[name])) : !Number.isFinite(entry[name])) report(`${at}.${name}`, `is a ${entry.type === "date" ? "date like 2026-10-28" : "number"}.`);
     }
-    if (entry.pattern !== undefined && (!PATTERN_TYPES.has(entry.type) || typeof entry.pattern !== "string" || !compiles(entry.pattern))) {
+    if (entry.pattern !== undefined && (!PATTERN_TYPES.has(entry.type) || typeof entry.pattern !== "string")) {
       report(`${at}.pattern`, "is a text or phone field's pattern, the whole value matching it.");
+    } else if (entry.pattern !== undefined) {
+      // The rule a table field's pattern meets (fieldChecks.js): none that can backtrack, or that the server can't run.
+      const problem = patternProblem(entry.pattern);
+      if (problem) report(`${at}.pattern`, problem);
     }
     if (entry.patternMessage !== undefined && entry.pattern === undefined) report(`${at}.patternMessage`, "says what the pattern wants: give the pattern too.");
   });

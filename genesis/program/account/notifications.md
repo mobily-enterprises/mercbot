@@ -55,7 +55,9 @@ theme colours, shortcuts (New room `/?go=new-chat`, Recurring tasks `/?settings=
 it's open hands the launch's address to `launchQueue` (`MercbotAppDevice.vue`): New room and a share are done in the
 open shell, Recurring tasks becomes Settings' address, the rest goes through the start page; the launch that opened
 the page (its navigation's address) isn't done twice. The service worker (`/sw.js`, scope `/`) answers a page that can't
-load with `/offline.html`, never for `/api`, `/a`, `/p` or `/console`, and the offline page's script and icon from
+load with `/offline.html`, never for `/api`, `/a`, `/p` or the first path segments a copy built on Mercbot lists as its
+own pages outside the app (`src/public/sw-extensions.js` `otherPages`, none in Mercbot's own, D-133's 2026-12-23
+amendment), and the offline page's script and icon from
 its own copy when the network can't give them. The offline page tries again by itself until the page answers, then
 reloads it; its Try again tries at once, saying "Trying…" (and doing nothing more) while a try is out, and after one
 that failed its status line says "Mercbot still can't be reached. It keeps trying by itself.". The worker keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, in a cache

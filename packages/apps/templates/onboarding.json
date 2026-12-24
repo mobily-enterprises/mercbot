@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "Each new starter's checklist, from before day one to the end of the first month, and who does each step.",
+  "description": "Each new starter's checklist, from before day one to the end of the first month, and who does each step. Everyone in the home sees the starters and their steps, until an owner or admin narrows who can see them.",
   "bot": "new-starter-onboarding",
   "uses": [
     "departments"

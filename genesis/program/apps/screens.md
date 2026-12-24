@@ -281,7 +281,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   screens (sent with the page). A named formula sees only its parameters, the built-ins, the
   script functions and the other named formulas; the save check refuses unknown names and wrong
   numbers of values by name, a formula that calls itself through others (naming the chain), and
-  any call in a filter. At run time, one use sets off at most 1,000 named formulas (`MAX_CALLS`). The details panel's Logic tab lists them.
+  any call in a filter. At run time, one use sets off at most 1,000 named formulas (`MAX_CALLS`). The formula
+  environments a server keeps for every home under it (`formulas.js`) are keyed by the named formulas written out
+  whole (`shared/namedFormulas.js`), never a short hash of them, so two apps' formulas never share one. The details panel's Logic tab lists them.
 - A form shows a calculated field read-only, worked out from what is typed (`calculate`), and never
   sends it; on the server a form writes only the stored fields it shows, and `form.<field>` of a
   calculated field follows the form's values. On a create form, `form.<field>` of a file or picture field is the chosen
@@ -404,7 +406,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   `table` (`shared/freeForms.js`) asks for values no record keeps (a report's period, a question's answers): text, long
   text, email, phone, web address, choice and tags (their `choices`), number, money, date, date and time and yes/no,
   each with `required` (true or a formula), `showIf`, `hint`, `suffix`, `private`, and `min`, `max` or `pattern` as its
-  type has them. Its buttons' steps and its `onSubmit` read what was typed as `form.<key>` and `form.values`; a button
+  type has them, a pattern held to a table field's rule (`shared/fieldChecks.js` `patternProblem`, data.md). Its buttons' steps and its `onSubmit` read what was typed as `form.<key>` and `form.values`; a button
   sending it (its steps read `form.`) is refused on the server when a shown field is required and empty, or a value
   breaks its type or limits (`server/freeForms.js`), and runs nothing then. It saves nothing itself and keeps what was
   typed after a press (`AppForm.vue`); the tryout describes it as "of its own fields (saves no record)" (`trial.js`).

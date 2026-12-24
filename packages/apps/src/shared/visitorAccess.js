@@ -1,4 +1,4 @@
-import { isPersonal } from "./tableAccess.js";
+import { accessOf, isPersonal, levelWords } from "./tableAccess.js";
 import { calculatedFrom, isCalculated, isRollup, isWorkedOut } from "./calculated.js";
 import { isLookup } from "./lookups.js";
 import { BOARD_FIELDS, MOVED_FIELDS, ROW_FORMULAS, isBoard } from "./boards.js";
@@ -412,6 +412,12 @@ function checkRule(definition, tables, table, rule, at, report) {
   }
 }
 
+/** Why a private table can't be listed for visitors: whom it's kept to (D-138, amended 2026-12-23). */
+const privateWords = (table) => {
+  const { read, people } = accessOf(table);
+  return `${table.label} is private (only ${levelWords(read, people)} may see it): a public app's visitors can't reach it. Leave it out, or let everyone in the home see it first.`;
+};
+
 /**
  * The save check of visitor access: each listed table's settings, then every public screen against
  * the list, each refusal naming the missing entry. `report(path, message)` collects them.
@@ -425,6 +431,8 @@ export function checkVisitorAccess(definition, tables, { tableNamed, report }) {
     else if (!isObject(rule)) report(at, `says what visitors may reach: ${SETTINGS.join(", ")}.`);
     else if (isEarlierRule(rule)) report(at, EARLIER_REFUSAL);
     else if (isPersonal(table)) report(at, `${table.label} is each person's own: a public app's visitors can't reach it.`);
+    // A table kept to some of the home (D-138, amended 2026-12-23) is never a visitor's.
+    else if (accessOf(table).read !== "everyone") report(at, privateWords(table));
     else checkRule(definition, tables, table, rule, at, report);
   }
   const listed = (list, name) => Array.isArray(list) && list.includes(name);

@@ -18,6 +18,7 @@ import { BULK_LIMITS, BulkError, botGateCtx, calculatedNamed, createBulkData, cs
 import { buildViewTools } from "./viewTools.js";
 import { buildTableTools } from "./tableTools.js";
 import { buildLayerTools } from "./layerTools.js";
+import { bytesUpTo, fileWith } from "./openedFiles.js";
 
 // Apps tools (D-35). Every bot works with the home's records through the data gate, audited as
 // that bot. The home's Builder also makes tables, fields and apps (builderTools.js); its app
@@ -196,9 +197,11 @@ const APP_CALL_INPUT = z.object({
  * @param {boolean} turn.privateChat whether the turn's chat is private: its own folder's files stay in it (D13), so none
  *   goes onto a record, which the whole home reads
  * @param {(path: string) => boolean} [turn.drewPicture] whether make_picture drew the picture at this path in this reply
- * @param {(path: string) => Promise<{ real: string, folder: string }>} turn.fileAt one of the bot's files by its path
- *   (/files/...), as its file tools read it, with the folder it really is in ("chat", "bot", "shared" or "db"): refused
- *   when the bot can't read it
+ * @param {(path: string) => Promise<{ real: string, folder: string, stat: import("node:fs").Stats, handle?: import("node:fs/promises").FileHandle }>} turn.fileAt
+ *   one of the bot's files by its path (/files/...), opened and the open file checked (files.store.openFile), with the
+ *   folder it really is in ("chat", "bot", "shared" or "db") and `real`, a path to that same open file: refused when
+ *   the bot can't read it. A bot's command can swap a folder on the way for a link between a check and a read, so what
+ *   is read or copied is the file opened, never its path again; the caller closes `handle` (fileWith)
  * @param {(path: string, text: string) => Promise<void>} turn.writeFile writes one of the bot's files by its path, as its
  *   file tools do (a card shows it under the reply): refused where the bot can't write
  * @param {(prompt: string) => Promise<object>} turn.scriptModel asks for a script and its tests: writeScriptRound with the chat
@@ -370,15 +373,17 @@ export function buildAppTools({
     const asked = many.ask({ id: String(id), attach: field });
     try {
       const info = await tableHere(table);
-      // Where the file really is decides, whatever its path says ("..", or a link to the chat's folder).
-      const { real, folder } = await fileAt(wanted);
-      if (privateChat && folder === "chat") {
-        asked.drop();
-        return privateFile;
-      }
-      const upload = { source: real, name: wanted.split("/").pop(), type: "application/octet-stream" };
-      const answer = await many.one(info, asked, async () => gate.attachFile(await ctx(), table, id, field, upload));
-      return answer.refused ? { error: answer.refused } : { status: "attached", record: byName(info, answer.made) };
+      // Where the file really is decides, whatever its path says ("..", or a link to the chat's folder): the file opened,
+      // which is the one copied.
+      return await fileWith(fileAt, wanted, async ({ real, folder }) => {
+        if (privateChat && folder === "chat") {
+          asked.drop();
+          return privateFile;
+        }
+        const upload = { source: real, name: wanted.split("/").pop(), type: "application/octet-stream" };
+        const answer = await many.one(info, asked, async () => gate.attachFile(await ctx(), table, id, field, upload));
+        return answer.refused ? { error: answer.refused } : { status: "attached", record: byName(info, answer.made) };
+      });
     } catch (error) {
       asked.drop();
       return failed(error);
@@ -410,10 +415,15 @@ export function buildAppTools({
   /** One of the bot's CSV files, by its path, for an import or a change. */
   async function csvAt(wanted) {
     if (!/\.csv$/iu.test(String(wanted))) throw new Error("Give a .csv file: save a spreadsheet as CSV first.");
-    // Decided by its size before any of it is read, as the import's own limit is (bulkData.js parseCsv).
-    const file = await fileAt(wanted);
-    if (file.stat.size > BULK_LIMITS.csvBytes) throw new Error(`The file is bigger than ${BULK_LIMITS.csvBytes / 1024 / 1024} MB: split it.`);
-    return readFile(file.real, "utf8");
+    // Decided by its size as opened before any of it is read, as the import's own limit is (bulkData.js parseCsv), and
+    // read from the file opened, never past the limit however it grows meanwhile.
+    const tooBig = () => new Error(`The file is bigger than ${BULK_LIMITS.csvBytes / 1024 / 1024} MB: split it.`);
+    return fileWith(fileAt, wanted, async (file) => {
+      if (file.stat.size > BULK_LIMITS.csvBytes) throw tooBig();
+      const bytes = file.handle ? await bytesUpTo(file.handle, BULK_LIMITS.csvBytes + 1) : await readFile(file.real);
+      if (bytes.length > BULK_LIMITS.csvBytes) throw tooBig();
+      return bytes.toString("utf8");
+    });
   }
   /**
    * A file's records added (`import`) or changed (`change`): checked only, or written, once the person said yes when

@@ -1,5 +1,5 @@
 <script setup>
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import { computed } from "vue";
 import { ON_IDENTITY, PAPER } from "@/theme/palettes.js";
 import { TILE_GLYPHS } from "./appsCatalogue.js";

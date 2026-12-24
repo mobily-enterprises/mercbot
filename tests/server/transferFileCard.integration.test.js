@@ -119,11 +119,13 @@ test("\"Don't do it\" on a copy into a room by its name copies nothing", async (
   assert.equal(await read(world.lobby.id, "/files/chat/declined.txt"), null);
 });
 
-test("a copy into a room by its name, a room its person can open though she isn't in it, copies there on the yes", async () => {
+// A room's files change only by its people (D-74 amended 2026-12-23): her yes copies nothing into a room she only reads.
+test("a copy into a room by its name, a room its person can open though she isn't in it, is refused on the yes, and nothing is copied", async () => {
   await write("/files/shared/copied.txt", "Copied");
   const card = await ask([["transferFile", { mode: "copy", from: { path: "/files/shared/copied.txt" }, to: { folder: "/files/chat", room: "Lobby" } }]]);
   await answer(card, "Go ahead");
-  assert.deepEqual([await read(world.lobby.id, "/files/chat/copied.txt"), await read(world.plans.id, "/files/shared/copied.txt")], ["Copied", "Copied"]);
+  assert.deepEqual(await lastEvent(), ["That didn't work", "Join this room to change its files."]);
+  assert.deepEqual([await read(world.lobby.id, "/files/chat/copied.txt"), await read(world.plans.id, "/files/shared/copied.txt")], [null, "Copied"]);
 });
 
 test("a room nobody can name here is said on the yes, and nothing is copied", async () => {

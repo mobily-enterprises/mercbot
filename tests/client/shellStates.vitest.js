@@ -125,7 +125,7 @@ describe("a refused request, reported by the shell", () => {
 
   it("says the server's sentence for work the copy refused (402), counted for the parts that show why", () => {
     const before = workRefusals.value;
-    expect(said(refused(402, "This home's plan has no hours left this month.", "plan_hours"))).toBe("This home's plan has no hours left this month.");
+    expect(said(refused(402, "This copy refused the work.", "work_refused"))).toBe("This copy refused the work.");
     expect(workRefusals.value).toBe(before + 1);
   });
 

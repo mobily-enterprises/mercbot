@@ -1,5 +1,5 @@
 import { appFetch } from "@jskit-ai/http-runtime/client";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "./serverUrl.js";
 import { namedText } from "./mentions.js";
 
 // Acting on a message in the chat: the reactions a bot's message offers, and the

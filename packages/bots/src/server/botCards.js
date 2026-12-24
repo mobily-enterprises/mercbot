@@ -260,6 +260,9 @@ export function createBotCards({
             {
               call: options,
               skip,
+              // A send or change, at the yes: an account its connector has kept for themselves since the card was made
+              // isn't used for anyone else (connectedApps.js `changes`).
+              changes: true,
               env,
               work,
               bots: records.bots,

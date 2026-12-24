@@ -40,8 +40,8 @@ const KITCHEN = {
   id: "9", kind: "public", title: "Kitchen reno", everyone: false, directBotId: null, archivedAt: null, visiting: false, madeBy: "2",
   people: [{ userId: "1", name: "Anna Rossi" }, { userId: "2", name: "Ben Rossi" }], bots: [CHEF], botsJoinIn: false
 };
-const WEEKLY = { id: "r1", name: "Weekly shop", schedule: "Mondays at 9:00", enabled: true, botId: "7", canResume: true };
-const BINS = { id: "r2", name: "Bins", schedule: "Thursdays at 19:00", enabled: true, botId: "7", canResume: true };
+const WEEKLY = { id: "r1", name: "Weekly shop", schedule: "Mondays at 9:00", enabled: true, botId: "7", canResume: true, canDelete: true };
+const BINS = { id: "r2", name: "Bins", schedule: "Thursdays at 19:00", enabled: true, botId: "7", canResume: true, canDelete: true };
 
 beforeEach(() => {
   shellPreferences.detailsTab = "details";

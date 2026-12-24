@@ -13,7 +13,7 @@ import { rendered } from "./ssrRendered.js";
 // the menu. The person's picture shows in place of their
 // initials, which come back when it doesn't load, until the picture changes. The copy's items, the month's spending and
 // the app's addresses are stand-ins; the menus render their content in place, as they do once open.
-const copy = vi.hoisted(() => ({ accountMenu: [], creditSection: "spending" }));
+const copy = vi.hoisted(() => ({ accountMenu: [], spendingActionSection: "spending" }));
 vi.mock("../../src/components/mercbot/extensions.js", () => ({ default: copy }));
 vi.mock("../../src/components/mercbot/accountApi.js", async (importOriginal) => ({
   ...(await importOriginal()),

@@ -8,6 +8,7 @@ import { isPrivateAddress, publicLookup } from "@local/account/public-address";
 import { sealedColumn } from "@local/account/vault-crypto";
 import { resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { GateError } from "./validate.js";
+import { refused } from "./hostRefusal.js";
 
 // Outside web services for scripts (D-35, owner 2026-10-29): only https origins a home's owners or
 // admins allowed, never private network addresses (checked on the address actually connected to,
@@ -166,17 +167,17 @@ export function createWebAccess({ resources, env, sealed, insecure = false }) {
 
   async function fetch(target, { method = "GET", headers, body = null } = {}, options, { simulate = false } = {}) {
     const origin = originOf(target);
-    if (!origin || (!insecure && !origin.startsWith("https://"))) throw new Error(`"${target}" isn't an https address`);
+    if (!origin || (!insecure && !origin.startsWith("https://"))) throw refused(`"${target}" isn't an https address`);
     const [row] = await appWebAccess.queryAll({ filters: { origin }, fields: ["headers"] }, passedOn(options));
-    if (!row) throw new Error(`${origin} isn't on this home's list of addresses scripts may call (BotApp Center → Scripts)`);
+    if (!row) throw refused(`${origin} isn't on this home's list of addresses scripts may call (BotApp Center → Scripts)`);
     const url = new URL(target);
     // An IPv6 address is written in brackets ([::1]), which isIP doesn't take; node connects to it without a lookup.
     const host = url.hostname.replace(/^\[|\]$/gu, "");
-    if (!insecure && isIP(host) && isPrivateAddress(host)) throw new Error(`${host} is a private network address`);
+    if (!insecure && isIP(host) && isPrivateAddress(host)) throw refused(`${host} is a private network address`);
     const verb = String(method).toUpperCase();
-    if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(verb)) throw new Error(`method ${method} isn't allowed`);
+    if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(verb)) throw refused(`method ${method} isn't allowed`);
     const own = Object.keys(headers || {}).find((name) => SERVER_HEADERS.has(name.toLowerCase()));
-    if (own) throw new Error(`"${own}" is a header the server sets itself: a script's call goes only to the address it names.`);
+    if (own) throw refused(`"${own}" is a header the server sets itself: a script's call goes only to the address it names.`);
     const payload = body === null || body === undefined ? null : typeof body === "string" ? body : JSON.stringify(body);
     const sent = Object.fromEntries(
       Object.entries(headers || {})
@@ -213,7 +214,7 @@ export function createWebAccess({ resources, env, sealed, insecure = false }) {
           response.on("data", (chunk) => {
             size += chunk.length;
             if (size > MAX_BYTES) {
-              request.destroy(new Error("the answer is larger than 1 MB"));
+              request.destroy(refused("the answer is larger than 1 MB"));
               return;
             }
             chunks.push(chunk);
@@ -240,9 +241,11 @@ export function createWebAccess({ resources, env, sealed, insecure = false }) {
           response.on("error", reject);
         }
       );
-      request.on("timeout", () => request.destroy(new Error("the address didn't answer within 10 seconds")));
-      request.on("error", (error) => reject(new Error(error.message)));
-      deadline = setTimeout(() => request.destroy(new Error("the address didn't finish answering within 10 seconds")), TIMEOUT_MS);
+      request.on("timeout", () => request.destroy(refused("the address didn't answer within 10 seconds")));
+      // A refusal of its own, or of an address that isn't public, in its words; a socket's error (its addresses, a path on
+      // this server) only as the script's host words it (hostRefusal.js hostFailure), kept in the server's log.
+      request.on("error", (error) => reject(error?.code === "PRIVATE_ADDRESS" ? refused(error.message) : error));
+      deadline = setTimeout(() => request.destroy(refused("the address didn't finish answering within 10 seconds")), TIMEOUT_MS);
       if (payload !== null) request.write(payload);
       request.end();
     });

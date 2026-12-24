@@ -6,13 +6,15 @@ import { FilesError } from "./fileStore.js";
 // The file store's copies (fileStore.js transfer, Copy to… and Move to…, D-120): a file or a whole folder copied one
 // directory entry at a time, never read into memory whole, and a free name for what arrives.
 
+// What's opened here is opened as it is: never through a link at its name, never waiting on a pipe.
+const AS_IT_IS = fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK;
+
 /**
  * `work` given a path to `at` opened (/proc/<pid>/fd/<n>), never through a link at its name (O_NOFOLLOW): a bot's command
  * may swap what's there for a link between a look and a copy. `folder` opens a folder; anything else must be a file.
  */
 async function withOpened(at, work, { folder = false } = {}) {
-  const how = fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK | (folder ? fsConstants.O_DIRECTORY : 0);
-  const handle = await fs.open(at, how);
+  const handle = await fs.open(at, AS_IT_IS | (folder ? fsConstants.O_DIRECTORY : 0));
   try {
     if (!folder && !(await handle.stat()).isFile()) throw Object.assign(new Error(`${at} isn't a file`), { code: "ELOOP" });
     return await work(`/proc/${process.pid}/fd/${handle.fd}`);
@@ -59,6 +61,37 @@ async function copyTree(from, to, each, inner = "") {
   }, { folder: true });
 }
 
+/** A removal's answer when what it removes is already gone. */
+const unlessGone = (error) => {
+  if (error?.code !== "ENOENT") throw error;
+};
+
+/**
+ * Removes the folder at `at` and everything in it, one directory entry at a time, each folder through itself as opened
+ * (never through a link at its name, O_NOFOLLOW): a link, even one a bot's command swaps in for a folder meanwhile, is
+ * removed itself, never what it leads to. What's already gone is left gone.
+ */
+async function removeTree(at) {
+  let handle;
+  try {
+    handle = await fs.open(at, AS_IT_IS | fsConstants.O_DIRECTORY);
+  } catch (error) {
+    // A link or a file where the folder was: only the name goes.
+    if (error?.code !== "ELOOP" && error?.code !== "ENOTDIR") return unlessGone(error);
+    return fs.unlink(at).catch(unlessGone);
+  }
+  try {
+    const opened = `/proc/${process.pid}/fd/${handle.fd}`;
+    for await (const entry of await fs.opendir(opened)) {
+      if (entry.isDirectory()) await removeTree(`${opened}/${entry.name}`);
+      else await fs.unlink(`${opened}/${entry.name}`).catch(unlessGone);
+    }
+  } finally {
+    await handle.close();
+  }
+  await fs.rmdir(at).catch(unlessGone);
+}
+
 /** Every file under a folder, by its path inside it, one directory entry at a time; links left out. */
 export async function eachFile(dir, each, inner = "") {
   for await (const entry of await fs.opendir(dir)) {
@@ -79,9 +112,13 @@ async function carry({ from, to, isFolder, move, heard }) {
     } catch (error) {
       // Folders on different disks (a home's own storage mounted beside Mercbot's) are copied, then removed.
       if (error?.code !== "EXDEV") throw error;
-      if (isFolder) await copyTree(from, to, async () => {});
-      else await copyFileOnce(from, to);
-      await fs.rm(from, { recursive: true, force: true });
+      if (isFolder) {
+        await copyTree(from, to, async () => {});
+        await removeTree(from);
+      } else {
+        await copyFileOnce(from, to);
+        await fs.rm(from, { force: true });
+      }
     }
     if (isFolder) await eachFile(to, heard);
     else await heard("");

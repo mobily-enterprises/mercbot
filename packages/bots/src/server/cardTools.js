@@ -162,7 +162,7 @@ export function buildCardTools({ integrations, after, call }) {
 
 /**
  * suggest_replies: up to three replies the person might send next, shown as chips under the reply (the newest one only)
- * and sent as their message when tapped: a next step to take, as after the first top-up. Asked again, the latest replace
+ * and sent as their message when tapped: a next step to take, as after a first setup. Asked again, the latest replace
  * them. Kept with the reply's cards until it's posted (takeSuggestions). Offered in the person's own turn, a chat inside
  * an app's among them (the same tools as their own turn's, D-274); work another bot asked for offers it and refuses it
  * (PERSONS_OWN_TOOLS), and a routine's run and an app's task don't offer it (botTools.js): no one there taps them.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { after, mock } from "node:test";
 import { parse } from "csv-parse/sync";
@@ -46,13 +46,14 @@ const dir = await tempFolder(cleanup, "bulk-");
 const real = (wanted) => path.join(dir, wanted.replace(/^\/files\//u, ""));
 const saved = new Set();
 const attempted = [];
-const turn = (person) => buildAppTools({
+const attemptedAll = attempted;
+const turn = (person, { attempted = attemptedAll, fileAt = null } = {}) => buildAppTools({
   apps, directory: records.directory, call: person, botId, chatBotId: chat.chatBotIds.get(botId), userId, isBuilder: false,
   after: [], attempted, via: null, postLead: async () => {}, attempt: async () => ({}),
   // The person's rules let a change of many records through (D-311): these are the bulk actions' own steps.
   waitsForOk: async () => null,
   // As the file store answers one (files.store.existingFile): its real path, its folder and its stat.
-  fileAt: async (wanted) => ({ real: real(wanted), folder: "chat", stat: await stat(real(wanted)) }),
+  fileAt: fileAt ?? (async (wanted) => ({ real: real(wanted), folder: "chat", stat: await stat(real(wanted)) })),
   writeFile: async (wanted, text) => {
     await mkdir(path.dirname(real(wanted)), { recursive: true });
     await writeFile(real(wanted), text);
@@ -353,4 +354,19 @@ test("a change of 1,100 records costs 9 statements more than one of 600, in page
   const twoChunks = await changing(600, "first");
   const threeChunks = await changing(1100, "second");
   assert.equal(threeChunks - twoChunks, 9, `1,100 changes took ${threeChunks} statements, 600 took ${twoChunks}`);
+});
+
+// A bot's command can swap a folder on the way for a link between the file's check and its read: an import reads the
+// file opened and checked (files.store.openFile's handle), never its path again, which here leads to another file.
+test("an import reads the file it opened, never its path again", async () => {
+  await put("opened.csv", [["name", "status"], ["Opened Co", "Active"]]);
+  await put("swapped-in.csv", [["name", "status"], ["Outside Co", "Active"], ["Outside Two", "Paused"]]);
+  const handle = await open(real("/files/chat/opened.csv"));
+  const opened = turn(call, {
+    attempted: [],
+    fileAt: async () => ({ real: real("/files/chat/swapped-in.csv"), folder: "chat", stat: await handle.stat(), handle })
+  });
+  const checked = await run(opened.dataImport, { table: "suppliers", path: "/files/chat/opened.csv", check_only: true });
+  assert.deepEqual([checked.checked, checked.errors], [1, []], JSON.stringify(checked));
+  await assert.rejects(handle.stat(), { code: "EBADF" }, "the file opened is closed once read");
 });

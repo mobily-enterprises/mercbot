@@ -53,7 +53,7 @@ async function setup(context) {
   };
   const as = (manage = false) => requestContextOptions({ user: { id: pat }, workspace: { id: homeId }, permissions: manage ? ["workspace.settings.update"] : [] });
   await connections.saveCredentials(account.id, { tenant: "acme", clientId: sedna.clientId, clientSecret: sedna.clientSecret }, as(true));
-  return { knex, sedna, connections, accounts, account, pat, as };
+  return { knex, cleanup, sedna, connections, accounts, account, pat, as };
 }
 
 /** Pat's bot's Sedna tools for one reply, with `connections` as the reply's server has them. */
@@ -129,4 +129,25 @@ test("two first asks at once make the person's place once, and the second reads 
   // moment, reads on from the place the first made and hands it no more.
   assert.deepEqual(answers.flatMap((answer) => answer.result.messages.map((message) => message.id)), ["1003"]);
   assert.equal((await knex("plugin_account_feeds").where({ account_id: account.id })).length, 1);
+});
+
+test("a claim on another person's place in the feed, or another account's, keeps nothing and leaves that place as it was", async (context) => {
+  const setUp = await setup(context);
+  const { knex, connections, account, as } = setUp;
+  const [kim] = await newPeople({ knex, cleanup: setUp.cleanup }, [{ name: "kim", email: "kim@acme.example" }]);
+  const [second] = await knex("plugin_accounts").insert({ user_id: setUp.pat, workspace_id: account.workspace_id, plugin_id: "sedna", name: "second" }).returning("*");
+  const readAt = "2026-12-01T09:00:00.000Z";
+  const [kims] = await knex("plugin_account_feeds")
+    .insert({ workspace_id: account.workspace_id, account_id: account.id, user_id: kim, position: { cursor: "kim" }, read_at: readAt })
+    .returning("id");
+  const [pats] = await knex("plugin_account_feeds")
+    .insert({ workspace_id: account.workspace_id, account_id: second.id, user_id: setUp.pat, position: { cursor: "second" }, read_at: readAt })
+    .returning("id");
+  // Pat's call names Kim's row on the same account, then their own row of the second account while keeping the first's.
+  const answers = [
+    await connections.keepFeedPosition(account.id, { cursor: "pat" }, as(), { after: { id: String(kims.id), readAt } }),
+    await connections.keepFeedPosition(account.id, { cursor: "pat" }, as(), { after: { id: String(pats.id), readAt } })
+  ];
+  const rows = await knex("plugin_account_feeds").whereIn("id", [kims.id, pats.id]).orderBy("id").select("position");
+  assert.deepEqual([answers, rows.map((row) => row.position)], [[false, false], [{ cursor: "kim" }, { cursor: "second" }]]);
 });

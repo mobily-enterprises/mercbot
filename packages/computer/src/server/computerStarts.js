@@ -8,6 +8,10 @@ import { WAKE_MS } from "./wakeLimits.js";
 // same; the time a start is expected to take is measured from the recent ones; and the row is the start's claim across
 // servers, so a computer has one start under way and a person's Retry is taken once.
 
+// What a start that failed in words meant for no one shows its people (startWords): its own words may name this
+// server's folders or a tool's output (a profile that wouldn't unpack, a folder it couldn't make), and go to the log.
+export const START_FAILED = "The computer couldn't start.";
+
 /** A start's phases, in the order its steps run (computerManager.js). */
 export const START_PHASES = Object.freeze(["waking", "sandbox", "desktop", "tools"]);
 // What a start is expected to take is the median of the last 20 that started, of its kind (cold or warm), across all
@@ -90,6 +94,18 @@ export function stoppableRun(begun) {
 }
 
 /**
+ * What a start that failed with `error` shows the computer's people: a refusal's own words (an AppError), or a failure
+ * said in their words (toldPeople, wakeLimits.js); any other failure as START_FAILED, its own words told in the log.
+ * @param {string} computerId
+ * @param {Error} error
+ */
+function startWords(computerId, error) {
+  if (error instanceof AppError || error?.toldPeople) return error.message;
+  console.warn(`Computer ${computerId} didn't start: ${error?.message || error}`);
+  return START_FAILED;
+}
+
+/**
  * A start of `computer` on the server running it (computerManager.js), claimed in the database and its phases recorded as
  * its steps begin: `cold` while that server hasn't loaded the toolbox yet. Another start of it under way on another
  * server refuses this one (409 computer_starting) before anything changes. A Retry stops it (`computer.run.stop()`):
@@ -115,8 +131,10 @@ export async function startRecorded(computer, { starts, cold, withTime, start, t
     await Promise.race([launching, run.halted]);
   } catch (error) {
     await teardown(computer);
-    await run.end(error);
-    setState(computer, "asleep", { error: error.retried || error.abandoned ? "" : error.message });
+    const stopped = error.retried || error.abandoned;
+    const words = stopped ? "" : startWords(computer.computerId, error);
+    await run.end(stopped ? error : Object.assign(new Error(words), { toldPeople: true }));
+    setState(computer, "asleep", { error: words });
     throw error;
   }
   await run.end(null);

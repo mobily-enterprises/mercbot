@@ -158,6 +158,26 @@ export function folderMount(source, destination, { readonly = false, exec = fals
 }
 
 /**
+ * A sandbox's Database files (D-130, amended 2026-12-23): the folder at /files/db, read-only, with each table its reader
+ * can't read whole (`dirs.dbHidden`, the file store's sandboxFolders) covered by an empty folder of the sandbox's own, so
+ * no command sees those records' files. Folders not made for a sandbox (no `dbHidden`), and those with a folder to hide
+ * that no table could have (a name that isn't a table's key, which isn't covered by a path), get no Database files at all.
+ * @param {{ db?: string | null, dbHidden?: string[] }} dirs
+ * @param {(source: string) => object} mountDb the folder's mount, as the sandbox mounts folders
+ */
+export function databaseMounts(dirs, mountDb) {
+  if (!dirs?.db || !Array.isArray(dirs.dbHidden)) return [];
+  if (!dirs.dbHidden.every((key) => /^[a-z0-9][a-z0-9_-]{0,63}$/iu.test(key))) return [];
+  const cover = (key) => ({
+    destination: `/files/db/tables/${key}`,
+    type: "tmpfs",
+    source: "tmpfs",
+    options: ["size=4k", "mode=0555", "nosuid", "nodev", "noexec"]
+  });
+  return [mountDb(dirs.db), ...dirs.dbHidden.map(cover)];
+}
+
+/**
  * The read-only store a host's programs come from (MERCBOT_TOOLBOX_STORE, such as /nix), or "" where the
  * toolbox is Mercbot's own build (scripts/build-toolbox.sh). Such a host's toolbox is a small system of
  * links into the store (storeToolbox.js), so every sandbox sees the store read-only at the same path.

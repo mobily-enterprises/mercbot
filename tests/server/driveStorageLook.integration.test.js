@@ -21,7 +21,7 @@ const VAULT_KEY = Buffer.from(VAULT, "base64");
 const ACCOUNT = "41";
 const FOLDER_NAME = "Mercbot – Drive look";
 
-async function setup(context) {
+async function setup(context, { now } = {}) {
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
@@ -54,7 +54,7 @@ async function setup(context) {
       await knex("file_storage").insert({ workspace_id: id, kind, settings: seal(settings, VAULT_KEY) }).onConflict("workspace_id").merge();
     }
   };
-  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive: driveStorage, moves, sealed: sealedValuesFor(env) });
+  const storage = createStorageSettings({ fileStorage: resources.fileStorage, systemContext, env, mounts, drive: driveStorage, moves, sealed: sealedValuesFor(env), now });
   const as = (permissions = ["workspace.settings.update"]) =>
     requestContextOptions({ user: { id: pat }, workspace: { id: homeId, name: "Drive look" }, permissions });
   const kept = async () => (await knex("file_storage").where({ workspace_id: homeId }).first("drive_look")).drive_look;
@@ -85,4 +85,20 @@ test("a Drive that doesn't answer is no look, and what was last seen of it is ke
   folder.trashed = false;
   assert.equal((await storage.describe(as(), { fresh: true })).folderState, "bin", "what was last seen");
   assert.deepEqual(await kept(), before, "no new look was kept");
+});
+
+test("Settings → Files asked fresh over and over looks at Google Drive at most 10 times a minute, then tells what it last saw", async (context) => {
+  const clock = { at: Date.now() };
+  const { drive, storage, as, folder } = await setup(context, { now: () => clock.at });
+  const looks = () => drive.requests.filter((request) => request.startsWith("GET /drive/v3/about")).length;
+  // Choosing the Drive looked once; nine more fresh asks look, and the rest of the minute's are answered from that.
+  for (let ask = 0; ask < 9; ask += 1) await storage.describe(as(), { fresh: true });
+  assert.equal(looks(), 10);
+  folder.trashed = true;
+  const answers = await Promise.all(Array.from({ length: 20 }, () => storage.describe(as(), { fresh: true })));
+  assert.equal(looks(), 10, "no more looks within the minute");
+  assert.deepEqual([...new Set(answers.map((answer) => answer.folderState))], ["here"], "what was last seen");
+  clock.at += 60_000;
+  assert.equal((await storage.describe(as(), { fresh: true })).folderState, "bin");
+  assert.equal(looks(), 11, "a new minute looks again");
 });

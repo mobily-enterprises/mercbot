@@ -100,6 +100,17 @@ test("the bot's maker removes its note, though only a member of the home", async
   assert.deepEqual(await knex("bot_notes").where({ bot_id: baker }).pluck("text"), []);
 });
 
+test("another bot's note, through the address of a bot whose maker asks, is not found, and stays", async () => {
+  const { home, room, chef } = await chefsHome();
+  const baker = String((await seedBot(knex, home, kim.id, { name: "Baker" })).id);
+  const chefsNote = String((await knex("bot_notes").where({ bot_id: chef, text: "The oven runs hot" }).first("id")).id);
+  // Kim made Baker and may remove Baker's notes, never Chef's (Pat's bot) by naming Chef's note under Baker.
+  const answer = await kim.delete(`${home.url}/bots/${baker}/notes/${chefsNote}`);
+  assert.deepEqual([answer.status, answer.body.code], [404, "bots_note_not_found"]);
+  assert.deepEqual(await knex("bot_notes").where({ id: chefsNote }).pluck("text"), ["The oven runs hot"]);
+  assert.ok(room, "Chef's note was learned in the Kitchen");
+});
+
 test("an id that is no note of the bot's is not found", async () => {
   const { url } = await chefsHome();
   for (const noteId of ["999999999", "abc", "1.5", "9999999999999999999"]) {

@@ -8,8 +8,8 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // A bot's Library and the search palette on chats (D-112, R11): what a bot made in every chat the person can open and
-// nothing from the others, however old a pin; a page deleted by anyone who can open its chat, its cards marked wherever
-// its file shows; and search across the chats the person can open that aren't archived, each result naming its chat.
+// nothing from the others, however old a pin; a page deleted, and a thing pinned, by one of its chat's people, its cards
+// marked wherever its file shows; and search across the chats the person can open that aren't archived, each result naming its chat.
 // The file store is a recording double (surfaceKit.mjs): which place a page is removed from is checked here, the
 // store's own handling of that place with the files.
 
@@ -336,6 +336,47 @@ test("in an archived chat, a Library entry is neither pinned nor deleted, and no
   const { body } = await knex("messages").where({ id: page }).first();
   assert.deepEqual([body.pinned, body.removed], [undefined, undefined]);
   assert.deepEqual(kit.calls.files, [], "no file was removed");
+});
+
+test("a home member who isn't in a public room can't delete its page or pin its things: 403 bots_chat_join_first, the file stays", async (context) => {
+  const { kit, homeId, carla, as, chef, kitchenChat, made } = await kitchen(context);
+  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: carla, role_sid: "member", status: "active" });
+  const [page] = await made(kitchenChat, [["page", { path: "/files/shared/Pages/rota.md", title: "Rota", summary: "" }]]);
+  assert.deepEqual((await kit.library.library(chef, as("carla"))).items.map((item) => item.messageId), [page], "she reads the room's Library");
+
+  const joinFirst = { statusCode: 403, code: "bots_chat_join_first", message: "Join this room to change its Library." };
+  await assert.rejects(kit.library.pinItem(chef, { messageId: page, path: "/files/shared/Pages/rota.md", pinned: true }, as("carla")), joinFirst);
+  await assert.rejects(kit.library.deletePage(chef, page, as("carla")), joinFirst);
+  const { body } = await knex("messages").where({ id: page }).first();
+  assert.deepEqual([body.pinned, body.removed], [undefined, undefined]);
+  assert.deepEqual(kit.calls.files, [], "no file was removed");
+});
+
+test("each Library entry says whether the person is one of its chat's people, so the card offers Pin and Delete only then", async (context) => {
+  const { kit, homeId, carla, as, chef, kitchenChat, secret, made } = await kitchen(context);
+  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: carla, role_sid: "member", status: "active" });
+  const [rota] = await made(kitchenChat, [["page", { path: "/files/shared/Pages/rota.md", title: "Rota", summary: "" }]]);
+  const [party] = await made(secret, [["page", { path: "/files/chat/Pages/party.md", title: "Party plan", summary: "" }]]);
+  const seats = async (who) => (await kit.library.library(chef, as(who))).items.map((item) => [item.messageId, item.inChat]);
+  assert.deepEqual(await seats("carla"), [[rota, false]], "she reads the public Kitchen without being in it");
+  assert.deepEqual(await seats("anna"), [[party, true], [rota, true]], "Anna is in both");
+});
+
+test("whether the person is in each entry's chat is read once, however many chats the things were made in", async (context) => {
+  const { kit, homeId, anna, ben, as, chef, kitchenChat, made } = await kitchen(context);
+  await made(kitchenChat, [["page", { path: "/files/chat/Pages/rota.md", title: "Rota", summary: "" }]]);
+  const read = () => queriesAndAnswer(knex, () => kit.library.library(chef, as("ben")));
+  await read();
+  const one = await read();
+  // Twelve more public rooms with Chef, Ben in every other one, Chef having made a page in each.
+  for (let index = 0; index < 12; index += 1) {
+    const room = await seedChat(knex, { homeId, title: `Room ${index}`, people: index % 2 ? [anna] : [anna, ben], bots: [chef] });
+    await made(room, [["page", { path: `/files/chat/Pages/room-${index}.md`, title: `Room ${index}`, summary: "" }]]);
+  }
+  const many = await read();
+  const seats = many.answer.items.map((item) => item.inChat);
+  assert.deepEqual([seats.length, seats.filter(Boolean).length], [13, 7], "the Kitchen and six of the rooms are Ben's");
+  assert.equal(many.queries, one.queries);
 });
 
 test("what is pinned in a room is read in one go for the chat, whatever its bots, and never another chat's pins", async (context) => {

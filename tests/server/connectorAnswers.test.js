@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import net from "node:net";
 import test from "node:test";
+import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
 import { atAddress, createConnector, resultText } from "../../packages/integrations/src/server/connector.js";
 import { addressOfFor } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 
@@ -107,6 +109,42 @@ test("in staging and production an app's plain http address is refused, even wit
   }
   assert.equal(addressOfFor({ APP_ENV: "test", MERCBOT_TEST_LOCAL_SERVERS: "1" })(VIBE64, "http://127.0.0.1:4100"), "http://127.0.0.1:4100/mcp",
     "a test copy reaches its stand-in on this machine");
+});
+
+// A person's own address is typed by a home member and then reached by the server, so in staging and production an https
+// address at a loopback, private, link-local or cloud metadata host is accepted as an address but never connected to:
+// the connector's fetch (publicFetch) refuses the host, both finding the sign-in and calling an action. A local server
+// counts the connections the loopback one would have opened.
+test("in production an https address at a private, loopback, link-local or metadata host is never connected to", async (context) => {
+  let connections = 0;
+  const listener = net.createServer((socket) => {
+    connections += 1;
+    socket.destroy();
+  });
+  await new Promise((resolve) => listener.listen(0, "127.0.0.1", resolve));
+  context.after(() => listener.close());
+  const loopback = `127.0.0.1:${listener.address().port}`;
+  const addressOf = addressOfFor({ APP_ENV: "production" });
+  const connector = createConnector({
+    connectorApps: { queryAll: async () => [] }, env: ENV, sealed: (value) => value, opened: (value) => value, fetch: publicFetch(), catalogue: [VIBE64]
+  });
+  for (const [typed, host] of [[`https://${loopback}`, "127.0.0.1"], ["https://10.0.0.5", "10.0.0.5"], ["https://169.254.169.254", "169.254.169.254"], ["https://192.168.1.20", "192.168.1.20"]]) {
+    const plugin = atAddress(VIBE64, addressOf(VIBE64, typed));
+    const own = new URL(plugin.mcp.url).host;
+    await assert.rejects(connector.provider(plugin, {}), {
+      statusCode: 502,
+      code: "integrations_connector_discovery_failed",
+      message: `Couldn't reach Vibe64's sign-in at ${own}: ${host} isn't an address on the internet, so Mercbot doesn't connect to it. If that isn't your Vibe64 address, remove this account and add it again with the right one.`
+    }, typed);
+    await assert.rejects(connector.call(plugin, { token: "key" }, "list_projects", {}), {
+      statusCode: 502,
+      code: "integrations_connector_unreachable",
+      message: "Couldn't reach Vibe64. Try again in a few minutes."
+    }, typed);
+  }
+  assert.equal(connections, 0, "nothing reached the loopback host");
+  // An IPv6 loopback names no domain, so it isn't taken as an address at all.
+  assert.throws(() => addressOf(VIBE64, "https://[::1]"), { statusCode: 400, code: "integrations_connector_address_invalid" });
 });
 
 // CompAS serves its MCP at a workspace's own address (POST /api/w/:workspaceSlug/mcp): a person gives that address, as

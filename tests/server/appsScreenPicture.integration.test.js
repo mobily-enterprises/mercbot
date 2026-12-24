@@ -193,6 +193,19 @@ test("a ticket is refused from anywhere but this machine", { skip }, async () =>
   assert.equal(outside.headers["set-cookie"], undefined);
 });
 
+// Behind the proxy several servers need (D-15), an outside request reaches the server from the proxy, which may be on
+// this machine, naming its client in X-Forwarded-For or Forwarded; the server trusts a proxy on this machine (its
+// trustProxy, TRUSTED_PROXIES unset), so its request.ip is the client's. A ticket is still refused: this machine is its
+// connection's own address with nothing forwarded.
+test("a ticket is refused from outside through a proxy on this machine, whatever it forwards", { skip }, async () => {
+  for (const headers of [{ "x-forwarded-for": "203.0.113.9" }, { forwarded: "for=203.0.113.9" }, { "x-forwarded-for": "127.0.0.1" }]) {
+    const ticket = ticketFor(pat, "main");
+    const forwarded = await app.inject({ method: "GET", url: pageOf("main", ticket), remoteAddress: "127.0.0.1", headers });
+    assert.equal(forwarded.statusCode, 403, JSON.stringify(headers));
+    assert.equal(forwarded.headers["set-cookie"], undefined);
+  }
+});
+
 /** A loopback site that records the paths it was asked for. */
 async function recordingSite(context, page) {
   const asked = [];

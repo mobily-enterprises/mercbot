@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { posix } from "node:path";
 import { fenced } from "@local/account/fenced";
 import { createTool } from "@jskit-ai/agent/server";
 import { WORK, aiKind } from "@local/account/model";
@@ -284,12 +285,14 @@ export function createBotKnowledge({ records, files, meter, env, systemContext }
       return { chars: charsOf(pieces), count: pieces.length };
     };
     if (input?.file !== undefined) {
-      const path = String(input.file || "");
-      if (!path.startsWith("/files/bot/")) {
-        throw new BotsError(400, "Add a file from the bot's folder for everyone using it (/files/bot).", { code: "bots_knowledge_file_place" });
-      }
+      // The path as the file store reads it ("/files/bot/../shared/x.txt" is /files/shared/x.txt), and the folder the
+      // file really is in, a link inside /files/bot leading out included: only the bot's own folder's files.
+      const path = posix.normalize(String(input.file || ""));
+      const place = () => new BotsError(400, "Add a file from the bot's folder for everyone using it (/files/bot).", { code: "bots_knowledge_file_place" });
+      if (!path.startsWith("/files/bot/")) throw place();
       // The file must be there now; it's read in the background, on whichever server takes it.
-      await files.store.existingFile(botFolder(row.workspace_id, row.id), path);
+      const found = await files.store.existingFile(botFolder(row.workspace_id, row.id), path);
+      if (found?.folder && found.folder !== "bot") throw place();
       const title = titleOf(input.title, "", path.split("/").pop());
       await store.whileBotHeld(row.id, options, async (txOptions) => {
         const now = await known(txOptions);

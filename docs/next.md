@@ -23,13 +23,6 @@ What these waited for has happened, so nothing stops them now.
   - [ ] A page deleted in Files (not from the Library) loses its versions, but its cards aren't marked
     Deleted (Files can't reach the chats); opened, they say "This page isn't here any more."
   - [ ] Pages people answer (an RSVP, a course's questions): LATER, through the doorway to an app meanwhile.
-  - [ ] A page's script can take the focus as it loads and reuse the click that opened it: for the few
-    seconds that click stays active, it opens a link in a new tab or one of the home's apps unasked (tried
-    in Chromium, 2026-11-12). Mercbot's window can't tell that focus from a click in the page. Proposed:
-    Mercbot's helper, which runs first in the frame, tells Mercbot of each trusted click or key over a
-    private MessageChannel port Mercbot hands it as the page loads, and links and apps open only just after
-    one; or links become the frame's own `allow-popups` (Chrome's popup blocker counts only clicks in the
-    frame), leaving the doorway to the port.
 - [x] **Drop the old permission columns** `apps.access`, `app_members`, `app_tables.writers`,
   `app_table_editors` (D-66, D-78): `app_members` and `app_table_editors` dropped 2026-11-12; nothing needed
   carrying over (D-66 keeps no grants inside a home).
@@ -209,13 +202,15 @@ What these waited for has happened, so nothing stops them now.
 
 ## 5. Known gaps and bugs
 
-- [ ] **A push from a working copy reads each file by its path** (`syncedTree.js` `pushNow`, `remote.upload(local(rel))`):
-  writes, moves, removals and pulls act through the folder opened and checked (`fileStore.js` `openFolderIn`), but a push
-  walks the folder, then reads each file by its path, so a bot's command swapping a folder for a link between the two
-  could send another home's file to this home's storage. A home's own storage hands rclone a path, which a
-  `/proc/self/fd` path can't be. Recommended: open each file without following a link through its folder opened and
-  checked, and send what was opened (a copy in the tree's temporary folder for rclone). Likewise a move across disks
-  (`fileCopies.js` `carry`, EXDEV) removes the source folder with `fs.rm` by a path below the folder it opened.
+- [x] **A push from a working copy reads each file by its path** (`syncedTree.js` `pushNow`, `remote.upload(local(rel))`):
+  fixed 2026-12-23. A push sends each file as opened (no link followed at its name) in its folder opened and checked
+  (`openFolderIn`), by a /proc/<pid>/fd path; rclone, another program, sends a copy of it made in the tree's temporary
+  folder (`remoteMounts.js` `rcloneRemote`). `syncedTreeLinks.test.js` swaps a folder for a link once the walk found it.
+- [x] **A move across disks removes its source by a path** (`fileCopies.js` `carry`, EXDEV): it copied through folders
+  opened and checked, then removed the source folder with `fs.rm`, which walks it by path, so a bot's command swapping
+  one of its folders for a link meanwhile had files removed where the link leads. Done 2026-12-23: `removeTree` removes
+  it one entry at a time through folders opened with O_NOFOLLOW, as `copyTree` copies; a link is removed itself.
+  `fileCopiesAcrossDisksLinks.test.js` swaps a folder for a link as the removal reaches it.
 - [ ] **A sandbox's memory limit is what gVisor counts** (D-77 Measured, `packages/files/src/server/gvisor.js`
   `sandboxMemory`): with Claude Code waiting, gVisor counted 437 MiB while its memory file held 818 MiB of the host's
   memory, so a sandbox at its 3 GB limit can hold more than 3 GB. Recommended: measure the gap during a real run, and
@@ -318,8 +313,10 @@ What these waited for has happened, so nothing stops them now.
   - [ ] every AI SDK error counts as the provider's failure (502 `bots_model_failed`), Mercbot's own
     mistakes in a request too (a prompt or tool schema the SDK refuses), and is logged with its message
     only, no stack (`packages/bots/src/server/modelFailures.js`);
-  - [ ] a provider's error message goes into the log word for word, and some providers repeat part of
-    the key they refused in it (`modelFailures.js`).
+  - [x] a provider's error message goes into the log word for word, and some providers repeat part of
+    the key they refused in it (`modelFailures.js`). Done: `modelFailure` and `loggedFailure` scrub the message
+    (`scrubbedMessage`), held by `tests/server/modelFailures.test.js` (a refusal naming an address and a key, logged
+    without either).
 - [ ] **Practice data for draft previews** (D-71, built 2026-11-11), tried in a test copy on 2026-11-12 with the
   Builder's tools called directly, as no AI keys were there; the real Builder's own `app_try` and its Publish
   reminder are still to be watched:

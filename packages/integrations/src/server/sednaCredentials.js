@@ -59,17 +59,28 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
   };
   const host = (values) => `${sednaTenant(values.tenant)}${DOMAIN}`;
 
-  /** A request to Sedna: through the account's own way to it (`via`, in its Request pace, D-96), or for a key, directly. */
+  /**
+   * A request to Sedna: through the account's own way to it (`via`, in its Request pace, D-96), or for a key, directly.
+   * An answer sending Mercbot elsewhere is never followed, since it could name any address, this server's own network's
+   * included: Sedna answers at its own address, so a redirect is Sedna unreachable.
+   */
   async function send(url, options, values, via = fetchImpl) {
+    const unreachable = () => new ConnectionError(502, `Couldn't reach ${host(values)}. Check the Sedna address and this server's internet connection.`, {
+      code: "integrations_sedna_unreachable",
+      params: { host: host(values) }
+    });
+    let response;
     try {
-      return await via(url, { ...options, signal: AbortSignal.timeout(15000) });
+      response = await via(url, { ...options, redirect: "manual", signal: AbortSignal.timeout(15000) });
     } catch (error) {
       if (error?.code === "integrations_app_busy") throw error;
-      throw new ConnectionError(502, `Couldn't reach ${host(values)}. Check the Sedna address and this server's internet connection.`, {
-        code: "integrations_sedna_unreachable",
-        params: { host: host(values) }
-      });
+      throw unreachable();
     }
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+      await response.body?.cancel().catch(() => {});
+      throw unreachable();
+    }
+    return response;
   }
 
   /**

@@ -265,10 +265,10 @@ export async function oldTemplateApp(context, { key, slug, before, records, prep
     home,
     ctx,
     app,
-    /** The template as it is now, and its update taken: takeTemplateUpdate's result. */
-    takeUpdate: () => {
+    /** The template as it is now, and its update taken by `who` (the person, by default): takeTemplateUpdate's result. */
+    takeUpdate: (who = ctx) => {
       TEMPLATES[index] = now;
-      return home.apps.takeTemplateUpdate(app.slug, ctx.actor, home.options);
+      return home.apps.takeTemplateUpdate(app.slug, who.actor, who.options);
     },
     records: async (tables, who = ctx) => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, (await home.apps.gate.read(who, table)).records]))),
     query,

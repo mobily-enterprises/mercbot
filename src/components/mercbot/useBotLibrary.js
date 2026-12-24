@@ -54,21 +54,31 @@ export function itemAge(iso, now = Date.now()) {
 }
 
 /**
+ * Whether the person may change a Library entry, pinning it or deleting its page: only one of the people of the chat it
+ * was made in may (botLibrary.js writableChat), so an entry the server says they aren't in (`inChat: false`, someone
+ * reading a public room without joining it) offers neither.
+ */
+export const changesItem = (item) => item.inChat !== false;
+
+/** Whether a Library entry has a "…" menu: a page always opens and shares; anything else only pins, when it may. */
+export const hasItemMenu = (item) => item.kind === "page" || changesItem(item);
+
+/**
  * A Library entry's "…" menu: Pin or Unpin; a page also opens, shares and is deleted
- * (after a confirmation).
+ * (after a confirmation). Pin and Delete only for one of the people of its chat (changesItem).
  * @param {object} item
  * @param {{ open: (item: object) => void, share: (item: object) => void, pin: (item: object) => void, remove: (item: object) => void }} actions
  */
 export function libraryMenuItems(item, { open, share, pin, remove }) {
+  const changes = changesItem(item);
   const pinItem = { title: item.pinned ? "Unpin" : "Pin", icon: item.pinned ? "$keepOff" : "$keepFilled", run: () => pin(item) };
-  if (item.kind !== "page") return [pinItem];
-  return [
+  if (item.kind !== "page") return changes ? [pinItem] : [];
+  const reading = [
     { title: "Open", icon: "$openInNew", run: () => open(item) },
-    { title: "Share…", icon: "$iosShare", run: () => share(item) },
-    pinItem,
-    { divider: true },
-    { title: "Delete", icon: "$delete", danger: true, run: () => remove(item) }
+    { title: "Share…", icon: "$iosShare", run: () => share(item) }
   ];
+  if (!changes) return reading;
+  return [...reading, pinItem, { divider: true }, { title: "Delete", icon: "$delete", danger: true, run: () => remove(item) }];
 }
 
 /** A Library row's second line: its kind, or a file's type and size. */
@@ -173,6 +183,7 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
 
   /** An entry's menu, under its "…" button or at the pointer on a right-click. */
   function openItemMenu(event, item) {
+    if (!hasItemMenu(item)) return;
     const box = event.currentTarget.getBoundingClientRect();
     const target = event.type === "contextmenu" ? [event.clientX, event.clientY] : [box.left, box.bottom];
     itemMenu.value = {

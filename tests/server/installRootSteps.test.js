@@ -32,9 +32,18 @@ for arg; do last="$arg"; done
 case "$last" in
   */SHASUMS256.txt) cat "$STATE/SHASUMS256.txt" ;;
   *.tar.xz) while [ "$1" != -o ]; do shift; done; printf 'what was downloaded\\n' >"$2" ;;
+  *ACCC4CF8.asc) while [ "$1" != -o ]; do shift; done; printf 'a key\\n' >"$2" ;;
   *) exit 22 ;;
-esac`
+esac`,
+  // GnuPG reading the downloaded key, as it lists the keys a file holds (GPG_KEYS: its --with-colons lines).
+  gpg: 'printf "%s" "${GPG_KEYS:-}"'
 };
+
+// PostgreSQL's archive key as GnuPG lists it: its own key, fingerprint B97B…4CF8, and its subkey.
+const PGDG_KEY = "pub:-:4096:1:7FCC7D46ACCC4CF8:1305747053:::-:::scSC::::::23::0:\nfpr:::::::::B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8:\n"
+  + "uid:-::::1305747053::0000::PostgreSQL Debian Repository::::::::::0:\nsub:-:4096:1:AAAAAAAAAAAAAAAA:1305747053::::::e::::::23:\n"
+  + "fpr:::::::::0123456789ABCDEF0123456789ABCDEF01234567:\n";
+const ANOTHER_KEY = "pub:-:4096:1:1111111111111111:1305747053:::-:::scSC::::::23::0:\nfpr:::::::::1111111111111111111111111111111111111111:\n";
 
 /** A computer of stand-ins: its own HOME and work folder, Ubuntu 24.04, the stand-ins first on its PATH. */
 function computer(context) {
@@ -97,21 +106,41 @@ test("a dry run on WSL2 says it would turn systemd on, and goes on", (context) =
 });
 
 test("a system PostgreSQL older than 16: PostgreSQL's own archive is added before any package, so its PostgreSQL is the only one", (context) => {
-  const { calls, step } = computer(context);
-  const run = step('INSTALL_DRY_RUN=""; INSTALL_ROOT_STEP=1; install_userns_restricted() { return 1; }; install_on_wsl() { return 1; }; install_setting() { :; }; install_database() { :; }; install_root_step', { POSTGRES: "15" });
+  const { dirs, calls, step } = computer(context);
+  const run = step('INSTALL_DRY_RUN=""; INSTALL_ROOT_STEP=1; install_userns_restricted() { return 1; }; install_on_wsl() { return 1; }; install_setting() { :; }; install_database() { :; }; install_root_step', { POSTGRES: "15", GPG_KEYS: PGDG_KEY });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stderr, /This system's PostgreSQL is 15; Mercbot needs 16, so it comes from PostgreSQL's own archive\.\n/u);
   // Installed after the archive, the package postgresql is the archive's (16 or later): Debian 12's 15 never comes, so the
   // database is made on the one cluster there is.
   assert.deepEqual(calls().filter((line) => !line.startsWith("sudo loginctl")), [
     "sudo apt-get update -qq",
-    "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates",
+    "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates gnupg",
+    `curl -fsSL -o ${dirs.work}/ACCC4CF8.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc`,
     "sudo install -d /usr/share/postgresql-common/pgdg",
-    "sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc",
+    `sudo install -m 644 ${dirs.work}/ACCC4CF8.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc`,
     'sudo sh -c . /etc/os-release && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" >/etc/apt/sources.list.d/pgdg.list',
     "sudo apt-get update -qq",
     "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql xvfb x11vnc openbox tar xz-utils bzip2 curl ca-certificates xdg-utils"
   ]);
+});
+
+// apt trusts every package PostgreSQL's archive key signs: a key that isn't the one PostgreSQL publishes, by its
+// fingerprint, or a file holding another key beside it, is never given to apt, nor the archive added.
+test("PostgreSQL's archive key is refused unless it is the one PostgreSQL publishes, alone, and the archive isn't added", (context) => {
+  const { dirs, calls, step } = computer(context);
+  const refused = {
+    "another key": ANOTHER_KEY,
+    "PostgreSQL's key with another beside it": `${PGDG_KEY}${ANOTHER_KEY}`,
+    "no key at all": ""
+  };
+  for (const [what, keys] of Object.entries(refused)) {
+    const run = step('INSTALL_DRY_RUN=""; install_postgres_version; echo "went on"', { POSTGRES: "15", GPG_KEYS: keys });
+    assert.equal(run.status, 1, what);
+    assert.equal(lastLine(run.stderr), "PostgreSQL's archive key isn't the one PostgreSQL publishes (B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8), so the installer stopped.", what);
+    assert.equal(run.stdout, "", what);
+    assert.deepEqual(calls().filter((line) => line.includes("pgdg")), [], `${what}: apt is given no key and no archive`);
+  }
+  assert.equal(existsSync(path.join(dirs.work, "ACCC4CF8.asc")), true, "the key was downloaded to the installer's own folder");
 });
 
 test("a system PostgreSQL of 16 is the one Mercbot uses", (context) => {

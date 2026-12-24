@@ -309,6 +309,8 @@ test("the bucket's push sends the areas changed here, looking at nothing while n
     };
     const lstat = watched("lstat");
     const readdirCalls = watched("readdir");
+    // A file is sent as opened through its folder opened (syncedTree.js push): each folder's opening is a look at it.
+    const opens = watched("open");
     try {
       // The servers' shared clock moves with the timers.
       sharedBy(context).clockMs += ms;
@@ -319,16 +321,17 @@ test("the bucket's push sends the areas changed here, looking at nothing while n
         await new Promise(setImmediate);
         const busy = pending > 0 || s3.openNow() > 0;
         if (!busy) round += 1;
-        const now = `${lstat.mock.callCount() + readdirCalls.mock.callCount()}/${s3.requests.length}`;
+        const now = `${lstat.mock.callCount() + readdirCalls.mock.callCount() + opens.mock.callCount()}/${s3.requests.length}`;
         quiet = !busy && now === seen ? quiet + 1 : 0;
         seen = now;
       }
     } finally {
       lstat.mock.restore();
       readdirCalls.mock.restore();
+      opens.mock.restore();
     }
     const homes = {};
-    for (const call of [...lstat.mock.calls, ...readdirCalls.mock.calls]) {
+    for (const call of [...lstat.mock.calls, ...readdirCalls.mock.calls, ...opens.mock.calls]) {
       const home = /[/\\]homes[/\\](\d+)/u.exec(String(call.arguments[0]))?.[1];
       if (home) homes[home] = (homes[home] ?? 0) + 1;
     }

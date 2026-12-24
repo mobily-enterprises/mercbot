@@ -18,7 +18,7 @@ import { createStagehandModel } from "./stagehandModel.js";
 import { pagePicture, painted } from "./pagePicture.js";
 import { UNRECORDED_START, startRecorded } from "./computerStarts.js";
 import { createComputerRoom } from "./computerRoom.js";
-import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
+import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, toldPeople, within } from "./wakeLimits.js";
 import {
   OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, isPlainHttpOfPublicSite, loginFields, loginShown, openOn, readPage,
   readable, settled, siteName, typeInto, typeValues, attachFile
@@ -401,7 +401,7 @@ export function createComputerManager({
     await computer.run.phase("sandbox");
     const sandbox = (await browser(computer.computerId, { profile, display })) || {};
     const { program: chrome, debugPort, cdpSocket, chromeLog, timeZone } = sandbox;
-    if (!chrome) throw new Error("This server can't sandbox the bot's browser, so its computer can't start.");
+    if (!chrome) throw toldPeople("This server can't sandbox the bot's browser, so its computer can't start.");
     computer.chromeLog = chromeLog;
     await computer.run.phase("desktop");
     const launchers = [{
@@ -429,7 +429,7 @@ export function createComputerManager({
     for (const deadline = Math.min(Date.now() + BROWSER_START_MS, until); ;) {
       cdpUrl = await computer.cdpRoute.browserUrl().catch(() => "");
       if (cdpUrl) break;
-      if (Date.now() > deadline || computer.chromeProcess.exitCode !== null) throw retryable(new Error("The bot's browser didn't start."));
+      if (Date.now() > deadline || computer.chromeProcess.exitCode !== null) throw retryable(toldPeople("The bot's browser didn't start."));
       await sleep(300);
     }
     const freezer = sandbox.freeze && sandbox.thaw ? { freeze: sandbox.freeze, thaw: sandbox.thaw } : null;

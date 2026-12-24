@@ -4,6 +4,7 @@ import { eventMessage } from "./eventMessage.js";
 import { UPLOAD_MAX_BYTES } from "./sednaApi.js";
 import * as sedna from "./sednaChanges.js";
 import { hiddenInEmail } from "./signInSecrets.js";
+import { addressesIn } from "./personWords.js";
 
 // Sedna's writes (D-94), each an action that goes through approvals.decide() like every other write: a message sent,
 // a draft saved, changed, sent or given an attachment, a tag or job reference put on or taken off a message, a job
@@ -135,6 +136,8 @@ const sendQuestion = ({ subject, to, team }) => `Shall I send "${subject || "(no
 export const SEDNA_ACTIONS = {
   "sedna_mail.send": {
     reversible: (args) => args.personAsked,
+    // Asked by the person only when their words name every recipient (botTools.js turnSays).
+    named: (args) => [...addressesIn(args.to), ...addressesIn(args.cc)],
     asksInRoutines: true,
     describe: ({ subject, to, team }) => `send the Sedna message "${subject || "(no subject)"}" to ${listed(to)} from the person's team ${team || ""}`.trim(),
     question: sendQuestion,
@@ -175,6 +178,8 @@ export const SEDNA_ACTIONS = {
   },
   "sedna_mail.send_draft": {
     reversible: (args) => args.personAsked,
+    // Its recipients are the draft's, which the person's words aren't checked against: asked on its card.
+    named: () => [],
     asksInRoutines: true,
     describe: ({ id, subject }) => `send the person's Sedna draft ${subject ? `"${subject}"` : id}`,
     question: (args) => `Shall I send your Sedna draft ${draftNamed(args)}?`,
@@ -236,6 +241,8 @@ export const SEDNA_ACTIONS = {
   },
   "sedna_assign.assign": {
     reversible: (args) => args.personAsked,
+    // Assigned to the person themselves, it reaches no one else; to a colleague, the person's words name them.
+    named: (args) => (assignee(args.to) === "you" ? null : [args.to]),
     asksInRoutines: true,
     describe: ({ subject, to }) => `assign the Sedna message "${subject || ""}" to ${to}, who Sedna tells`,
     question: ({ subject, to }) => {

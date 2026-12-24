@@ -109,7 +109,7 @@ async function setup(context, slug, { rule = false } = {}) {
   return { knex, ownWebhooks, scripts, webhooks, press, pushes, valuesOf, calls, seed, earlier, databaseNow, clock, watches, appId, pushTable, registry, owner, options, home, resources, systemContext, gate, remove, bringBack };
 }
 
-test("a call becomes one record of the named table: its body, its headers but a cookie or authorization, and when it came, written as the webhook", async (context) => {
+test("a call becomes one record of the named table: its body, its headers but a cookie, an authorization or a sender's credential, and when it came, written as the webhook", async (context) => {
   const { ownWebhooks, knex, webhooks, press, pushes, valuesOf, calls, databaseNow, appId, pushTable } = await setup(context, "apps-webhooks-call");
   const address = await press("open");
   assert.match(address, /^https:\/\/copy\.test\/api\/hooks\/\d+\.[\w-]{43}$/u);
@@ -118,7 +118,8 @@ test("a call becomes one record of the named table: its body, its headers but a 
   assert.ok(!JSON.stringify(row).includes(tokenOf(address).split(".")[1]), "its seal is never stored");
 
   // A body naming the table's own fields sets none of them: a call is only its body, headers and when it came.
-  const headers = { "Content-Type": "application/json", "x-request-id": "r-1", cookie: "session=secret", authorization: "Bearer x", "x-api-token": "t" };
+  const headers = { "Content-Type": "application/json", "x-request-id": "r-1", cookie: "session=secret", authorization: "Bearer x", "x-api-token": "t",
+    "x-api-key": "s3cret", "x-hub-signature-256": "sha256=ab", "x-shopify-hmac-sha256": "cd", "x-webhook-secret": "ef", "x-auth-password": "gh" };
   const call = { token: tokenOf(address), headers, body: { changed: "event-7", seen: true, batch: 9 } };
   const before = await databaseNow();
   assert.deepEqual(await webhooks.receive(call), { statusCode: 202, answer: { received: true } });

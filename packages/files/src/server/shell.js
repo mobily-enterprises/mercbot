@@ -13,7 +13,7 @@ import { internetLimits } from "./internetUsage.js";
 import { programEnv } from "./programEnv.js";
 import { secretMask } from "./secretMask.js";
 import {
-  everyFreeTick, folderMount, removeSandbox, runCommand, runSandboxed, runsc, sandboxMemory, sandboxPlace, sandboxSpec,
+  databaseMounts, everyFreeTick, folderMount, removeSandbox, runCommand, runSandboxed, runsc, sandboxMemory, sandboxPlace, sandboxSpec,
   shellAvailable, sweepSandboxes, toolsDir, writeBundle
 } from "./gvisor.js";
 
@@ -132,8 +132,9 @@ function bundle({
       ...(dirs.chat ? [folderMount(dirs.chat, CHAT, { readonly: reads("chat") })] : []),
       ...(dirs.bot ? [folderMount(dirs.bot, BOT, { readonly: reads("bot") })] : []),
       ...(dirs.shared ? [folderMount(dirs.shared, SHARED, { readonly: reads("shared") })] : []),
-      // The records' Database files, to read and copy from, never to change (D-130).
-      ...(dirs.db ? [folderMount(dirs.db, DB, { readonly: true })] : []),
+      // The records' Database files, to read and copy from, never to change (D-130), but the tables the reader can't read
+      // whole (D-130 amended 2026-12-23).
+      ...databaseMounts(dirs, (db) => folderMount(db, DB, { readonly: true })),
       // The bot's whole command outputs in its chat, to read with grep, tail and the like (D-48).
       ...(dirs.runs ? [folderMount(dirs.runs, "/runs", { readonly: true })] : []),
       // The bot's working folder in its chat (D-184): its in-between files, kept until its job is done, shown to nobody.
@@ -507,7 +508,7 @@ export function createShell({
     try {
       // Its computation is recorded a block at a time while it runs (D-73): work that's refused starts nothing.
       hold = await meter.startComputation({ workspaceId, botId, ...(userId ? { userId } : {}) });
-      dirs = await store.prepare(place);
+      dirs = await store.sandboxFolders(place);
       dirs = { ...dirs, runs: await store.runsFolder(key), work: await store.work.folder(key) };
       row = await runs.begin(workspaceId, { chatBotId: key, userId, why: String(why).slice(0, 300), script, server });
     } catch (error) {
@@ -723,7 +724,7 @@ export function createShell({
     if (!shellAvailable(env)) return null;
     if (sessions.has(String(key))) return sessions.get(String(key));
     // The key is the computer's, the bot's chat_bots id: its whole outputs are at /runs, as in its runs.
-    let dirs = await store.prepare(place);
+    let dirs = await store.sandboxFolders(place);
     dirs = { ...dirs, runs: await store.runsFolder(key), work: await store.work.folder(key) };
     await sweepSandboxes(env);
     const sandbox = sandboxPlace("session");

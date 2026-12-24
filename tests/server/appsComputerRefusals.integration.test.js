@@ -3,6 +3,7 @@ import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { HostRefusal } from "../../packages/apps/src/server/hostRefusal.js";
 import { createScriptComputer } from "../../packages/apps/src/server/scriptComputer.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
@@ -100,7 +101,7 @@ test("programs on the computer, refused before and around the run", async (conte
       throw Object.assign(new Error(words), { programRefusal: "invalid" });
     }) });
     await assert.rejects(hostCalls()("run", [{ command: "true" }]), (error) => {
-      assert.deepEqual([error.constructor, error.message, error.programRefusal, error.statusCode], [Error, words, undefined, undefined]);
+      assert.deepEqual([error.constructor, error.message, error.programRefusal, error.statusCode], [HostRefusal, words, undefined, undefined]);
       return true;
     });
   });

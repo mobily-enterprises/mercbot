@@ -70,13 +70,15 @@ export function createRoomInvites({ records, chats, systemContext, workspaceInvi
 
   /**
    * The home's invitation `inviteId`, just sent by the caller, brings its person into the room `chatId` too, once they
-   * join. Answers the ids of the invitations that bring someone into the room. An invitation that isn't this home's or
-   * isn't pending any more (withdrawn, answered, expired) is a 404.
+   * join. Answers the ids of the invitations that bring someone into the room. An invitation that isn't this home's, isn't
+   * pending any more (withdrawn, answered, expired) or that someone else sent is a 404, the same answer, so a member
+   * learns nothing of other people's invitations (the security review, 23 Dec 2026).
    */
   async function inviteToRoom(chatId, { inviteId } = {}, options) {
     if (!isId(inviteId)) throw new BotsError(400, "Say which invitation brings them in.", { code: "bots_chat_invite_missing" });
     const chat = await roomToInviteInto(chatId, options);
-    if (!open(await workspaceInvites.findPendingByIdForWorkspace(String(inviteId), String(homeOf(options)), {}))) {
+    const invite = await workspaceInvites.findPendingByIdForWorkspace(String(inviteId), String(homeOf(options)), {});
+    if (!open(invite) || String(invite.invitedByUserId ?? "") !== String(personOf(options))) {
       throw new BotsError(404, "That invitation isn't there: send it again.", { code: "bots_chat_invite_not_found" });
     }
     await chatInvites.remember(chat.id, String(inviteId), options);

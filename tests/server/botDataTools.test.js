@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, open as openHandle, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -142,7 +142,12 @@ async function dataTurn(context, { open = 20, csv = "", makers = {}, rules = nul
   const real = path.join(folder, "deals.csv");
   await writeFile(real, csv);
   const shown = { "/files/chat/deals.csv": "chat", "/files/shared/deals.csv": "shared" };
-  const store = { existingFile: async (_place, wanted) => (shown[wanted] ? { real, folder: shown[wanted], stat: await stat(real) } : null) };
+  const found = async (wanted) => (shown[wanted] ? { real, folder: shown[wanted], stat: await stat(real) } : null);
+  // A bot's file as the store finds it, and as its data tools read it: opened (files.store.openFile), its handle theirs to close.
+  const store = {
+    existingFile: async (_place, wanted) => found(wanted),
+    openFile: async (_place, wanted) => (shown[wanted] ? { ...(await found(wanted)), handle: await openHandle(real) } : null)
+  };
   const approvals = { decide: async (_action, { reversible }) => rules || (reversible ? "allow" : "ask") };
   const apps = { gate, registry: { loadTables: async () => Object.values(tables) } };
   const answers = [];

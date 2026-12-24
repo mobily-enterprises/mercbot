@@ -11,7 +11,7 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // without its session secret or with the development sign-in on, every answer carries the production security headers,
 // and an internal failure says only "Internal server error.". These boot the real server, which reads its database as
 // it starts, so the file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`). Without the
-// single-user gate (seam S1), as a copy serving many people runs, since inject() skips the server the gate is on.
+// single-user gate, as a copy serving many people runs, since inject() skips the server the gate is on.
 
 let dataDir;
 let production;

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { sleep } from "./helperProcess.js";
+import { toldPeople } from "./wakeLimits.js";
 
 // Room for a computer on one server (computerManager.js): a free X display for its desktop, and a place among the
 // computers it may run at once, made by putting the least recently used one that isn't busy to sleep (D-88).
@@ -29,7 +30,7 @@ export function createComputerRoom({ computers, maxAwake, holds, coding, putToSl
       const display = FIRST_DISPLAY + ((start - FIRST_DISPLAY + offset) % (LAST_DISPLAY - FIRST_DISPLAY + 1));
       if (!used.has(display) && !displayInUse(display)) return display;
     }
-    throw new Error("No free display for another computer.");
+    throw toldPeople("No free display for another computer.");
   }
 
   /**

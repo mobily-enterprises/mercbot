@@ -5,7 +5,7 @@ import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { canShare, canStartFresh, ownCopy } from "./templateCopies.js";
 import { CATALOG } from "./tableCatalog.js";
 import { humanize } from "./registry.js";
-import { OWNER_KEY, isPersonal } from "../shared/tableAccess.js";
+import { OWNER_KEY, accessOf, isManagerRole, isPersonal } from "../shared/tableAccess.js";
 import { LOOKUP_DEPTH } from "../shared/lookups.js";
 import { homeShapes, pendingUpgrades, stepWords, upgradeIds, upgradesProblems } from "./dataUpgrades.js";
 import { actingPerson } from "./tableGuard.js";
@@ -201,6 +201,8 @@ async function prepareTables({ registry, catalog, anyapi }, ctx, template) {
         key: table.key,
         fields: table.fields.filter(stored),
         ...(table.personal ? { personal: true } : {}),
+        // Kept to the home's owners and admins from the start, when the template says so (D-138, amended 2026-12-23).
+        ...(table.access ? { access: table.access } : {}),
         ...(table.checks ? { checks: table.checks } : {}),
         ...(table.repeat ? { repeat: table.repeat } : {}),
         ...(table.unique ? { unique: table.unique } : {})
@@ -261,6 +263,44 @@ async function prepareTables({ registry, catalog, anyapi }, ctx, template) {
     if (home) left.push(...(await bringTableRules({ registry, anyapi }, ctx, table, home)));
   }
   return left;
+}
+
+// A table a template keeps to the home's owners and admins (`access: "managers"`, D-138 amended 2026-12-23) is noted
+// on its app once the home has it so, among the app's upgrades as `access:<table>`: an older home's table, made open
+// before its template said so, takes the template's access with the first update an owner or admin takes (`narrow`),
+// and never again once noted, so a table an owner or admin opens up afterwards stays as they chose. A member's install
+// or update narrows nothing, and notes only what it made so.
+const accessMark = (table) => `access:${table.key}`;
+
+/**
+ * The template's managers-only tables noted on the app (`marks`, its new upgrade list's additions) and those narrowed
+ * now (`narrowed`, keys). With `narrow`, an owner's or admin's open table (everyone reads it) is kept to owners and
+ * admins, audited as a choice of access is, in `txOptions` (the update's transaction).
+ * @param {object} parts registry, roleOf
+ * @param {object} ctx a gate ctx
+ * @param {object} template the template (its own copy)
+ * @param {string[]} done the app's upgrades noted already
+ * @param {{ narrow?: boolean, txOptions?: object }} [how]
+ */
+async function templateAccess({ registry, roleOf }, ctx, template, done = [], { narrow = false, txOptions = ctx.options } = {}) {
+  const due = template.tables.filter((table) => table.access === "managers" && !done.includes(accessMark(table)));
+  if (!due.length) return { marks: [], narrowed: [] };
+  const person = actingPerson(ctx);
+  const manages = narrow && person ? isManagerRole(await roleOf(person, ctx.options)) : false;
+  const tables = await registry.loadTables(txOptions);
+  const marks = [];
+  const narrowed = [];
+  for (const table of due) {
+    const home = tables.find((entry) => !entry.obsolete && entry.key === table.key);
+    if (!home) continue;
+    const open = accessOf(home).read === "everyone";
+    if (open && manages) {
+      await registry.chooseAccess(ctx.actor, home.key, { read: "managers", change: "managers" }, txOptions);
+      narrowed.push(home.key);
+    }
+    if (!open || manages) marks.push(accessMark(table));
+  }
+  return { marks, narrowed };
 }
 
 /**
@@ -331,7 +371,9 @@ export async function installTemplate(parts, ctx, key, settings = {}) {
   // It remembers its template, so the Builder can tell when the template changes (D-130), and its bot; first, so its
   // draft's app guide says what it's for (D-147).
   // Installed after its upgrades (D-169), it never needs them: its data starts as the version it gets.
-  const marked = { key: template.key, version: templateVersionOf(named), botId: bot?.id, copy, upgrades: upgradeIds(named) };
+  // The tables it keeps to owners and admins that the home has so are noted, so no update narrows them again.
+  const { marks } = await templateAccess({ registry, roleOf }, ctx, template);
+  const marked = { key: template.key, version: templateVersionOf(named), botId: bot?.id, copy, upgrades: [...upgradeIds(named), ...marks] };
   await apps.markTemplate(app.id, marked, options);
   // Installed by an owner or admin (`allowAi`, the route checks who), an app that needs AI has it switched on, so it does
   // its work from the start (the person, 28 Nov: Study installed without it couldn't read a book); by anyone else, it
@@ -535,12 +577,17 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     }
     const taken = [...(bot ? [bot] : []), ...joined];
     const cameWith = taken.length ? { actor, app: before.app.name, bots: taken } : null;
-    const done = [...new Set([...(before.app.templateUpgrades || []), ...pending.map((upgrade) => upgrade.id)])];
+    // An older home's open table the template now keeps to owners and admins takes that access with an owner's or
+    // admin's update, once (templateAccess); a member's leaves it.
+    const noted = before.app.templateUpgrades;
+    const { marks, narrowed } = await templateAccess({ registry, roleOf }, ctx, template, noted, { narrow: true, txOptions });
+    const done = [...new Set([...noted, ...pending.map((upgrade) => upgrade.id), ...marks])];
     const marked = { key: template.key, version: templateVersionOf(found.template), botId: bot?.id, cameWith, upgrades: done };
     await apps.markTemplate(before.app.id, marked, txOptions);
     if (then) await then(txOptions);
-    return { app: before.app, template: template.key, errors, previous: before.definition, upgrades, tests, rulesLeftOut };
+    return { app: before.app, template: template.key, errors, previous: before.definition, upgrades, tests, rulesLeftOut, narrowed };
   });
+  if (updated.narrowed.length) await registry.changed(options);
   // A table an upgrade made each person's own, or a field it made optional, reads so once the update committed: the home's
   // cached tables go.
   if (pending.some((upgrade) => upgrade.steps.some((step) => step.own || step.optional))) await registry.changed(options);

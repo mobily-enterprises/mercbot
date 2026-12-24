@@ -211,9 +211,10 @@ const versionOf = (item) => `${item.Size}:${item.ModTime}`;
  * keeps there ("person:Mercbot" in WebDAV, "person:" in Drive, rooted at Mercbot's folder); a file is copied between it
  * and this server's folder by rclone itself. Each call goes to the socket `socket()` names then, through `send`:
  * the mount's rclone may be swapped for another meanwhile (D-268). `refused` hears each of rclone's answers that says
- * Drive turned its key down, with the socket that answered.
+ * Drive turned its key down, with the socket that answered. rclone is another program, so a file it sends is a copy in
+ * `temporary`, made here from the file as this server opened it (the synced tree's upload gives /proc/<pid>/fd/<n>).
  */
-function rcloneRemote(socket, fsName, refused, send = request) {
+function rcloneRemote(socket, fsName, refused, temporary, send = request) {
   const at = (rel) => (rel ? `${fsName}${fsName.endsWith(":") ? "" : "/"}${rel}` : fsName);
   const call = (method, body) => {
     const used = socket();
@@ -249,7 +250,16 @@ function rcloneRemote(socket, fsName, refused, send = request) {
       return "";
     },
     async upload(file, rel) {
-      await call("operations/copyfile", { srcFs: path.dirname(file), srcRemote: path.basename(file), dstFs: fsName, dstRemote: rel });
+      await fs.mkdir(temporary, { recursive: true });
+      const copy = path.join(temporary, `up-${randomBytes(8).toString("hex")}`);
+      try {
+        await fs.copyFile(file, copy);
+        const { atime, mtime } = await fs.stat(file);
+        await fs.utimes(copy, atime, mtime);
+        await call("operations/copyfile", { srcFs: temporary, srcRemote: path.basename(copy), dstFs: fsName, dstRemote: rel });
+      } finally {
+        await fs.rm(copy, { force: true });
+      }
       const { item } = await call("operations/stat", { fs: fsName, remote: rel });
       return item ? versionOf(item) : "";
     },
@@ -648,7 +658,9 @@ export function createRemoteMounts({
     };
     if (drive) driveMounts.set(driveKeyOf, { ...driveEntry(homeId, settings), ...(onSocket ? { swapTo: (got) => swap(entry, got) } : {}) });
     // What the rclone swapped out answers is its own: only the current one's turned-down key is renewed.
-    const remote = rcloneRemote(() => entry.socket, drive ? "person:" : "person:Mercbot", (used) => used === entry.socket && refused(entry), tracked);
+    // Fetched files, and the copies rclone sends, wait beside the home's folder, never in it, where the home would see them.
+    const temporary = `${dir}.mbsync`;
+    const remote = rcloneRemote(() => entry.socket, drive ? "person:" : "person:Mercbot", (used) => used === entry.socket && refused(entry), temporary, tracked);
     // A change sent to the storage is use too: the mount sleeps only once IDLE_MS passed with nothing to send.
     for (const name of ["upload", "remove", "makeDir", "removeDir"]) {
       const send = remote[name];
@@ -657,8 +669,7 @@ export function createRemoteMounts({
         return send(...args);
       };
     }
-    // Fetched files wait beside the home's folder, never in it, where the home would see them.
-    entry.tree = createSyncedTree({ root: dir, remote, oneScope: true, temporary: `${dir}.mbsync` });
+    entry.tree = createSyncedTree({ root: dir, remote, oneScope: true, temporary });
     try {
       await launch(entry);
     } catch (error) {

@@ -105,7 +105,14 @@ chat (D-35).
   provider's failure as "The AI provider didn't answer just now." and any other as "Something went wrong on Mercbot's
   side.", the error itself only in the log), metered like other model calls, each round kept for the Logic tab; nothing is saved
   unless every test passes, and settings the model can't fix fail before any model call. What
-  scripts can do is in the Builder's instructions (`BUILDER_RULES`), so a long chat never drops it.
+  scripts can do is in the Builder's instructions (`BUILDER_RULES`), so a long chat never drops it. Its script guide
+  (`SCRIPT_GUIDE`, which `script_write`'s model reads) says the reach rules the gate keeps (D-138 and D-145, amended
+  2026-12-23; genesis/program/apps/scripts.md): a job reaches everyone's records only of the personal tables its code
+  names in quotes or watches, and only an owner or admin publishes such a job; a job adding to a personal table sets
+  whose each record is; a member's button, screen or rule script that read a personal table changes no shared table
+  and sends nothing out in that run (web.fetch, ai, mail, connected apps, calendars, address books, an online
+  computer.run, chat.tell to anyone but the person using it); and a private table is read only when both the person
+  using the app and whoever published it may see it.
 - `template_list` and `template_install` (genesis/program/apps/templates.md), and `template_check` and
   `template_update`, which bring an app made from a template up to the template's latest version as a draft (D-130).
 - No tool publishes, restores or deletes; people do that from cards and screens.

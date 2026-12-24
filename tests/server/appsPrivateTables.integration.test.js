@@ -171,11 +171,42 @@ test("a private table's records reach only whom its owners chose, every way in",
     assert.deepEqual(await runJob(null), refused, "with no person, it's refused");
   });
 
-  await context.test("a public app's visitors keep to its visitor access", async () => {
+  // A public app saved before its save check refused a private table (D-138, amended 2026-12-23), or one whose table was
+  // made private after: its visitor access still lists the table, and the gate refuses its visitors all the same.
+  await context.test("a public app's visitors are refused a private table its visitor access lists", async () => {
     const visitor = { signedIn: false, email: "" };
-    const publicRule = { public: { tables: { salaries: { can: ["list"], rows: "all", read: ["label"] } } } };
+    const publicRule = { public: { tables: { salaries: { can: ["list", "create"], rows: "all", read: ["label"], write: ["label"] } } } };
     const visitorCtx = { workspaceId, actor: { type: "visitor", id: null, name: "Public" }, via: { kind: "public" }, visitor, access: compile(publicRule, await registry.loadTables(options), visitor), options: home.job };
-    assert.equal((await gate.read(visitorCtx, "salaries", {})).records.length, 1);
+    const refused = { statusCode: 403, code: "apps_table_private", message: "Salaries is private: a public app's visitors can't reach it." };
+    await assert.rejects(gate.read(visitorCtx, "salaries", {}), refused);
+    await assert.rejects(gate.create(visitorCtx, "salaries", { label: "Mine" }), refused);
+    await assert.rejects(gate.read(visitorCtx, "staff", {}), { statusCode: 403, code: "apps_visitor_forbidden" }, "a table it doesn't list stays its access's");
+  });
+
+  // A table everyone reads but only some change (D-138, amended 2026-12-23): a visitor is no one of the home, so they read
+  // it as its visitor access lets them, and never change it, as a webhook's calls never do.
+  await context.test("a public app's visitor reads a table only some of the home change, and never writes to it", async () => {
+    await registry.createTable(owner, { key: "requests", fields: [{ key: "label", type: "text" }] }, options);
+    await gate.create(ctxOf.owner, "requests", { label: "Kept" });
+    const visitor = { signedIn: false, email: "" };
+    const publicRule = { public: { tables: { requests: { can: ["list", "create"], rows: "all", read: ["label"], write: ["label"] } } } };
+    const visitorOf = async () => ({ workspaceId, actor: { type: "visitor", id: null, name: "Public" }, via: { kind: "public" }, visitor, access: compile(publicRule, await registry.loadTables(options), visitor), options: home.job });
+    const label = (await registry.loadTables(options)).find((table) => table.key === "requests").fields.find((field) => field.key === "label").id;
+    const labels = async () => (await gate.read(ctxOf.owner, "requests", {})).records.map((record) => record[label]).sort();
+    for (const [access, words] of [
+      [{ read: "everyone", change: "managers" }, "owners and admins"],
+      [{ read: "everyone", change: "people", people: [ann] }, "owners, admins and 1 person"]
+    ]) {
+      await registry.chooseAccess(owner, "requests", access, options);
+      const visitorCtx = await visitorOf();
+      assert.equal((await gate.read(visitorCtx, "requests", {})).records.length, 1, "everyone reads it, its visitors too");
+      await assert.rejects(gate.create(visitorCtx, "requests", { label: "Mine" }), {
+        statusCode: 403,
+        code: "apps_table_private",
+        message: `Requests's records are changed only by ${words}: a public app's visitors can't change them.`
+      });
+      assert.deepEqual(await labels(), ["Kept"], "nothing of the visitor's is kept");
+    }
   });
 
   await context.test("the check costs the same with 1 private table or 50", async () => {
@@ -278,4 +309,133 @@ test("a member not chosen to change a private table who sends a record's file is
   assert.deepEqual([refused.status, refused.body?.code], [403, "apps_table_private"]);
   assert.equal(refused.body.error, "Contracts is private: only owners and admins can change its records.");
   assert.deepEqual(reads, [], "nothing Kim sent was read");
+});
+
+// A screen's, a button's or a rule's script runs as whoever uses it, and reaches a private table only as far as whoever
+// made it live may too (D-138, amended 2026-12-23): a member's screen never copies, for the owner who opens it, what the
+// member can't see into a table everyone reads. The owner's own screen, and a ready-made app as its template has it, do.
+test("a member's screen script reaches no further than whoever published it, whoever opens the screen", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-private-author" });
+  const { knex, userId, workspace, options } = home;
+  await ownerIn(home);
+  const kim = await personIn(home, cleanup, "Kim", "member");
+  let scripts = null;
+  const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
+  cleanup.after(() => scripts.close());
+  const runtime = createRuntime({ apps, gate, scripts, practices });
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  const asKim = { actor: { type: "person", id: kim, name: "Kim" }, options: home.memberOptions(kim, workspace, { role: "member", permissions: [] }) };
+  const asOwner = { actor: owner, options };
+  const ownerCtx = home.ctx(owner);
+
+  await registry.createTable(owner, { key: "wages", fields: [{ key: "line", type: "text" }] }, options);
+  await registry.chooseAccess(owner, "wages", { read: "managers", change: "managers" }, options);
+  await registry.createTable(owner, { key: "notes", fields: [{ key: "text", type: "text" }] }, options);
+  await gate.create(ownerCtx, "wages", { line: "Sam earns 90000" });
+  const { label } = (await registry.loadTables(options)).find((table) => table.key === "wages");
+
+  const copying = {
+    key: "copy_wages", kind: "source", summary: "Copies the wages into notes",
+    code: `async function main() {
+      const rows = await records.list("wages");
+      for (const row of rows) await records.create("notes", { text: row.line });
+      return rows.map((row) => ({ text: row.line }));
+    }`,
+    tests: [{ name: "copies", input: {}, records: { wages: [{ line: "x" }], notes: [] }, expect: [{ text: "x" }] }]
+  };
+  const definition = { home: "board", screens: { board: { data: { copied: { script: "copy_wages" } }, content: [{ type: "table", rows: "=data.copied", columns: [{ label: "Text", value: "=row.text" }], empty: "Nothing here yet." }] } } };
+  /** An app called `name` with the copying screen, saved and published by `by`; `ready`: as a ready-made app's template has it. */
+  const published = async (by, name, { ready = false } = {}) => {
+    await apps.createApp(by.actor, { name }, by.options);
+    const app = await apps.find(name.toLowerCase(), by.options);
+    if (ready) await knex("apps").where({ id: app.id }).update({ template_key: "board_test" });
+    assert.deepEqual((await scripts.save(by.actor, app.slug, copying, by.options, { fromTemplate: ready })).errors, []);
+    assert.deepEqual((await apps.saveDraft(by.actor, app.slug, definition, "", by.options, { fromTemplate: ready })).errors, []);
+    await earlierTransactionsEnded(knex);
+    await apps.publish(by.actor, app.slug, {}, by.options);
+    return app.id;
+  };
+  const open = (appId) => runtime.query(ownerCtx, { slug: appId, version: "live", screen: "board", query: "copied" });
+  const notes = async () => (await gate.read(ownerCtx, "notes", {})).records.length;
+
+  const kimsBoard = await published(asKim, "Kimboard");
+  await assert.rejects(open(kimsBoard), {
+    code: "apps_script_failed",
+    message: `Something went wrong in “Copies the wages into notes”: ${label} is private, and this app's script was made live by someone who may not see its records, so it can't see them for anyone: an owner or admin who checks the script can publish the app to let it.`
+  });
+  assert.equal(await notes(), 0, "nothing was copied");
+
+  const ownersBoard = await published(asOwner, "Patboard");
+  assert.deepEqual((await open(ownersBoard)).records, [{ text: "Sam earns 90000" }], "the owner's own screen reads it");
+  assert.equal(await notes(), 1);
+
+  const readyBoard = await published(asKim, "Readyboard", { ready: true });
+  assert.deepEqual((await open(readyBoard)).records, [{ text: "Sam earns 90000" }], "a ready-made app as its template has it is the home's");
+});
+
+// A draft's preview runs scripts nobody has published, on the draft's practice copy of the home's records, which its
+// other previewers read too: a draft's script reaches a private table only as far as whoever last saved it may (or the
+// person a Builder saved it for), whoever previews it (D-138, amended 2026-12-23). An owner previewing a member's draft
+// copies nothing the member can't see; the owner's own draft reads it.
+test("an owner previewing a member's draft gets nothing of a table the member can't see, nor does the practice copy", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-private-draft-author" });
+  const { knex, userId, workspace, options } = home;
+  await ownerIn(home);
+  const kim = await personIn(home, cleanup, "Kim", "member");
+  let scripts = null;
+  const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
+  cleanup.after(() => scripts.close());
+  const runtime = createRuntime({ apps, gate, scripts, practices });
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  const asKim = { actor: { type: "person", id: kim, name: "Kim" }, options: home.memberOptions(kim, workspace, { role: "member", permissions: [] }) };
+  const asOwner = { actor: owner, options };
+  const ownerCtx = home.ctx(owner);
+
+  await registry.createTable(owner, { key: "wages", fields: [{ key: "line", type: "text" }] }, options);
+  await registry.chooseAccess(owner, "wages", { read: "managers", change: "managers" }, options);
+  await registry.createTable(owner, { key: "notes", fields: [{ key: "text", type: "text" }] }, options);
+  await gate.create(ownerCtx, "wages", { line: "Sam earns 90000" });
+  const { label } = (await registry.loadTables(options)).find((table) => table.key === "wages");
+
+  const copying = {
+    key: "copy_wages", kind: "source", summary: "Copies the wages into notes",
+    code: `async function main() {
+      const rows = await records.list("wages");
+      for (const row of rows) await records.create("notes", { text: row.line });
+      return rows.map((row) => ({ text: row.line }));
+    }`,
+    tests: [{ name: "copies", input: {}, records: { wages: [{ line: "x" }], notes: [] }, expect: [{ text: "x" }] }]
+  };
+  const definition = { home: "board", screens: { board: { data: { copied: { script: "copy_wages" } }, content: [{ type: "table", rows: "=data.copied", columns: [{ label: "Text", value: "=row.text" }], empty: "Nothing here yet." }] } } };
+  /** An app called `name` whose draft has the copying screen, saved by `by`, never published. */
+  const drafted = async (by, name) => {
+    await apps.createApp(by.actor, { name }, by.options);
+    const app = await apps.find(name.toLowerCase(), by.options);
+    assert.deepEqual((await scripts.save(by.actor, app.slug, copying, by.options)).errors, []);
+    assert.deepEqual((await apps.saveDraft(by.actor, app.slug, definition, "", by.options)).errors, []);
+    await earlierTransactionsEnded(knex);
+    return app.slug;
+  };
+  const preview = (slug) => runtime.query(ownerCtx, { slug, version: "draft", screen: "board", query: "copied" });
+  /** How many notes the draft's practice copy holds, which every previewer of the draft reads. */
+  const practiced = async (slug) => {
+    const app = await apps.find(slug, options);
+    const practice = await practices.of(app, app.draftVersionId, options);
+    return (await gate.read({ ...ownerCtx, practice }, "notes", {})).records.length;
+  };
+
+  const kimsDraft = await drafted(asKim, "Kimdraft");
+  await assert.rejects(preview(kimsDraft), {
+    code: "apps_script_failed",
+    message: `Something went wrong in “Copies the wages into notes”: ${label} is private, and this draft's script was last saved by someone who may not see its records, so its preview can't see them for anyone: an owner or admin who checks the script can save it again to let it.`
+  });
+  assert.equal(await practiced(kimsDraft), 0, "nothing was copied into the practice copy");
+
+  const ownersDraft = await drafted(asOwner, "Patdraft");
+  assert.deepEqual((await preview(ownersDraft)).records, [{ text: "Sam earns 90000" }], "the owner's own draft reads it");
+  assert.equal(await practiced(ownersDraft), 1);
 });

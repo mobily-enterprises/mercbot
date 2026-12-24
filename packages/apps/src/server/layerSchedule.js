@@ -1,23 +1,28 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { publishGate } from "@local/account/publish-check";
+import { workGate } from "@local/account/work-check";
 import { WebhookError } from "./appWebhooks.js";
 import { CALENDAR_PROVIDERS, createCalendarSync, everyRow, linkedWhere } from "./calendarSync.js";
 import { CONTACT_PROVIDERS, createContactsSync } from "./contactsSync.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
+import { LAYER_TURN_SECONDS } from "./platformTables.js";
 
 // The layers' schedule (D-254): the platform, not an app, keeps each home's linked calendars and address books current.
 // Each linked one has a row (layer_links) with its home, who linked it and its next turn, every 15 minutes; the apps'
 // background loop (on the one server that claims shared work) takes the rows whose turn has come, a few a look, each
 // claimed with SKIP LOCKED and its next turn set before it is worked, then brings it up to date as the person who linked
 // it, with no app's job. Google's and Outlook's notices come to an address of the platform's own, one a calendar
-// (/api/hooks/layers/<home>.<calendar>.<seal>), which brings that calendar's turn forward to now; so does an app's or
-// a bot's nudge (`layers.refresh`). A calendar or book no longer linked, or gone, leaves the schedule at its turn. A copy
-// built on Mercbot may refuse a home's notices (`mercbot.publish-check`, D-267), as its host does for a home it took down:
-// 403, its turn left where it was.
+// (/api/hooks/layers/<home>.<calendar>.<seal>), which brings that calendar's turn forward to now, at most once a minute;
+// so does an app's or a bot's nudge (`layers.refresh`). A calendar or book no longer linked, or gone, leaves the
+// schedule at its turn. A copy built on Mercbot may refuse a home's notices (`mercbot.publish-check`, D-267), as its
+// host does for a home it took down: 403, its turn left where it was. It may also refuse a turn (`mercbot.work-check`,
+// kind "layer-sync", D-338), as it does for a home it paused or a linker it stopped: the turn passes, untaken.
 
 /** How often a linked calendar or book is brought up to date when no notice says it changed. */
-const EVERY_SECONDS = 15 * 60;
+const EVERY_SECONDS = LAYER_TURN_SECONDS;
+/** The least time between a calendar's turns that notices bring forward: its address is anyone's who has it. */
+const NOTICE_FLOOR_SECONDS = 60;
 /**
  * How long a sync's lease on its link lasts at most: a sync reads a few pages, each call bounded, so one that stopped
  * with its server (D-19) holds nothing past this.
@@ -56,12 +61,15 @@ const TOKEN = /^(\d+)\.([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{20,})$/u;
  *   which a CalDAV calendar's or a feed's floating times are read in
  * @param {import("@local/account/publish-check").PublishCheck | null} [dependencies.publishCheck] a copy's check of what
  *   a home publishes beyond itself (D-267), asked before a notice is taken; none takes every one
+ * @param {import("@local/account/work-check").WorkCheck | null} [dependencies.workCheck] a copy's check of the work a
+ *   home's apps start by themselves (D-338), asked before each turn the schedule takes; none takes every one
  */
 export function createLayerSchedule({
-  resources, gate, registry, connected, systemContext, webhooks, homes, homeZone, publishCheck = null
+  resources, gate, registry, connected, systemContext, webhooks, homes, homeZone, publishCheck = null, workCheck = null
 }) {
   const { layerLinks, layerHomes } = resources;
   const mayPublish = publishGate(publishCheck);
+  const mayWork = workGate(workCheck);
   const inHome = (workspaceId, reason) => ({ context: systemContext(reason).forWorkspace(String(workspaceId)) });
   const nextTurn = (seconds) => layerLinks.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
 
@@ -206,13 +214,20 @@ export function createLayerSchedule({
   }
 
   /**
-   * A provider's notice at a calendar's address (POST /api/hooks/layers/:token): its calendar's turn brought forward,
-   * when the address is one the server sealed and its home takes notices (listening). Answers whether it was.
+   * A provider's notice at a calendar's address (POST /api/hooks/layers/:token), when the address is one the server
+   * sealed and its home takes notices (listening): its calendar's turn brought forward to now, unless it has come
+   * already or its last turn was under NOTICE_FLOOR_SECONDS ago, so however many notices come (its address is anyone's
+   * who has it), they bring at most one turn a minute. Answers whether the calendar is on the schedule: an address
+   * whose calendar isn't takes no notice (404).
    */
   async function notice(token) {
     const named = await listening(token);
-    if (named) await nudge(named.workspaceId, "calendars", named.calendarId);
-    return Boolean(named);
+    if (!named) return false;
+    const options = inHome(named.workspaceId, "a calendar's notice brings its turn forward");
+    const filters = { kind: "calendars", recordId: String(named.calendarId) };
+    const brought = await layerLinks.patchWhere({ ...filters, turnForwardable: NOTICE_FLOOR_SECONDS }, { nextSyncAt: layerLinks.raw("now()") }, { ...options, returning: "count" });
+    if (brought) return true;
+    return (await layerLinks.queryAll({ filters, take: 1, fields: ["id"] }, options)).length > 0;
   }
 
   /** The home and calendar an address names, when the server sealed it; else null (Microsoft's check too). */
@@ -255,8 +270,9 @@ export function createLayerSchedule({
   }
 
   /**
-   * The links whose turn has come, at most LOOK_MOST, each claimed and given its next turn, then brought up to date; one
-   * that fails is said in the log and tried again at its next turn. Answers whether more may be due.
+   * The links whose turn has come, at most LOOK_MOST, each claimed and given its next turn, then brought up to date unless
+   * a copy's check refuses it (its turn passes); one that fails is said in the log and tried again at its next turn.
+   * Answers whether more may be due.
    */
   async function runDue() {
     await adoptDue();
@@ -270,7 +286,8 @@ export function createLayerSchedule({
       });
       if (!link) return false;
       try {
-        await bringUpToDate(link);
+        const item = { kind: "layer-sync", workspaceId: link.workspaceId, subjectId: link.recordId, userId: link.linkedByUserId ?? null };
+        if ((await mayWork(item)).ok) await bringUpToDate(link);
       } catch (error) {
         console.warn("A layer couldn't bring a linked calendar or address book up to date; it tries again at its next turn.", error);
       }

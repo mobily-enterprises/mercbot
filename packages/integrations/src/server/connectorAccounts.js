@@ -185,6 +185,18 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
   }
 
   /**
+   * Refuses, as a call with the account's key would (actingAs), a turn that may not use it: another person's own key
+   * (D-290). For what Mercbot answers in the app's place, such as an event stream's watches (D-265), before it does.
+   * Nothing is sent to the app.
+   */
+  async function mayUse(accountId, options) {
+    const account = await accounts.reachableAccount(accountId, options, { tokens: true });
+    const listed = pluginOf(account.pluginId);
+    if (!listed?.mcp || !listed.credentials || !account.tokens) return;
+    await actingAs(account, atAddress(listed, account.address), await accountTokens.open(account.id, account.tokens), options);
+  }
+
+  /**
    * The app's actions for one account: `{ name, title, description, inputSchema, annotations }`, as
    * the app lists them, kept for a few minutes.
    */
@@ -241,6 +253,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
 
   return Object.freeze({
     signedIn,
+    mayUse,
     tools,
     call,
     stream,

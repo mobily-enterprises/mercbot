@@ -57,7 +57,8 @@ and the files routes call it.
   home's folder (`/files/shared`) is any bot's, so its versions are the page's, whichever bot saved them or is named in
   the route (2026-12-11).
 - **Shown sealed** (`frame`, `serve`): the viewer gets `/api/pages/<token>/<name>.html`, where the token
-  is the home, bot and path, good for 12 hours, signed with an HMAC under a key derived from
+  is the home, bot and path, and the page's key when it has one (it then answers only while the file is still the page
+  carrying that key: another page put at its path, or the page gone, is the same 404), good for an hour, and each `GET frame` the viewer makes, which only someone in the page's home may ask for, gives a new one good for another (D-74 amended 2026-12-23), signed with an HMAC under a key derived from
   `AUTH_LOCAL_SESSION_SECRET` (on a development or test server without it, the secret JSKIT's sign-in keeps in its store folder), so every server checks it (D-15). The address answers only the page and
   the files of its folder (`partOf`); anything else is the same 404. One client address takes 600 requests a minute
   there (route `rateLimit`, each server its own count), then 429. The page gets Mercbot's shell first
@@ -71,9 +72,11 @@ and the files routes call it.
   (the others are out of the Tab order), Left and Right move to the one before or after, round the ends, Home and End
   to the first and last, and each tab names the panel it shows. A checklist switch takes a 48 px touch and, under
   reduced motion, changes at once. It sends the
-  page around it `{mercbotPage: 1, kind}` messages: `height`, `ticks` (`[{tick, done}]`), `link` (a
-  clicked web link) and `open-app` (`<a class="app" data-app data-screen data-…>` or
-  `mercbot.openApp`).
+  page around it `{mercbotPage: 1, kind}` messages: first `line`, handing over one end of a `MessageChannel` before
+  the page's own scripts run, so only the helper holds the other; then `height` and `ticks` (`[{tick, done}]`) to the
+  window, and over its line `pressed` (each trusted click or key in the page, which no script can make), `link` (a
+  clicked web link) and `open-app` (`<a class="app" data-app data-screen data-…>` or `mercbot.openApp`). It keeps its
+  own copies of what it calls, so the page's scripts, run after it, can't reach its end.
 - **Ticks** (`tick`) are saved into the file as the item's `data-done`, written only while the file is as
   the tick read it: a save landing meanwhile gets the tick, and a page deleted meanwhile stays deleted. A tick refused
   on an older Markdown page (`MercbotMarkdownPage.vue`) unticks and says so in the server's words, else "That tick
@@ -84,7 +87,8 @@ and the files routes call it.
   be shown right now. Try again in a moment.".
 - **Opened on its own** (`serveOnItsOwn`, `keyOf`), for a feature that opens a page outside its viewer by
   an address it made itself: the page and the files of its folder (`partOf`, no `.js`) without any script
-  (`withoutScripts`, and a policy of `script-src 'none'`, `sandbox`, `frame-ancestors 'none'`), only while
+  (`withoutScripts`, `pageDocument.js`: no script elements, event handler attributes, script addresses or targets, nor
+  an SVG animation's `to`, `from`, `by` or `values` that would set a script address; and a policy of `script-src 'none'`, `sandbox`, `frame-ancestors 'none'`), only while
   the file still carries the key it is given; anything else is the same 404. `keyOf` reads the page's key
   (null when there's no page), and with `give` gives an older page without one a key, written into its
   file. The request log names a page's address without its token (`server/lib/loggerOptions.js`: under
@@ -125,11 +129,11 @@ page-only address carries no session.
   page reloads it. On a phone the shell's chats menu button gives way to its Close (`MercbotShell.vue`).
 - `MercbotPageFrame.vue` frames the page with `sandbox="allow-scripts"`, `credentialless`, no referrer and
   no devices, and takes a message only from its own frame, from origin `"null"`, of a shape
-  `pageMessages.readPageMessage` accepts; a link or an app only right after the person's own click or key in the
-  page (the frame has the focus and `navigator.userActivation` is still active, so the click on the card
-  that opened the page doesn't count). Links open in a new tab without an opener. A page's own script can
-  take the focus itself as it loads, though, and then the opening click still counts for the few seconds
-  it stays active: such a page can open one link or app unasked (docs/next.md).
+  `pageMessages.readPageMessage` accepts. It takes the helper's line once for each frame (a document the page then
+  loads in its frame gets none), and a link or an app only over that line, within 5 seconds of the helper's `pressed`,
+  with the frame focused and `navigator.userActivation` still active. The click on the card that opened the page is
+  no press in it, so a page whose script takes the focus as it loads and asks for a link or an app opens nothing.
+  Links open in a new tab without an opener.
 - The doorway (`pageMessages.doorwayLocation`): only an app or view on the home's list (`GET apps`, what
   everyone in the home may open, D-66), on the screen named if it has it (else its first), with only
   that screen's parameters; it opens in the app's own view.

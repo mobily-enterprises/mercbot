@@ -20,6 +20,8 @@ INSTALL_USERNS_RESTRICTION="${MERCBOT_USERNS_RESTRICTION:-/proc/sys/kernel/appar
 INSTALL_MEMINFO="${MERCBOT_MEMINFO:-/proc/meminfo}"
 INSTALL_TRUSTED="/usr/local/lib/mercbot"
 INSTALL_PACKAGES=(postgresql xvfb x11vnc openbox tar xz-utils bzip2 curl ca-certificates xdg-utils)
+# The fingerprint of the key PostgreSQL's own archive signs its packages with (https://www.postgresql.org/download/linux/debian/).
+INSTALL_PGDG_KEY=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
 
 install_fail() {
   printf '%s\n' "$1" >&2
@@ -357,11 +359,30 @@ install_postgres_version() {
   [ -z "$candidate" ] || [ "$candidate" -lt 16 ] || return 0
   [ -n "$INSTALL_DRY_RUN" ] && [ -z "$candidate" ] && return 0
   install_say "This system's PostgreSQL is $candidate; Mercbot needs 16, so it comes from PostgreSQL's own archive."
-  install_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates
+  install_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates gnupg
+  install_postgres_key
   install_root install -d /usr/share/postgresql-common/pgdg
-  install_root curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+  install_root install -m 644 "$INSTALL_WORK/ACCC4CF8.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
   install_root sh -c ". /etc/os-release && echo \"deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt \$VERSION_CODENAME-pgdg main\" >/etc/apt/sources.list.d/pgdg.list"
   install_root apt-get update -qq
+}
+
+# PostgreSQL's archive's signing key, which apt then trusts for every package from it: downloaded to the installer's
+# own folder and kept only when it holds one key, the one PostgreSQL publishes (its fingerprint, INSTALL_PGDG_KEY),
+# never on the download alone.
+install_postgres_key() {
+  local fingerprint
+  if [ -n "$INSTALL_DRY_RUN" ]; then
+    printf 'would download: https://www.postgresql.org/media/keys/ACCC4CF8.asc, checked against its fingerprint %s\n' "$INSTALL_PGDG_KEY"
+    return 0
+  fi
+  curl -fsSL -o "$INSTALL_WORK/ACCC4CF8.asc" https://www.postgresql.org/media/keys/ACCC4CF8.asc ||
+    install_fail "The installer couldn't download PostgreSQL's archive key."
+  mkdir -p -m 700 "$INSTALL_WORK/gnupg"
+  fingerprint="$(gpg --homedir "$INSTALL_WORK/gnupg" --show-keys --with-colons "$INSTALL_WORK/ACCC4CF8.asc" 2>/dev/null |
+    awk -F: '$1 == "pub" { keys++; next } keys == 1 && $1 == "fpr" && !found { found = $10 } END { if (keys == 1) print found }')"
+  [ "$fingerprint" = "$INSTALL_PGDG_KEY" ] ||
+    install_fail "PostgreSQL's archive key isn't the one PostgreSQL publishes ($INSTALL_PGDG_KEY), so the installer stopped."
 }
 
 # The database "mercbot" and its user, which owns it (so `mercbot restore` can replace its schema), with the settings'
@@ -382,12 +403,26 @@ SQL
   ) || install_fail "The installer couldn't make Mercbot's database; the reason is above."
 }
 
+# The system's own unshare (util-linux's), owned by root: never the one the person's PATH finds first, which any program
+# running as the person (Mercbot's own server among them) could have put there, to have root make it a trusted program.
+install_system_unshare() {
+  local found
+  for found in /usr/bin/unshare /bin/unshare; do
+    if [ -x "$found" ] && [ "$(stat -c %u "$found" 2>/dev/null)" = 0 ]; then
+      printf '%s' "$found"
+      return 0
+    fi
+  done
+  install_fail "This system has no unshare of its own (/usr/bin/unshare, from util-linux), so the installer can't make root's copy of it."
+}
+
 # Root's copies of unshare and runsc, and the AppArmor profile that lets just those make user namespaces. Only root and
 # the person's own group (Mercbot runs as the person) may run them, or reach their folder: any other account on the
 # computer keeps the restriction.
 install_trusted_programs() {
-  local release digest name="gvisor-x86_64.tar.bz2" url profile group
+  local release digest name="gvisor-x86_64.tar.bz2" url profile group unshare
   group="$(id -gn)"
+  unshare="$(install_system_unshare)" || exit 1
   release="$(install_gvisor_pin GVISOR_RELEASE)"
   digest="$(install_gvisor_pin GVISOR_SHA)"
   if [ -n "$INSTALL_DRY_RUN" ] && [ -z "$release" ]; then release="(the release's pinned gVisor)"; fi
@@ -418,7 +453,7 @@ profile mercbot-runsc $INSTALL_TRUSTED/runsc flags=(unconfined) {
 }
 PROFILE
   install_root install -d -o root -g "$group" -m 750 "$INSTALL_TRUSTED"
-  install_root install -o root -g "$group" -m 750 "$(command -v unshare || echo /usr/bin/unshare)" "$INSTALL_TRUSTED/unshare"
+  install_root install -o root -g "$group" -m 750 "$unshare" "$INSTALL_TRUSTED/unshare"
   install_root install -o root -g "$group" -m 750 "$INSTALL_WORK/runsc" "$INSTALL_TRUSTED/runsc"
   install_root install -o root -g root -m 644 "$profile" /etc/apparmor.d/mercbot
   install_root apparmor_parser -r /etc/apparmor.d/mercbot

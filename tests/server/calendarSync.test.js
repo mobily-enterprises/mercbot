@@ -749,3 +749,25 @@ test("the picker lists a connected Google Calendar's calendars through the conne
     problems: [notConnected("Outlook", "Outlook"), notConnected("CalDAV", "CalDAV calendar"), notConnected("Calendar feed", "Calendar feed")]
   });
 });
+
+// A calendar's colour is drawn as a style on every member's picker, so a link keeps only a colour's own #-code: anything
+// else sent with it (an address the browser would fetch) is kept as no colour.
+test("a calendar linked with a colour that isn't a #-code keeps no colour, and one that is keeps it", async () => {
+  const { tables, rec, schedule } = home();
+  const { ask } = provider({ watch: { channelId: "sub-1", resourceId: "r", ends: "2030-03-04T00:00:00.000Z" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s1" } });
+  const layer = createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE });
+  const tracked = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "c1", name: "Work", colour: "url(https://tracker.example/p.png)" });
+  const kept = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "c2", name: "Home", colour: "#1A73e8" });
+  assert.deepEqual([tables.calendars.get(tracked.calendar.id).colour, tables.calendars.get(kept.calendar.id).colour], ["", "#1A73e8"]);
+});
+
+// A feed linked by its link before keeps the link as its id, and the link is the feed's secret: a picker with no name
+// for it names it by the id made from the link, never by the link.
+test("a feed linked by its link before, with no name, is named in the picker by the id made from its link", async () => {
+  const { rec, schedule } = home();
+  const link = "https://club.example/secret-fixtures.ics";
+  await rec("create", "calendars", { name: "", provider: "Calendar feed", account: "Club fixtures", external_id: link });
+  const ask = async () => ({ accounts: [] });
+  const { calendars } = await createCalendarSync({ schedule, rec, ask, notices, now: NOW, zone: ZONE }).available();
+  assert.deepEqual(calendars.map((entry) => JSON.stringify(entry).includes(link)), [false]);
+});

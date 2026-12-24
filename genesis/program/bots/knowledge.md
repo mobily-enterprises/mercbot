@@ -102,7 +102,8 @@ bot to keep notes in a file (`notesFileProblems`).
   before anything is written. 404 `bots_knowledge_not_found` for a piece that isn't there; 400
   `bots_knowledge_empty`, `bots_knowledge_too_long` (over 2,000,000 characters), `bots_knowledge_full` (over
   10,000,000 for the bot), `bots_knowledge_too_many` (over 200 pieces), `bots_knowledge_file_place` (not
-  `/files/bot/`), `bots_knowledge_file_text` (a file's text changed by hand); 409 `bots_knowledge_not_failed` for a
+  in `/files/bot/` as the file store reads it: the path normalised first, and the file found, through any link, in the
+  bot's own folder, `existingFile`'s folder `bot`, so `../shared/…`, `../db/…` or a link leading out is refused), `bots_knowledge_file_text` (a file's text changed by hand); 409 `bots_knowledge_not_failed` for a
   retry of a piece that didn't fail. The limits are counted with the write under the bot's row lock
   (`whileBotHeld`, `knowledgeRepository.js`), so two adds at once, here or on another server, can't both pass them.
   A file's characters are known only once it's read, so the indexer counts them then, under the same lock: a file that

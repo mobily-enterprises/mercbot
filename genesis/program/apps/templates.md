@@ -230,6 +230,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     it's done rather than failing, and a habit put away (read live) says "That habit is no longer there." and takes no
     tick; `today_habits` lists every active habit, a page (100) at a time (`appsHabitsTicks.test.js`, 2026-12-16).
     Room bookings' overlap is held by its table's `noOverlap` (D-334, below), so two saves at once never both get in.
+  - A person field that says whose a record is stays the acting person's (`actor.for`) unless an owner or admin names
+    someone else (D-140 amended 2026-12-23): Study's and Learn to program's `learner_is_its_maker` (a course's Learner,
+    Made for) and Room bookings' `booked_by_its_maker` (`appsTemplateAccess.test.js`).
+  - A table a template keeps to the home's owners and admins says `access: "managers"` and is made so (D-138 amended
+    2026-12-23): Staff records' `staff_private`, Hiring pipeline's `job_openings` and `candidates`; the template check refuses
+    another access. Leave requests and New starter onboarding are the home's, as members ask for time off and tick their
+    own steps, and their descriptions say an owner or admin narrows who sees them. An older home's open table takes the
+    template's access with an owner's or admin's update, once (D-138 amended again 2026-12-23).
   - Rules keep a record's own dates right however it's written (reviewed 11 Dec, `appsTemplateRules.integration.test.js`):
     Leave requests' `dates_in_order` refuses a request that ends before it starts ("A request ends on its first day or
     after it: check its from and to dates."); Plant care's `next_water_follows` sets a plant's next watering from its
@@ -272,6 +280,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     `appsPublishingDesk.test.js`), and a post out, typed in or queued again after it failed no longer keeps what went
     wrong; its sample names no date, weekday,
     month or holiday, as its dates move by whole days to the install day (D-220 amended 2026-12-12);
+    a bot's change to a channel's handle, address, how, who posts, brand or kind sends its Queued and Typed in posts back
+    to Draft (`posts_reapproved_on_channel_change`, watching those fields, by `byKind`; D-66 amended 2026-12-23), and
+    meanwhile `due_now` hands out none of them, as the channel's rule `channel_reapproval` ticks its Posts to approve
+    again (`reapproving`) until the job clears it;
     `posts_follow_channel` and `posts_follow_kind` (watching a channel's brand or kind, a kind's name, family or limit)
     save its posts not yet out again a page at a time within a run's 200 calls, a queued one that no longer fits
     keeping its old details, counted in the run's note. Approve all (`approve_story`) keeps a draft the post rule
@@ -704,7 +716,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   each record its maker's, `data.md`), or an `optional` (a field of the template's own table that its new version no
   longer requires made optional, `registry.makeOptional`, audited; no record changes and its other checks stay; refused
   on a field the template still requires, a worked-out one or a shared table's: an update may relax a check, never add
-  one, D-169's amendment of 2026-12-12; Customer orders' `unit-price-optional`). `upgradesProblems` checks them as the server starts (a problem stops it, naming
+  one, D-169's amendment of 2026-12-12; Customer orders' `unit-price-optional`), or a `clear` (up to 10 optional fields
+  of a template's own table emptied on every record, put-away ones too, audited without the values they held, and those
+  values blanked in the table's history, each entry that held one keeping the change as `[null, null]`, D-169's
+  amendment of 2026-12-23; the Calendar's `old-calendars-secrets` empties the old `cal_calendars`' channel token and
+  sync positions). `upgradesProblems` checks them as the server starts (a problem stops it, naming
   the template, upgrade and step) against the tables the template makes and the catalog's: tables and fields that
   exist, values that fit, written tables the template's own, never a personal one copied, an own step's table with
   its Whose person field. Journal and Workouts are each person's own (`journal_entries`, `workouts` personal, the

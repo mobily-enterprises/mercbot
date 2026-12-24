@@ -110,6 +110,20 @@ test("a page without its scripts keeps its text and loses every way to run one",
   assert.match(html, /<a href="https:\/\/ok.example">C<\/a>/u);
 });
 
+// An SVG animation sets an attribute as it runs: one aimed at a link's address with a script address among its values
+// (`to`, `from`, `by`, or any of `values`' list) would make a script link once the page shows.
+test("a page without its scripts keeps no SVG animation that would set a script address", () => {
+  const document = readPage(
+    "<svg><a><animate attributeName='href' to='javascript:steal()'/><set attributeName='href' to=' JavaScript:steal()'/>" +
+    "<animate attributeName='href' values='https://ok.example;javascript:steal()'/><animate attributeName='href' from='vbscript:x' by='javascript:y'/>" +
+    "<animate attributeName='opacity' values='0;1' dur='2s'/><text>Hi</text></a></svg>"
+  );
+  withoutScripts(document);
+  const html = writePage(document);
+  assert.doesNotMatch(html, /script:/iu);
+  assert.match(html, /<animate attributename="opacity" values="0;1" dur="2s"><\/animate>/iu);
+});
+
 test("the shell goes first, after the character set, and numbers what the helper needs", () => {
   const document = readPage("<meta charset='utf-8'><title>T</title><ul class='checklist'><li>A</li><li>B</li></ul><a class='card' href='https://www.museum.example/visit'>Museum</a>");
   withShell(document, { css: "body{}", helper: "/* helper */" });

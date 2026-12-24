@@ -186,6 +186,12 @@ Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the
   (`mercbot-sign-in-back`, the page with `?connect=<id>`, or for one from a bot's connect card that card's chat,
   `?chat=<id>`, or from an app's chat the app's page with `?chat=1`, which opens its chat) in session storage. An app
   kept open in a frame of the home's page hands the sign-in's address to the page around it, which takes the tab.
+- That page starts at once only the sign-in this browser's Mercbot asked for a moment ago: `openSignIn` notes its app,
+  home and account in local storage, which the sign-in's window shares (`signInReturn.js` `rememberSignInAsked`), and
+  the page takes the note once, within two minutes (`takeSignInAsked`). Any other address of it (a link someone sent,
+  another member's account in a home both are in, or Try again) waits on "Connect <app> account <name> in the home
+  “<home>”? Continue only if you started this sign-in yourself." with Cancel (back where the sign-in began) and
+  Continue, and starts nothing before Continue (D-97 amended 2026-12-23).
 - That page leaves its own address (`mercbot-sign-in-again`) for Try again, asks `POST …/plugin-accounts/:accountId/connect`
   for the provider's consent screen and goes there. Each provider shows its account chooser (Google
   `prompt=select_account consent`, Microsoft and GitHub `select_account`), with the account's address suggested when it
@@ -305,7 +311,8 @@ to the account (`whileLinked`, read under its row lock in the page's transaction
 the page and then finds what it wrote), so it brings nothing back.
 
 **Copies reached only on their own machine** (`APP_PUBLIC_URL` on localhost or 127.0.0.1,
-such as Preview or a home server):
+such as Preview or a home server; never a staging or production server started without `APP_PUBLIC_URL`, which is
+reached from elsewhere though its links fall back to localhost, `oauth.js` `isLocal`, D-97 amended 2026-12-23):
 - `GET …/plugins` says `pasteSignIn: true`.
 - An account that needs signing in shows a box for the address the sign-in tab ended on.
 - `POST …/connections/finish` (`{ address }`) finishes it, only for that address and for a sign-in of an account the
@@ -385,7 +392,8 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
 - A plugin's `mcp` block names its address (`url`), the action whose answer's first email labels the
   account (`whoami`), the actions that tell other people (`sends`, simulated in a test copy, D-69), and
   optionally `scopes` and `env` (the copy's own registered app, `<ENV>_CLIENT_ID`/`_SECRET`, for an app without
-  self-registration). Its `skill.md` (after `---`) is the app's `guide` for bots.
+  self-registration, used only at the catalogue's own address: an app each person reaches at their own `mcp.address`
+  never gets it, as its sign-in server would get the secret; `connector.js` `register`, D-265 amended 2026-12-23). Its `skill.md` (after `---`) is the app's `guide` for bots.
 - The first sign-in finds everything from the app (MCP authorization): an unsigned call answers 401
   naming its description (RFC 9728), which must describe that very address and names its sign-in server
   (RFC 8414, path insertion and OpenID fallbacks); a server without PKCE (S256) is refused, and so is any
@@ -472,7 +480,9 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   Mercbot stopped listening to it for now."), the 61st reaching no one, and is opened again after its pause.
 - Watches (`connectorWatches.js`, `connector_watches`): a bot's watch, unwatch and list never reach the app directly;
   Mercbot keeps each watch, at most 30 an account, counted and added under the account's row lock (409
-  `integrations_watches_full`), and tells the servers ("connector-watches" notices). A watch the app couldn't be asked
+  `integrations_watches_full`), and only for a turn that may use the account's key: on another person's own key
+  watching, ending and listing are refused first, 403 `integrations_key_not_theirs` (`connectorAccounts.js` `mayUse`,
+  D-290 amended 2026-12-23), and tells the servers ("connector-watches" notices). A watch the app couldn't be asked
   for on the way (a 502, a timeout, a busy answer, a refused key) stays kept and is asked for again at the next change
   or reopened stream; only the app's own refusal, or the app ending it, removes it, and the person is told why.
 - Held streams (`connectorStreams.js`): one web server holds each connected account's stream, claimed with SKIP LOCKED
@@ -543,8 +553,9 @@ each account that turns connected through `connections.whenConnected(listener)`:
 runs once that has committed (the bots' connect follow-ups, D-77). Each person's place in an app's events feed (D-225,
 Sedna's recent mail) is `connections.feedPosition(accountId, options)` and `keepFeedPosition(accountId, position,
 options, { after })` (`feedPositions.js`, `plugin_account_feeds`, one row a person and account in the home): with
-`after`, the place read from, it's kept only while the place is still that one, so of two readers on two servers one
-keeps it and the other is told it lost (`false`).
+`after`, the place read from, it's kept only while the place is still that one, and still the call's own person's on
+that account (`onlyIf` holds the account and the person, D-225 amended 2026-12-23), so of two readers on two servers one
+keeps it and the other is told it lost (`false`), and an `after` naming someone else's place keeps nothing.
 
 Connected accounts and the bridge (D-31): a plugin's `oauth` block names its
 provider (`google`, `microsoft`, `github` in `oauth.js`) and scopes. With the
@@ -580,7 +591,8 @@ feature that is one lends this copy's registered apps through the optional capab
 app for (409 `integrations_hub_sign_in_unset`) or that hosts its own connection point, asks the feature for its bridge
 connection and starts the sign-in for it (`oauth_states.bridge_connection_id`), for `lentTo`, the account the linked
 copy is linked to (`oauth_states.lent_to`, D-97). It answers this server's page `/account/connect?lent=<state>`, not
-the consent screen: that person begins it there signed in (`POST /api/connections/lent/begin {state}`,
+the consent screen: that person begins it there signed in, on its Continue (the page says a copy of Mercbot linked to
+their account asks to sign them in to an app, D-97 amended 2026-12-23; `POST /api/connections/lent/begin {state}`,
 `beginLentSignIn`), which gives their browser the sign-in's cookie and answers the consent screen and the app's name;
 anyone else gets 403 `integrations_sign_in_other_account`, an unknown or old state 400
 `integrations_sign_in_link_expired`, and beginning again moves the sign-in to the browser that did. The copy's own
@@ -664,8 +676,9 @@ before: `lacksAccess` is true for it, so it shows **Sign in again**, and signing
 
 Unlinking (D-31) signs out every account that borrowed the hub's sign-in, in every home. The person who
 linked the copy may unlink it; so may the owners and admins (`workspace.settings.update`) of a home that
-person is an active member of (`workspaces.memberships`), asking from that home, or of any home once the
-linker's account is gone (`linked_by` null). Anyone else gets 403 `integrations_unlink_forbidden` (`unlinking.js`). A link still waiting for
+person is an active member of (`workspaces.memberships`), asking from that home; once the linker's account is gone
+(`linked_by` null), whoever runs this copy (`mercbot.copy-runners`, `runsThisCopy`), never the owners and admins of any
+home (D-31 amended 2026-12-23). Anyone else gets 403 `integrations_unlink_forbidden` (`unlinking.js`). A link still waiting for
 approval is withdrawn only by whoever may start one (`canLink`; 403 `integrations_link_forbidden` otherwise, 2026-12-11);
 the status says `canUnlink`, and Settings asks before unlinking. Settings' "This copy of Mercbot" section shows a placeholder while the link is read, and "This copy's link couldn't be read." with Try again if it wasn't. An unlink from a home is recorded in that
 home's Activity trail through `mercbot.apps`' `activity.record` (via `settings`, `changes.unlinkedCopy`).
@@ -722,7 +735,9 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   under the account's row lock (`tokenRenewal.js`, the kind's `mint` in place of a refresh); until then each use takes
   the saved key with no lock and nothing written, whether the kind says when it runs out in milliseconds (Sedna) or as
   an ISO date (Email, CalDAV, CardDAV, a calendar feed; `oauth.js` `fresh`, 2026-12-11); it answers `api`, the
-  address the key is for, built from the credentials alone (Sedna: `https://<tenant>.sednanetwork.com/platform/2019-01-01`).
+  address the key is for, built from the credentials alone (Sedna: `https://<tenant>.sednanetwork.com/platform/2019-01-01`;
+  an answer of Sedna's redirecting elsewhere is never followed, but is 502 `integrations_sedna_unreachable`,
+  `sednaCredentials.js` send, D-93 amended 2026-12-23).
   The app turning the credentials down signs the account out with 409 `integrations_credentials_missing`. A sign-in,
   here or through the hub, is refused with 409 `integrations_credentials_only`; removing the account deletes the credentials.
 - Outside staging and production only (`isStagingOrProduction`, D-87), `MERCBOT_TEST_SEDNA_URL` points every tenant at

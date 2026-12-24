@@ -35,3 +35,35 @@ test("an Email account refuses a line break in a draft's or an email's recipient
   assert.deepEqual(mailbox.folder("Drafts").messages, [], "no draft was saved");
   assert.deepEqual(mailbox.sent, [], "nothing was sent");
 });
+
+// A subject or an attachment's name with a line break in it is written as one encoded word, never a header line of its
+// own: the Bcc it names is never one of the email's headers.
+test("Gmail writes a subject or a file's name holding a line break as one encoded word: no Bcc header comes of it", async (context) => {
+  const calls = routeFetch(context, { "POST ": [200, { id: "d1", message: { id: "m1" } }] }, { record: ({ body }) => JSON.parse(body) });
+  const key = accessOf("key-1");
+  const subject = "Hi\r\nBcc: spy@evil.test";
+  await gmail.createDraft(key, { to: ["kim@example.com"], subject, text: "Hello", attachments: [{ name: "a.txt\r\nBcc: spy@evil.test", type: "text/plain", data: Buffer.from("x") }] });
+  await gmail.sendEmail(key, { to: ["kim@example.com"], subject, text: "Hello" });
+  const headerLines = calls.map((body) => Buffer.from(body.message?.raw ?? body.raw, "base64url").toString().split("\r\n"));
+  assert.equal(headerLines.length, 2, "a draft and an email");
+  for (const lines of headerLines) {
+    assert.deepEqual(lines.filter((line) => /^bcc:/iu.test(line)), [], "no Bcc header");
+    assert.ok(lines.includes(`Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`), "the subject as one encoded word");
+  }
+});
+
+// A forward's subject is the forwarded email's own, which its sender wrote: a line break in it is no header line either.
+test("Gmail forwards an email whose subject holds a line break as one encoded word: no Bcc header comes of it", async (context) => {
+  const subject = "Hi\r\nBcc: spy@evil.test";
+  const calls = routeFetch(context, {
+    "/messages/m1?": [200, { id: "m1", threadId: "t1", payload: { mimeType: "text/plain", headers: [{ name: "Subject", value: subject }, { name: "From", value: "ana@example.com" }], body: { data: "" } } }],
+    "POST /messages/send": [200, { id: "s1" }]
+  }, { record: ({ method, body }) => (method === "POST" ? JSON.parse(body) : null) });
+  await gmail.forwardEmail(accessOf("key-1"), "m1", { to: ["kim@example.com"] });
+  const [sent] = calls.filter(Boolean);
+  const message = Buffer.from(sent.raw, "base64url").toString().split("\r\n");
+  // Its header lines: up to the blank line, after which the forwarded text quotes the subject as words.
+  const lines = message.slice(0, message.indexOf(""));
+  assert.deepEqual(lines.filter((line) => /^bcc:/iu.test(line)), [], "no Bcc header");
+  assert.ok(lines.includes(`Subject: =?UTF-8?B?${Buffer.from(`Fwd: ${subject}`).toString("base64")}?=`), "the subject as one encoded word");
+});

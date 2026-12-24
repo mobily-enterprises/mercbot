@@ -679,7 +679,7 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     // One line per call: who made it (untracked's caller), its kind of AI, provider and work; nothing it sends.
     untrackedLog.warn(
       { event: "ai_call_untracked", caller: store?.caller || "unnamed", kind: recorded.kind ?? null, provider: provider ?? null, work: recorded.purpose ?? null },
-      "An AI call was made outside tracked work, so no home is charged for it."
+      "An AI call was made outside tracked work, so no home's usage records it."
     );
     const response = await send(input, init);
     await trace(traceDir, init, response).catch((error) => console.warn("Tracing a model request failed; the request carries on.", error));

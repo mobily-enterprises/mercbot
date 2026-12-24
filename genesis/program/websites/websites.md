@@ -98,8 +98,10 @@ Mercbot may provide.
 
 Routes, for people in the home: `GET`, `PUT` and `DELETE /api/w/:home/website`, and `GET ?path=`, `POST {path,
 confirmed}` and `DELETE ?path=` on `/api/w/:home/bots/:botId/pages/website`, the page being in that bot's folder of the
-request's home. Setting up, removing and publishing need `workspace.settings.update` (owners and admins, D-66) and
-refuse a member first (403 `websites_manage_forbidden`); anyone in the home reads and unpublishes. The
+request's home. Setting up, removing, publishing and unpublishing need `workspace.settings.update` (owners and admins,
+D-66; unpublishing since D-84 amended 2026-12-23, `websiteRoutes.js`) and refuse a member first, before the bot or the
+page is looked at (403 `websites_manage_forbidden`), so a page one of them published stays for a member;
+anyone in the home reads. The
 answers carry `canManage` or `canPublish`. A folder on this computer is chosen only by whoever runs the copy
 (`mercbot.account`'s `runsThisCopy`), since Mercbot writes there with the server's own rights: in Mercbot that is its
 one person (D-81); a copy built on Mercbot may name its runners through `mercbot.copy-runners`; one with many people
@@ -114,7 +116,8 @@ publish to a folder someone who runs the copy chose.
 when `hasPages` is false, and otherwise sends the removal at once and shows the server's 409 sentence naming the pages) and the "Your website" row in a page's Share
 (`MercbotPageWebsite.vue`): Not set up (its "Settings → Website" a link that opens Settings over the page, by
 Settings' address `?settings=website`, so the page is there when Settings closes, and read again then, so a website set up there shows at once), Not published with Publish (the first one confirmed in "Publish to your
-website?"), or Published (its date in British English, in the person's time zone: "Published 3 Dec 2026, 10:54") with its address, Copy, Open, Publish again and Unpublish, and the answer check's warning
+website?"), or Published (its date in British English, in the person's time zone: "Published 3 Dec 2026, 10:54") with its address, Copy, Open, and for owners and admins (`canPublish`) Publish again and Unpublish, a member told
+"Only the home's owners and admins can publish it again or unpublish it.", and the answer check's warning
 when the page doesn't answer at its address. Both show their shape while they're read, and a read that failed says
 so in place ("The website's settings didn't load.", "Where this page is published couldn't be read.", or the
 server's refusal) with Try again; Publish, Publish again and Unpublish are pending while they run, keeping their

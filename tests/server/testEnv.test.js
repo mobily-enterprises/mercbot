@@ -12,12 +12,12 @@ import { toolboxSkip } from "../support/toolbox.mjs";
 
 // A test's own server or feature takes only the test database's connection and the machine's basics from the test's
 // process (tests/support/testEnv.mjs): .env and a session's Development Env hold real keys, and a server given them
-// would reach AI providers, Stripe, mail or a sign-in provider with them.
+// would reach AI providers, a paid service, mail or a sign-in provider with them.
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const PARENT = {
   AI_PREMIUM_PROVIDER: "deepinfra",
   AI_PREMIUM_API_KEY: "parent-key",
-  STRIPE_SECRET_KEY: "sk_test_parent",
+  PAYMENTS_SECRET_KEY: "sk_test_parent",
   TURNSTILE_SECRET_KEY: "parent-turnstile",
   GOOGLE_CLIENT_SECRET: "parent-google",
   MAIL_URL: "smtps://user:pass@mail.example.test:465",
@@ -91,7 +91,7 @@ test("a test's server logs warnings and errors only, unless the run asks for mor
 // test-mode key aside (D-116), the test database's connection, its own copy of the database under each name a server
 // or spec opens it by, and its own data folder.
 test("a Test Preview's environment empties the run's credentials and names its own database and data folder", () => {
-  const from = { ...PARENT, PATH: "/bin", DB_HOST: "db.test", DB_PORT: "5432", DB_NAME: "development", TEST_DB_NAME: "node_test", STRIPE_PUBLISHABLE_KEY: "pk_live_x", PAY_KEY: "sk_live_parent" };
+  const from = { ...PARENT, PATH: "/bin", DB_HOST: "db.test", DB_PORT: "5432", DB_NAME: "development", TEST_DB_NAME: "node_test", PAYMENTS_PUBLISHABLE_KEY: "pk_live_x", PAY_KEY: "sk_live_parent" };
   assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from, envFile: null }), {
     AI_PREMIUM_API_KEY: "",
     TURNSTILE_SECRET_KEY: "",
@@ -119,9 +119,9 @@ test("a Test Preview's environment empties every outside setting .env names, cre
   await writeFile(envFile, [
     "DB_HOST=db.from-file", "TEST_DB_NAME=node_test", "BROWSER_TEST_DB_NAME=browser", "APP_ENV=development", "NODE_ENV=development",
     "MERCBOT_TOOLS_DIR=/opt/tools", "SOME_SERVICE_URL=https://service.example", "AI_PREMIUM_PROVIDER=deepinfra",
-    "SOME_SERVICE_REGION=eu-west", "STRIPE_SECRET_KEY=sk_test_file", ""
+    "SOME_SERVICE_REGION=eu-west", "PAYMENTS_SECRET_KEY=sk_test_file", ""
   ].join("\n"));
-  const from = { PATH: "/bin", DB_HOST: "db.test", APP_ENV: "development", NODE_ENV: "development", MERCBOT_TOOLS_DIR: "/opt/tools", SOME_SERVICE_URL: "https://service.example", STRIPE_SECRET_KEY: "sk_test_file" };
+  const from = { PATH: "/bin", DB_HOST: "db.test", APP_ENV: "development", NODE_ENV: "development", MERCBOT_TOOLS_DIR: "/opt/tools", SOME_SERVICE_URL: "https://service.example", PAYMENTS_SECRET_KEY: "sk_test_file" };
   assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from, envFile }), {
     SOME_SERVICE_URL: "",
     AI_PREMIUM_PROVIDER: "",
@@ -147,7 +147,7 @@ test("a test process takes no outside service's setting from .env or the shell",
     "AUTH_LOCAL_SESSION_SECRET=file-secret", "AI_PREMIUM_PROVIDER=deepinfra", "AI_PREMIUM_API_KEY=file-key",
     "MAIL_URL=smtps://user:pass@mail.example.test:465", "MERCBOT_HUB_URL=https://hub.example.test", ""
   ].join("\n"));
-  const env = { PATH: "/bin", DB_HOST: "db.shell", STRIPE_SECRET_KEY: "sk_test_shell", MERCBOT_PAY_KEY: "rk_test_shell", GOOGLE_CLIENT_SECRET: "shell-google" };
+  const env = { PATH: "/bin", DB_HOST: "db.shell", PAYMENTS_SECRET_KEY: "sk_test_shell", MERCBOT_PAY_KEY: "rk_test_shell", GOOGLE_CLIENT_SECRET: "shell-google" };
   withoutOutsideSettings(env, file);
   assert.deepEqual(env, {
     PATH: "/bin",
@@ -160,7 +160,7 @@ test("a test process takes no outside service's setting from .env or the shell",
     AI_PREMIUM_API_KEY: "",
     MAIL_URL: "",
     MERCBOT_HUB_URL: "",
-    STRIPE_SECRET_KEY: "",
+    PAYMENTS_SECRET_KEY: "",
     MERCBOT_PAY_KEY: "",
     GOOGLE_CLIENT_SECRET: ""
   });

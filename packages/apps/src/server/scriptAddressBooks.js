@@ -1,6 +1,7 @@
 import { homeIdOf } from "./callOptions.js";
 import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync } from "./contactsSync.js";
 import { keeperChooses, keeperStatus, keeperUnlinks } from "./layerLocks.js";
+import { hostWords, refused } from "./hostRefusal.js";
 
 // The contacts layer for apps' scripts (D-249): `addressBooks.available()`, `link({ provider, account, id, name })`,
 // `unlink(id)`, `sync(id)` and `catchUp()`, on the home's shared address_books, contact_sources and contacts tables, as
@@ -46,7 +47,7 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
       try {
         return await connectedCall("run", [CONTACT_PROVIDERS[book.provider], action, input, book.account || ""]);
       } catch (error) {
-        return { error: String(error?.message || error), code: String(error?.code || "") };
+        return { error: hostWords("addressBooks", action, error), code: String(error?.code || "") };
       }
     };
     const layer = createContactsSync({ rec, ask, schedule: schedule.forHome(homeIdOf(ctx.options), "address_books"), budget: BUDGET[row.kind] || BUDGET.action, together });
@@ -60,8 +61,8 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
       }
       if (name === "link") {
         const chosen = first || {};
-        if (!LINKED_BOOKS.includes(chosen.provider)) throw new Error(`an address book is linked from ${LINKED_BOOKS.join(" or ")}`);
-        if (!chosen.account || !chosen.id) throw new Error("an address book to link names its account and its id, as addressBooks.available() gives them");
+        if (!LINKED_BOOKS.includes(chosen.provider)) throw refused(`an address book is linked from ${LINKED_BOOKS.join(" or ")}`);
+        if (!chosen.account || !chosen.id) throw refused("an address book to link names its account and its id, as addressBooks.available() gives them");
         // An address book whose connector keeps its account for themselves is linked by them alone, as a calendar is
         // (D-321, scriptConnected.js mayChange).
         await connectedCall("mayChange", [CONTACT_PROVIDERS[chosen.provider], String(chosen.account)]);
@@ -87,7 +88,7 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
         await keeperChooses(await personOfRun(ctx, row), "address_books", rec, first ? String(first) : "");
         return layer.chooseNewContacts(first ? String(first) : "");
       }
-      throw new Error(`addressBooks.${name} isn't available here`);
+      throw refused(`addressBooks.${name} isn't available here`);
     };
   }
 

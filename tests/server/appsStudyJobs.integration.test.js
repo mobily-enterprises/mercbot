@@ -186,7 +186,7 @@ test("Study: planned again after its lessons couldn't be written, a lesson still
   const { app, errors } = await home.apps.installTemplate(ctx, "study", { allowAi: true });
   assert.deepEqual(errors, []);
   // As a failed writing left it: given before the app was published, so no job takes it until it's planned again.
-  const course = await gate.create(ctx, "study_courses", { goal: "Plants", status: "Problem", note: "I couldn't write its lessons: no credit" });
+  const course = await gate.create(ctx, "study_courses", { goal: "Plants", status: "Problem", note: "I couldn't write its lessons: the work was refused" });
   const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
   const water = await gate.create(ctx, "study_lessons", { course: course.id, unit: unit.id, title: "Water", position: 101, status: "Writing" });
   await earlierTransactionsEnded(knex);

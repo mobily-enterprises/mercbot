@@ -36,7 +36,8 @@ for (const [address, prefix] of [
   PRIVATE.addSubnet(address, prefix, "ipv4");
 }
 // ::/96 holds :: and ::1 and the IPv4-compatible addresses (::a.b.c.d, deprecated), and 2002::/16 the 6to4 ones: both
-// carry an IPv4 address that could be one inside the network. Kept the same as the gateway's list (gateway.js, D-126).
+// carry an IPv4 address that could be one inside the network; fec0::/10 is the deprecated site-local range, which some
+// networks still route. Kept the same as the gateway's list (gateway.js, D-126).
 for (const [address, prefix] of [
   ["::", 96],
   ["2002::", 16],
@@ -44,6 +45,7 @@ for (const [address, prefix] of [
   ["2001:db8::", 32],
   ["fc00::", 7],
   ["fe80::", 10],
+  ["fec0::", 10],
   ["ff00::", 8],
   ["64:ff9b::", 96],
   ["64:ff9b:1::", 48]

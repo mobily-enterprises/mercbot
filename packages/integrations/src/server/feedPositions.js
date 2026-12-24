@@ -53,7 +53,9 @@ export function createFeedPositions({ accounts, feeds }) {
     if (claim.after) {
       const written = await feeds.patch(String(claim.after.id), { position, readAt: row.readAt }, {
         ...passedOn(options),
-        onlyIf: { readAt: claim.after.readAt },
+        // The row is the call's person's own, on this account: an id naming another person's place, or another
+        // account's, keeps nothing.
+        onlyIf: { readAt: claim.after.readAt, accountId: row.accountId, userId },
         returning: "id"
       });
       return written != null;

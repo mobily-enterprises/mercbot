@@ -1,5 +1,6 @@
 import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { claimsSharedWork } from "@local/account/server-role";
+import { createDatabaseReads } from "./databaseReads.js";
 import { registerDriveTokenRoute } from "./driveTokenRoute.js";
 import { FILE_STORAGE_FILTERS, storageColumns } from "./fileMoves.js";
 import { PAGE_VERSION_FILTERS } from "./pages.js";
@@ -50,7 +51,7 @@ const FilesFeature = defineFeature({
   domain: "files",
   owns: FILES_OWNS,
   systemScope:
-    "open each home's own file storage for its bots, move a home's files to the storage it chose and sweep the moves whose server stopped, start, beat, finish and sweep the bots' command runs, count and limit the internet they use by home and day and by bot and minute, and keep the versions of the pages bots save, which run on no request, in any home; reach the Google Drive account a home keeps its files in, as the person it belongs to; queue and check the pictures and videos bots save and their computers' screenshots, in every home, and tell a chat when one a bot saved there is removed; keep which files key a new files bucket uses, for every server",
+    "open each home's own file storage for its bots, move a home's files to the storage it chose and sweep the moves whose server stopped, start, beat, finish and sweep the bots' command runs, count and limit the internet they use by home and day and by bot and minute, and keep the versions of the pages bots save, which run on no request, in any home; reach the Google Drive account a home keeps its files in, as the person it belongs to; read which of a home's tables everyone in it may read, so its records' files are kept from whom the tables aren't; queue and check the pictures and videos bots save and their computers' screenshots, in every home, and tell a chat when one a bot saved there is removed; keep which files key a new files bucket uses, for every server",
   requires: {
     records: "mercbot.bots.records",
     http: "runtime.http",
@@ -120,19 +121,24 @@ const FilesFeature = defineFeature({
       workspaces,
       options: Object.freeze({ context: systemContext("remove the files of the homes a deleted account owned") })
     }));
+    // Records' files are read only as the apps' gate lets their reader read the records (D-130 amended 2026-12-23): every
+    // way in to Database files (the file routes, a bot's file tools, its commands and computer) asks it.
+    files.store.useDatabaseReads(createDatabaseReads({ gate: apps.gate, registry: apps.registry, systemContext }));
     // Records' files and pictures (D-130): written to and removed from Database files only through the apps' gate, and an
-    // upload for one takes the same picture and video check as any upload (D-90).
+    // upload for one takes the same picture and video check as any upload (D-90). The gate checked the record of one it
+    // reads (`gateChecked`).
+    const gated = (homeId) => files.store.gateChecked(files.store.homePlace(homeId));
     apps.useRecordFiles({
       write: files.store.writeRecordFile,
       remove: files.store.removeRecordFile,
-      real: async (homeId, virtualPath) => (await files.store.existingFile(files.store.homePlace(homeId), virtualPath)).real,
+      real: async (homeId, virtualPath) => (await files.store.existingFile(gated(homeId), virtualPath)).real,
       receive: (stream, item, target) => writeUpload(stream, { target, media: files.media, item }),
       limit: UPLOAD_LIMIT,
       // A record's document (D-140): a web page the apps fill in, made into a PDF by the office apps.
       pdf: (homeId, html, target) => files.apps.htmlToPdf(files.store.homePlace(homeId), html, target),
       // A record's file read as text (D-143): a document, spreadsheet, presentation or PDF, by the office apps; null for
       // another kind, or where they aren't.
-      text: (homeId, virtualPath) => files.apps.textOf(files.store.homePlace(homeId), virtualPath)
+      text: (homeId, virtualPath) => files.apps.textOf(gated(homeId), virtualPath)
     });
     // Apps' scripts run programs on their bot's computer (D-146), in the command line's sandboxes.
     apps.useComputer(files.programs);

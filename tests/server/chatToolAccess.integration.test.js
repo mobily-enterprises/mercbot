@@ -40,6 +40,29 @@ test("a voice call is recorded only by one of the chat's people, for a bot in it
   assert.equal(line.body.name, "1440:00", "a day at most, however long the page says");
 });
 
+test("app-published in another's chat changes nothing", async (context) => {
+  const { kit, knex, carla, anna, kitchen, plans, as } = await home(context);
+  const published = (chatId, person) => kit.turns.chat.appPublished(chatId, as(person));
+  const lines = async () => Number((await knex("messages").whereIn("conversation_id", [kitchen, plans]).count({ n: "*" }).first()).n);
+  const before = await lines();
+
+  await assert.rejects(published(plans, carla), { statusCode: 404, code: "bots_chat_not_found" }, "a private chat Carla isn't in");
+  assert.deepEqual(await published(kitchen, anna), { messages: [] }, "a chat that isn't making an app asks nothing");
+  assert.equal(await lines(), before, "nothing was written");
+});
+
+test("app-published by a home member who isn't in a room making an app is refused, and no card is posted", async (context) => {
+  const { kit, knex, carla, anna, kitchen, as } = await home(context);
+  await knex("conversations").where({ id: kitchen }).update({ building_until: new Date(Date.now() + 60 * 60 * 1000) });
+  const cards = async () => Number((await knex("messages").where({ conversation_id: kitchen, kind: "choice" }).count({ n: "*" }).first()).n);
+
+  await assert.rejects(kit.turns.chat.appPublished(kitchen, as(carla)),
+    { statusCode: 403, code: "bots_chat_join_first", message: "Join this room to write in it." }, "Carla reads the public room but isn't in it");
+  assert.equal(await cards(), 0, "no card was posted");
+  const { messages: [card] } = await kit.turns.chat.appPublished(kitchen, as(anna));
+  assert.equal(card.body.for.id, anna, "one of its people is asked");
+});
+
 test("the \"/\" picker refuses a chat the person can't open, which comes in its query where the routes' guard doesn't look", async (context) => {
   const { kit, carla, anna, plans, as } = await home(context);
   const elsewhere = await homeOfPeople(kit, ["Dora"]);

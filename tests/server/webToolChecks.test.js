@@ -30,7 +30,7 @@ function tools({ computer = {}, decide = "allow", openLogins = async () => [], w
     account: { openLogins },
     call: {},
     approvals: { decide: async (description) => (decided.push(description), decide) },
-    computer: { screenshot: async () => "shot.jpg", status: async () => null, ...computer },
+    computer: { screenshot: async () => "shot.jpg", status: async () => ({ state: "awake", url: "" }), ...computer },
     computerId: "14",
     chatId: "14",
     userId: "12",
@@ -121,6 +121,24 @@ test("a page that couldn't open says so with why; a step still going says only t
   const { openWebPage } = tools({ computer: { browse } });
   assert.deepEqual(await openWebPage.execute({ url: "https://a.example/" }), { error: "Couldn't open that page: The computer isn't awake." });
   assert.deepEqual(await openWebPage.execute({ url: "https://slow.example/" }), { error: "Opening the page is still going: look again in a moment." });
+});
+
+// A start that failed (the computer's wake) throws its own error, which can name a server path or a program's output: the
+// bot is told the start's failure as the computer tells its people (its status' error), never that error.
+test("a page that couldn't open because the computer didn't start says so as the computer's people see it, never its own error", async () => {
+  const browse = async () => {
+    throw new Error("tar failed: /srv/mercbot/.data/computers/chat-14/Default: Permission denied");
+  };
+  const { openWebPage } = tools({ computer: { browse, status: async () => ({ state: "asleep", url: "", error: "The computer couldn't start." }) } });
+  assert.deepEqual(await openWebPage.execute({ url: "https://a.example/" }), { error: "Couldn't open that page: The computer couldn't start." });
+});
+
+test("a step that failed on a computer that couldn't say how it is says only that the computer couldn't start", async () => {
+  const act = async () => {
+    throw new Error("spawn /usr/bin/Xvfb EACCES");
+  };
+  const { useWebPage } = tools({ computer: { act, status: async () => { throw new Error("connect ECONNREFUSED 10.0.0.4:5432"); } } });
+  assert.deepEqual(await useWebPage.execute({ instruction: "Click Next", final: false }), { error: "That didn't work: The computer couldn't start." });
 });
 
 test("a final step waits on a card asking to go ahead, for the request it works on, with nothing submitted", async () => {

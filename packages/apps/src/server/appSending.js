@@ -227,11 +227,14 @@ export function createAppSending({ resources, connected, directory, homeZone }) 
   /**
    * A date-and-time field's reminder (D-334, reminders.js), `to` "members" (everyone in the home) or the ids of the record's
    * people: a notice from the home's main bot, as an app's is, to those still in the home; its words are the platform's,
-   * so no app's switch or daily limit holds it. Answers how many it reached.
+   * so no app's switch or daily limit holds it; `mayRead` (null for a table everyone reads) keeps it to those who may
+   * read the record (reminders.js). Answers how many it reached.
    */
-  async function remind(call, { to, text }) {
+  async function remind(call, { to, text, mayRead = null }) {
     const home = (await connected().members(call)).map(String);
-    const userIds = to === "members" ? home : [...new Set(to)].filter((id) => home.includes(id));
+    const named = to === "members" ? home : [...new Set(to)].filter((id) => home.includes(id));
+    const userIds = [];
+    for (const id of named) if (!mayRead || (await mayRead(id))) userIds.push(id);
     if (userIds.length) await connected().notifyMembers(call, { userIds, text });
     return userIds.length;
   }

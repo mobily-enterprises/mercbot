@@ -118,25 +118,25 @@ test("sources that aren't a list stop the start, saying what to give", async (co
 });
 
 test("a connect source a copy adds is allowed in connect-src, and nowhere else", async (context) => {
-  const root = await copyWith(context, { contentPolicy: { scriptAndFrameSources: [], connectSources: ["https://api.stripe.com"] } });
-  assert.equal(await policyOf(context, root), await mercbotPolicy({ connects: " https://api.stripe.com" }));
+  const root = await copyWith(context, { contentPolicy: { scriptAndFrameSources: [], connectSources: ["https://api.example.com"] } });
+  assert.equal(await policyOf(context, root), await mercbotPolicy({ connects: " https://api.example.com" }));
 });
 
 test("a connect source that isn't an https origin stops the start, naming it and saying how to write one", async (context) => {
-  for (const source of ["http://api.stripe.com", "*", "https://*.stripe.com", "https://api.stripe.com/v1", "'self'"]) {
+  for (const source of ["http://api.example.com", "*", "https://*.example.com", "https://api.example.com/v1", "'self'"]) {
     const root = await copyWith(context, { contentPolicy: { scriptAndFrameSources: [], connectSources: [source] } });
     await assert.rejects(loadAppConfigFromAppRoot({ appRoot: root }), {
       message:
         `config/extensions.js contentPolicy.connectSources can't hold ${JSON.stringify(source)}: give each source as an ` +
-        "https origin and nothing more, such as \"https://api.stripe.com\" (no path, wildcard or keyword such as " +
+        "https origin and nothing more, such as \"https://api.example.com\" (no path, wildcard or keyword such as " +
         "'unsafe-inline')."
     }, source);
   }
 });
 
 test("connect sources that aren't a list stop the start, saying what to give", async (context) => {
-  const root = await copyWith(context, { contentPolicy: { scriptAndFrameSources: [], connectSources: "https://api.stripe.com" } });
+  const root = await copyWith(context, { contentPolicy: { scriptAndFrameSources: [], connectSources: "https://api.example.com" } });
   await assert.rejects(loadAppConfigFromAppRoot({ appRoot: root }), {
-    message: "config/extensions.js contentPolicy.connectSources must be a list of https origins, such as [\"https://api.stripe.com\"]."
+    message: "config/extensions.js contentPolicy.connectSources must be a list of https origins, such as [\"https://api.example.com\"]."
   });
 });

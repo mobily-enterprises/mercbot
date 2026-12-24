@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createSyncedTree } from "../../packages/files/src/server/syncedTree.js";
@@ -12,9 +12,13 @@ import { tempFolder } from "../support/tempFolder.mjs";
 // owns a home's own storage) is never fetched or made through it, so nothing lands in another home's folders. A
 // stand-in remote, in memory, answers for the bucket.
 
-/** A remote holding `files` ({ path: text }) and the folders they're in; `fetched` names each file downloaded. */
+/**
+ * A remote holding `files` ({ path: text }) and the folders they're in; `fetched` names each file downloaded, `uploaded`
+ * holds what each upload read from the file it was given.
+ */
 function memoryRemote(files) {
   const fetched = [];
+  const uploaded = {};
   const folders = new Set();
   for (const file of Object.keys(files)) {
     const parts = file.split("/");
@@ -23,6 +27,7 @@ function memoryRemote(files) {
   const under = (rel, prefix) => rel === prefix || rel.startsWith(`${prefix}/`);
   return {
     fetched,
+    uploaded,
     list: async (prefix) => [
       ...[...folders].filter((dir) => under(dir, prefix)).map((dir) => ({ path: dir, dir: true })),
       ...Object.keys(files).filter((file) => under(file, prefix)).map((file) => ({ path: file, size: files[file].length, version: `v-${file}` }))
@@ -33,7 +38,10 @@ function memoryRemote(files) {
       await writeFile(file, files[rel]);
       return `v-${rel}`;
     },
-    upload: async () => "",
+    upload: async (file, rel) => {
+      uploaded[rel] = await readFile(file, "utf8");
+      return `v-${rel}`;
+    },
     remove: async () => {},
     makeDir: async () => {},
     removeDir: async () => {}
@@ -92,4 +100,27 @@ test("a pull never removes what went remotely through a folder swapped for a lin
   swapAfter(context, "lstat", path.join("d", "old.txt"), { folder: path.join(root, "homes", "1", "shared", "d"), outside: other, nth: 2 });
   await tree.pull("homes/1/shared", { fresh: true });
   assert.equal(await readFile(path.join(other, "old.txt"), "utf8"), "the other home's");
+});
+
+// A push walks the working copy, then sends each file it found: a bot's command can swap a folder on the way for a link
+// to a folder outside the tree (the server's own, another home's) once the walk has looked, and a file read by its path
+// would then be the outside one, sent to this home's storage, where the bot reads it.
+test("a push never sends a file through a folder swapped for a link after the walk found it", async (context) => {
+  const root = await tempFolder(context, "mercbot-synced-push-");
+  const other = path.join(root, "homes", "2", "shared");
+  const folder = path.join(root, "homes", "1", "shared", "d");
+  await mkdir(folder, { recursive: true });
+  await mkdir(other, { recursive: true });
+  await writeFile(path.join(folder, "secret.txt"), "the home's own");
+  await writeFile(path.join(other, "secret.txt"), "the other home's");
+  const remote = memoryRemote({});
+  const tree = createSyncedTree({ root, remote });
+  swapAfter(context, "readdir", path.join("shared", "d"), { folder, outside: other });
+  await tree.push("homes/1/shared");
+  assert.deepEqual(remote.uploaded, {}, "nothing was sent through the link");
+  // The folder is the tree's own again: what's in it is sent.
+  await rm(folder);
+  await rename(`${folder}-was`, folder);
+  await tree.push("homes/1/shared");
+  assert.deepEqual(remote.uploaded, { "homes/1/shared/d/secret.txt": "the home's own" });
 });

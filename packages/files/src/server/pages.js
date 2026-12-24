@@ -38,9 +38,9 @@ import { resolveLocalAuthConfig } from "@jskit-ai/auth-provider-local-core/serve
 
 const SHELL_CSS = readFileSync(new URL("./page-shell/shell.css", import.meta.url), "utf8");
 const HELPER = readFileSync(new URL("./page-shell/helper.js", import.meta.url), "utf8");
-// A frame's address works for half a day: long enough for an open viewer, short enough that one
-// seen once doesn't open the page for good.
-const FRAME_SECONDS = 12 * 60 * 60;
+// A frame's address works for an hour, and each frame a viewer asks for (GET frame, which checks the person is in the
+// home) gives one for another hour: someone who left the home, or an address seen once, opens the page an hour at most.
+const FRAME_SECONDS = 60 * 60;
 const VERSIONS_SHOWN = 50;
 const VERSION_FIELDS = Object.freeze(["botId", "path", "pageKey", "kind", "userId", "createdAt"]);
 
@@ -111,9 +111,14 @@ export function createPages({ store, resources, systemContext, env, insecure = f
   }
   const sealOf = (body) => createHmac("sha256", frameKey()).update(body).digest();
 
-  /** A signed, expiring token naming one page: every server can check it (D-15). */
-  function frameToken({ homeId, botId, path: pagePath }) {
-    const body = Buffer.from(JSON.stringify({ h: String(homeId), b: String(botId), p: pagePath, x: Math.floor(Date.now() / 1000) + FRAME_SECONDS })).toString("base64url");
+  /**
+   * A signed, expiring token naming one page: every server can check it (D-15). With the page's `key`, it holds only
+   * while the file is still the page that carries it: another page put at its path, or the page gone, ends it.
+   */
+  function frameToken({ homeId, botId, path: pagePath, key = null }) {
+    const expires = Math.floor(Date.now() / 1000) + FRAME_SECONDS;
+    const claims = { h: String(homeId), b: String(botId), p: pagePath, ...(key ? { k: key } : {}), x: expires };
+    const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
     return `${body}.${sealOf(body).toString("base64url")}`;
   }
   function readFrameToken(token) {
@@ -129,7 +134,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       return null;
     }
     if (!(Number(claims.x) > Date.now() / 1000) || !isPagePath(claims.p)) return null;
-    return { homeId: String(claims.h), botId: String(claims.b), path: claims.p };
+    return { homeId: String(claims.h), botId: String(claims.b), path: claims.p, key: claims.k ? String(claims.k) : null };
   }
 
   /** The page's file and document; `writing` when it's then changed in place, refused while the home's files move (D-80). */
@@ -217,7 +222,9 @@ export function createPages({ store, resources, systemContext, env, insecure = f
   async function frame({ homeId, botId, path: pagePath }) {
     if (!isPagePath(pagePath)) throw gone();
     if (!(await store.existingFile(pagePlace(homeId, botId), pagePath).catch(() => null))) throw gone();
-    return { src: `/api/pages/${frameToken({ homeId, botId, path: pagePath })}/${encodeURIComponent(pageNames(pagePath).name)}` };
+    // Held to the page's key, when it has one (a page saved before pages had keys has none until it's saved again).
+    const key = await keyOf({ homeId, botId, path: pagePath });
+    return { src: `/api/pages/${frameToken({ homeId, botId, path: pagePath, key })}/${encodeURIComponent(pageNames(pagePath).name)}` };
   }
 
   /**
@@ -244,11 +251,14 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     return { type: "text/html; charset=utf-8", body: writePage(document), headers };
   }
 
-  /** A viewer's frame address: the page it names, with its scripts, while the frame's signed token holds. */
+  /**
+   * A viewer's frame address: the page it names, with its scripts, while the frame's signed token holds and its file is
+   * still the page it was made for (its key).
+   */
   async function serve({ frameToken: token, rest }) {
     const page = readFrameToken(token);
     if (!page) throw gone();
-    return answer(page, { scripts: true, rest });
+    return answer(page, { scripts: true, rest, key: page.key });
   }
 
   /**

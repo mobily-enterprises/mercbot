@@ -11,10 +11,11 @@ import { buttonNamed } from "./ssrRendered.js";
 // takes in a tab the sign-in took, and in the sign-in's own window Close closes it, or says to close the tab when the
 // browser won't. On a hub, a sign-in a copy lent (`?lent=`, D-97) begins here and goes on to the provider. The plugin
 // routes are stand-ins: the copy has Gmail, with or without an account, or its list can't be read; the hub's lent
-// sign-in answers the provider's address, or fails.
+// sign-in answers the provider's address, or fails. It starts at once only for the sign-in this browser just asked for
+// (`asked`, signInReturn.js takeSignInAsked); any other link, or a lent sign-in, waits on the person's Continue.
 const route = reactive({ query: {} });
 const server = vi.hoisted(() => ({
-  plugins: [], listError: null, left: [], listed: 0, wayBack: "", inThisTab: true, replaced: [], lent: [], lentError: null
+  plugins: [], listError: null, left: [], listed: 0, wayBack: "", inThisTab: true, replaced: [], lent: [], lentError: null, asked: true, askedFor: [], connected: []
 }));
 vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ replace: (to) => server.replaced.push(to) }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/documentNavigation", () => ({ leaveApp: (url, options) => server.left.push([url, options]) }));
@@ -23,7 +24,11 @@ vi.mock("../../src/components/mercbot/homeApi.js", () => ({ setCurrentHome: () =
 vi.mock("../../src/components/mercbot/signInReturn.js", () => ({
   rememberSignInStart: () => {},
   signInInThisTab: () => server.inThisTab,
-  takeWayBack: () => server.wayBack
+  takeWayBack: () => server.wayBack,
+  takeSignInAsked: (signIn) => {
+    server.askedFor.push(signIn);
+    return server.asked;
+  }
 }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
   pluginsApi: {
@@ -32,7 +37,10 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
       if (server.listError) throw server.listError;
       return { plugins: server.plugins };
     },
-    connect: async (account) => ({ url: `https://accounts.example/consent?account=${account}` }),
+    connect: async (account) => {
+      server.connected.push(account);
+      return { url: `https://accounts.example/consent?account=${account}` };
+    },
     beginLentSignIn: async (state) => {
       server.lent.push(state);
       if (server.lentError) throw server.lentError;
@@ -44,13 +52,13 @@ const { default: ConnectPage } = await import("../../src/pages/account/connect.v
 
 afterEach(() => {
   vi.useRealTimers();
-  Object.assign(server, { plugins: [], listError: null, left: [], listed: 0, wayBack: "", inThisTab: true, replaced: [], lent: [], lentError: null });
+  Object.assign(server, { plugins: [], listError: null, left: [], listed: 0, wayBack: "", inThisTab: true, replaced: [], lent: [], lentError: null, asked: true, askedFor: [], connected: [] });
   route.query = {};
 });
 
 // What the page's start leaves for it to show: the apps read, why it can't start, the way back, the lent app's name and
 // whether the browser kept the window open.
-const SHOWN = ["plugins", "problem", "wayBack", "lentApp", "closeRefused"];
+const SHOWN = ["plugins", "problem", "wayBack", "lentApp", "closeRefused", "waiting", "waitingAccount"];
 
 /** The page at `query`, the sign-in having kept `kept` as its way back, once its start (onMounted) is done: its state. */
 async function started(query, kept = "") {
@@ -73,8 +81,9 @@ async function drawn(state) {
     },
     vuetify: false
   });
-  const pills = page.drawn.filter((each) => each.name === "MercbotPill").map((each) => each.given);
-  return { text: page.text, html: page.html, close: pills[0]?.onClick || null, setup: page.setup };
+  const pills = page.drawn.filter((each) => each.name === "MercbotPill");
+  const pill = (words) => pills.find((each) => each.words === words)?.given.onClick || null;
+  return { text: page.text, html: page.html, close: pills[0]?.given.onClick || null, press: pill, setup: page.setup };
 }
 
 /** The page at `query` once started, as the person sees it. */
@@ -132,6 +141,38 @@ describe("the page an app's sign-in starts on", () => {
     const html = await renderToString(createSSRApp({ render: () => h(ConnectPage) }));
     const words = html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
     expect([words, /role="status"/u.test(html)]).toEqual(["Signing in Getting the sign-in ready…", true]);
+  });
+});
+
+describe("a link to the page this browser didn't ask for", () => {
+  // Another member of a shared home sends a link to their own account: nothing starts until the person presses
+  // Continue on a page naming the account and the home.
+  it("starts nothing, and asks to Continue on a page naming the app's account and the home", async () => {
+    server.asked = false;
+    server.plugins = [{ id: "gmail", name: "Gmail", accounts: [{ id: "8", status: "signed_out", name: "Shared inbox", label: "" }] }];
+    const { text } = await shown({ plugin: "gmail", home: "team", account: "8" });
+    expect([text, server.connected, server.left, server.askedFor]).toEqual([
+      "Signing in to Gmail Connect Gmail account Shared inbox in the home “team”? Continue only if you started this sign-in yourself. Cancel Continue",
+      [],
+      [],
+      [{ plugin: "gmail", home: "team", account: "8" }]
+    ]);
+  });
+
+  it("goes to the provider for that account once the person presses Continue", async () => {
+    server.asked = false;
+    server.plugins = [{ id: "gmail", name: "Gmail", accounts: [{ id: "8", status: "signed_out" }] }];
+    const waiting = await shown({ plugin: "gmail", home: "team", account: "8" });
+    await waiting.press("Continue")();
+    await nextTurn();
+    expect([server.connected, server.left]).toEqual([["8"], [["https://accounts.example/consent?account=8", { replace: true }]]]);
+  });
+
+  it("goes back to where the sign-in began on Cancel, starting nothing", async () => {
+    server.asked = false;
+    server.plugins = [{ id: "gmail", name: "Gmail", accounts: [{ id: "8", status: "signed_out" }] }];
+    await (await shown({ plugin: "gmail", home: "team", account: "8" }, "/w/team?from=5")).press("Cancel")();
+    expect([server.replaced, server.connected]).toEqual([["/w/team?from=5"], []]);
   });
 });
 
@@ -200,8 +241,25 @@ describe("Close, in the sign-in's own window", () => {
 });
 
 describe("a sign-in a copy lent to its hub", () => {
-  it("begins on the hub and goes on to the provider in the page's place, saying which app it signs in to", async () => {
+  /** The lent sign-in's page once the person pressed Continue, as it then shows. */
+  async function continued(query) {
+    const waiting = await shown(query);
+    await waiting.press("Continue")();
+    await nextTurn();
+    return drawn(waiting.setup);
+  }
+
+  it("begins nothing until the person presses Continue, on a page saying a linked copy asks for it", async () => {
     const { text } = await shown({ lent: "lent-1" });
+    expect([text, server.lent, server.left]).toEqual([
+      "Signing in A copy of Mercbot linked to your account asks to sign you in to an app. Continue only if you started this from your own copy. Continue",
+      [],
+      []
+    ]);
+  });
+
+  it("begins on the hub on Continue and goes on to the provider in the page's place, saying which app it signs in to", async () => {
+    const { text } = await continued({ lent: "lent-1" });
     expect([text, server.lent, server.left, server.listed]).toEqual([
       "Signing in to Gmail Taking you there to approve the link…",
       ["lent-1"],
@@ -212,12 +270,12 @@ describe("a sign-in a copy lent to its hub", () => {
 
   it("says signing in didn't start, and to start again from the copy, when the connection dropped", async () => {
     server.lentError = Object.assign(new Error("Network request failed."), { status: 0 });
-    const { text } = await shown({ lent: "lent-1" });
+    const { text } = await continued({ lent: "lent-1" });
     expect([text, server.left]).toEqual(["Signing in Signing in didn't start. Close this tab and start again from your copy of Mercbot. Couldn't reach Mercbot. Check your connection and try again.", []]);
   });
 
   it("says the hub's own words when it refuses", async () => {
     server.lentError = Object.assign(new Error("That sign-in has expired. Start again from your copy of Mercbot."), { status: 410 });
-    expect((await shown({ lent: "lent-1" })).text).toBe("Signing in That sign-in has expired. Start again from your copy of Mercbot.");
+    expect((await continued({ lent: "lent-1" })).text).toBe("Signing in That sign-in has expired. Start again from your copy of Mercbot.");
   });
 });

@@ -422,10 +422,11 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     };
   }
 
-  /** This copy registers itself with the app (RFC 7591), as a public client using PKCE; or its own registered app from Env. */
+  // Registers with the app (RFC 7591) as a public client using PKCE; or, at the catalogue's own address only, this
+  // copy's app from Env: at a person's own address (D-265) the sign-in server is theirs, and would get its secret.
   async function register(plugin, server) {
     if (!server.registration_endpoint) {
-      const app = plugin.mcp.env ? credentials({ env: plugin.mcp.env }, env) : null;
+      const app = plugin.mcp.env && !plugin.mcp.address ? credentials({ env: plugin.mcp.env }, env) : null;
       if (app) return { id: app.id, secret: app.secret, method: "client_secret_post" };
       throw new ConnectionError(409, `${plugin.name} doesn't let Mercbot register itself, and no ${plugin.name} app is set up on this copy.`, {
         code: "integrations_connector_unregistered",

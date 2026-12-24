@@ -19,8 +19,17 @@ const PROBE = `<!DOCTYPE html><html><head><title>Probe page</title></head><body>
 <a id="away" href="https://example.invalid/away">Away</a></p>
 <form id="form" action="/api/session" method="post"><input name="x" value="1"><button id="send">Send</button></form>
 <script>window.pageScriptRan = true;
-parent.postMessage({ mercbotPage: 1, kind: "link", href: "https://example.invalid/on-load" }, "*");
-parent.postMessage({ mercbotPage: 1, kind: "open-app", app: "contacts", screen: "list", params: {} }, "*");</script>
+// As it loads, while the click that opened it is still active, the page takes the focus and asks for a link and an app,
+// by its own messages and through the helper's doorway.
+const ask = () => {
+  document.getElementById("away").focus();
+  window.focus();
+  parent.postMessage({ mercbotPage: 1, kind: "link", href: "https://example.invalid/on-load" }, "*");
+  parent.postMessage({ mercbotPage: 1, kind: "open-app", app: "contacts", screen: "list", params: {} }, "*");
+  window.mercbot.openApp("contacts", "list");
+};
+ask();
+window.addEventListener("load", ask);</script>
 </body></html>`;
 test.use({ apiGuard: true });
 
@@ -92,7 +101,8 @@ test("a page's card opens the page in place of the chat; ticks are saved in it; 
   await expect(shell.chat(page).getByRole("textbox", { name: `Message ${bot.name}` }), "the composer stays, sending to the bot").toBeVisible();
   await sealedFrame(page);
   await expect(sealed(page).getByText("0 of 2 done")).toBeVisible();
-  // The page asks for a link and an app as it loads: the click that opened it doesn't count as one in it.
+  // The page takes the focus and asks for a link and an app as it loads: the click that opened it doesn't count as one in it.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("title")), "the page took the focus").toBe("Page");
   // jskit-test: fixed-wait - the window in which no tab and no app may open
   await page.waitForTimeout(500);
   expect(context.pages(), "no tab opened").toHaveLength(1);

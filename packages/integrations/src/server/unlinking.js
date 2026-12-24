@@ -5,18 +5,21 @@ import { managesHome } from "@local/account/manages-home";
 
 /**
  * Whether the call's person may unlink this copy: the person who linked it, and the owners and admins of a home that
- * person is in, asking from that home; once the linker's account is gone, the owners and admins of any home. Someone
- * who only made a home of their own can't cut everyone else off.
+ * person is in, asking from that home; once the linker's account is gone, whoever runs this copy (who may link it
+ * again). Someone who only made a home of their own can't cut everyone else off.
  * @param {{ linkedBy?: string | null }} row the bridge_link row
  * @param {object} options the call's options
  * @param {object} rules
  * @param {(homeId: string, userId: string, options: object) => Promise<boolean>} rules.isMember
+ * @param {(userId: string, options: object) => Promise<boolean>} rules.runsThisCopy
  */
-export async function mayUnlink(row, options, { isMember }) {
-  if (row.linkedBy && String(row.linkedBy) === String(resolveActorId(options.context))) return true;
+export async function mayUnlink(row, options, { isMember, runsThisCopy }) {
+  const actor = resolveActorId(options.context);
+  if (row.linkedBy && String(row.linkedBy) === String(actor)) return true;
+  if (!row.linkedBy) return Boolean(actor) && runsThisCopy(String(actor), options);
   const homeId = options.context?.workspace?.id;
   if (!homeId || !managesHome(options.context)) return false;
-  return !row.linkedBy || isMember(String(homeId), String(row.linkedBy), options);
+  return isMember(String(homeId), String(row.linkedBy), options);
 }
 
 /**

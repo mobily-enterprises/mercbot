@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
@@ -99,14 +99,37 @@ test("the check sees a migration that drops, renames, deletes or changes a colum
 // CREATE INDEX CONCURRENTLY that fails part way leaves an invalid index behind, and the migration fails; run again,
 // `IF NOT EXISTS` finds that invalid index and the migration is recorded done with no usable index. Every such
 // migration from here on drops an invalid leftover first, as 20270127120100_usage_events_goal_chat_index.cjs does
-// (reading pg_index.indisvalid). Those before it have run and are never edited.
+// (reading pg_index.indisvalid). Those before it have run and are never edited. One after it that shipped without the
+// check has run too, so it stays as it is, and a later migration repairs what it built: REPAIRED names each with its
+// repair, which must exist, read indisvalid and build the same index again.
 const LEFTOVER_CHECKED_AFTER = "20270201120000";
+const REPAIRED = Object.freeze({
+  "20270224150000_messages_for_user.cjs": { repair: "20270304120000_messages_for_user_index_valid.cjs", index: "ix_messages_for_user" }
+});
+const BUILDS_CONCURRENTLY = /create\s+(?:unique\s+)?index\s+concurrently\s+if\s+not\s+exists/iu;
+
 test("an index built CONCURRENTLY IF NOT EXISTS first drops an invalid leftover of an earlier failed run", () => {
   const unguarded = checkedMigrations()
-    .filter((file) => path.basename(file).slice(0, 14) > LEFTOVER_CHECKED_AFTER)
+    .filter((file) => path.basename(file).slice(0, 14) > LEFTOVER_CHECKED_AFTER && !REPAIRED[path.basename(file)])
     .filter((file) => {
       const source = String(require(path.join(ROOT, file)).up);
-      return /create\s+(?:unique\s+)?index\s+concurrently\s+if\s+not\s+exists/iu.test(source) && !/indisvalid/u.test(source);
+      return BUILDS_CONCURRENTLY.test(source) && !/indisvalid/u.test(source);
     });
   assert.deepEqual(unguarded, [], "drop an invalid leftover first (see 20270127120100_usage_events_goal_chat_index.cjs)");
+});
+
+test("a migration that built its index without the check is followed by one that repairs that index", () => {
+  const checked = checkedMigrations();
+  for (const [original, { repair, index }] of Object.entries(REPAIRED)) {
+    const originalFile = checked.find((file) => path.basename(file) === original);
+    const repairFile = checked.find((file) => path.basename(file) === repair);
+    assert.ok(originalFile, `${original} is a migration`);
+    assert.ok(repairFile, `${original} built ${index} with no indisvalid check; ${repair} must repair it`);
+    assert.ok(repair > original, `${repair} runs after ${original}`);
+    assert.ok(String(require(path.join(ROOT, originalFile)).up).includes(index), `${original} builds ${index}`);
+    const source = String(require(path.join(ROOT, repairFile)).up);
+    assert.ok(/indisvalid/u.test(source), `${repair} reads pg_index.indisvalid`);
+    assert.ok(BUILDS_CONCURRENTLY.test(source), `${repair} builds the index again CONCURRENTLY IF NOT EXISTS`);
+    assert.ok(readFileSync(path.join(ROOT, repairFile), "utf8").includes(`"${index}"`), `${repair} repairs ${index}`);
+  }
 });

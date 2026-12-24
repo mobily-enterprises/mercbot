@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { constants, existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -97,7 +97,9 @@ function filePlace(files, found) {
  * (/io), of the file this server read from the chat's folders by its link-free path (existingFile, which refuses a link
  * and anything outside them). The browser shares its sandbox with its profile, where a link a bot's command made among
  * the chat's files would lead it (/profile: the sign-ins made on the computer, a coding tool's), and nothing the bot runs
- * can change the copy once it's checked.
+ * can change the copy once it's checked. The shared folder is the sandbox's to change too: the copy goes in a folder of
+ * its own this server makes there by a new name (never one already there, which may be a link the sandbox left to a
+ * folder of this server's), written through that folder's open handle, never by a path the sandbox can swap.
  * @param {{ files: { store: object }, placeOf: (computerId: string) => Promise<object | null>,
  *   shared: (computerId: string, name: string) => { file: string, inside: string } | null }} dependencies
  * @returns {(computerId: string, file: string) => Promise<string>} the copy's path in the computer's sandbox
@@ -108,11 +110,17 @@ function browserFile({ files, placeOf, shared }) {
     if (!place) throw new AppError(404, "That computer isn't here.", { code: "computer_not_found" });
     // Opened before it's copied, and the file opened checked (store.withFile), so no link swapped in meanwhile leads it.
     return files.store.withFile(place, file, async ({ real }) => {
-      const copy = shared(computerId, `uploads/${randomBytes(8).toString("hex")}/${path.posix.basename(file)}`);
-      if (!copy) throw new Error("The computer isn't awake.");
-      await fs.mkdir(path.dirname(copy.file), { recursive: true });
-      await fs.copyFile(real, copy.file);
-      return copy.inside;
+      const folder = shared(computerId, `upload-${randomBytes(8).toString("hex")}`);
+      if (!folder) throw new Error("The computer isn't awake.");
+      const name = path.posix.basename(file);
+      await fs.mkdir(folder.file, { mode: 0o755 });
+      const handle = await fs.open(folder.file, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+      try {
+        await fs.copyFile(real, `/proc/self/fd/${handle.fd}/${name}`, constants.COPYFILE_EXCL);
+      } finally {
+        await handle.close();
+      }
+      return `${folder.inside}/${name}`;
     });
   };
 }
@@ -462,7 +470,7 @@ export function createComputers({
       if (!desktopSandboxAvailable(env)) return null;
       const found = await placeOf(computerId);
       const place = filePlace(files, found);
-      const folders = place ? await files.store.prepare(place).catch(() => null) : null;
+      const folders = place ? await files.store.sandboxFolders(place).catch(() => null) : null;
       await boxes.get(String(computerId))?.stop().catch(() => {});
       const timeZone = await zoneOfHome(found?.workspaceId ?? null);
       const box = await startDesktopSandbox({

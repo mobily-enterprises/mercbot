@@ -6,7 +6,7 @@ import { withoutCredentials } from "../../tools/previewAi.mjs";
 // The environment a test gives a server or feature it starts itself: the test database's connection (DB_*,
 // TEST_DB_NAME), where this machine's toolbox is and how it runs sandboxes, and the process basics, from this process,
 // and nothing else of it,
-// whatever .env or a session's Development Env holds (AI keys, Stripe's, mail, sign-in apps', a bucket's, Turnstile's):
+// whatever .env or a session's Development Env holds (AI keys, a paid service's, mail, sign-in apps', a bucket's, Turnstile's):
 // the test sets every other setting itself, so a test's server reaches no outside service with a real credential.
 // A test never spreads `process.env` into a server's env; it starts from testServerEnv().
 const KEPT = new Set([
@@ -35,8 +35,9 @@ const KEPT = new Set([
 
 // What the node suites take from .env: the test database's connection, where the copy runs and its own session secret.
 const FROM_ENV_FILE = new Set(["TEST_DB_NAME", "APP_ENV", "NODE_ENV", "AUTH_LOCAL_SESSION_SECRET"]);
-// A payment provider's test-mode key, which a Test Preview keeps (D-116) and a node test never needs.
-const TEST_MODE_PAYMENT_KEY = /^(sk|rk)_test_/u;
+// An outside service's test-mode secret key (`sk_test_…`, `rk_test_…`), which a Test Preview keeps (D-116) and a node
+// test never needs.
+const TEST_MODE_KEY = /^(sk|rk)_test_/u;
 // The development copy's own secrets, which aren't shaped like an outside service's credential (withoutCredentials keeps
 // them, for a Preview that opens the person's own data): its files passphrase, which opens the files bucket's key, its
 // Vault key, its session, push, link and dev sign-in secrets and its second factor's key. A test copy takes none: a Test
@@ -125,7 +126,7 @@ function settingsIn(file) {
 /**
  * What a Test Preview's environment sets over the browser run's (tests/support/browserTestServers.mjs, which JSKIT's
  * launcher gives a worker's server on top of its own environment): every credential `from` holds, the run's process
- * with .env loaded, emptied, but a payment provider's test-mode key (withoutCredentials, D-116), and every secret of the
+ * with .env loaded, emptied, but an outside service's test-mode key (withoutCredentials, D-116), and every secret of the
  * development copy's own (OWN_SECRET); and, as the node suites' withoutOutsideSettings does, every other setting
  * `envFile` (.env, in a session the Development Env) names, an outside service's address or provider choice that isn't
  * shaped like a credential too, but the test database's connection, the machine basics testServerEnv keeps, APP_ENV and
@@ -140,8 +141,8 @@ export function testPreviewEnv({ database, dataDir, from = process.env, envFile 
   const emptied = { ...from };
   withoutCredentials(emptied);
   const named = settingsIn(envFile);
-  // A payment provider's test-mode key stays (D-116): it can't move money, whatever its name says.
-  const kept = (name) => TEST_MODE_PAYMENT_KEY.test(String(from[name] ?? named[name] ?? "").trim());
+  // An outside service's test-mode key stays (D-116): it reaches only that service's test mode, whatever its name says.
+  const kept = (name) => TEST_MODE_KEY.test(String(from[name] ?? named[name] ?? "").trim());
   const outside = (name) => !keptFromProcess(name) && name !== "APP_ENV" && name !== "NODE_ENV" && !kept(name);
   const credentials = [...new Set([...Object.keys(from), ...Object.keys(named)])]
     .filter((name) => emptied[name] !== from[name] || (isOwnSecret(name) && !kept(name)) || OPENBAO.test(name) || name === OPENBAO_STORE ||
@@ -168,7 +169,7 @@ export function testPreviewEnv({ database, dataDir, from = process.env, envFile 
  * with a real credential. From `file` only the test database's connection, APP_ENV, NODE_ENV and the session secret
  * load, where `env` lacks them; every other setting it names is set empty, so nothing loading .env later fills it (.env
  * never replaces a variable that is set, even to ""). Every setting shaped like a credential is emptied too
- * (withoutCredentials), a payment provider's test-mode key included, and every secret of the development copy's own
+ * (withoutCredentials), an outside service's test-mode key included, and every secret of the development copy's own
  * (OWN_SECRET) but the session secret above, and OpenBao's settings (OPENBAO). A test that needs one sets its own stand-in.
  * @param {Record<string, string | undefined>} env
  * @param {string} file
@@ -180,6 +181,6 @@ export function withoutOutsideSettings(env, file) {
   }
   withoutCredentials(env);
   for (const name of Object.keys(env)) {
-    if (TEST_MODE_PAYMENT_KEY.test(String(env[name] ?? "").trim()) || (isOwnSecret(name) && !FROM_ENV_FILE.has(name)) || OPENBAO.test(name)) env[name] = "";
+    if (TEST_MODE_KEY.test(String(env[name] ?? "").trim()) || (isOwnSecret(name) && !FROM_ENV_FILE.has(name)) || OPENBAO.test(name)) env[name] = "";
   }
 }

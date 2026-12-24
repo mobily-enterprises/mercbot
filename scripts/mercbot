@@ -287,18 +287,34 @@ mercbot_switch() { # version
   mv -T "$MERCBOT_HOME/current.next" "$MERCBOT_HOME/current"
 }
 
+# Whether an archive's members all stay in the folder it's unpacked in: none named from / or through a "..", read as the
+# archive names them (--absolute-names: tar would strip them, and say so). Answers 2 when it can't be read, tar saying why.
+mercbot_members_inside() { # archive
+  local names
+  names="$(tar --absolute-names -tzf "$1")" || return 2
+  ! grep -q -E '^/|(^|/)\.\.(/|$)' <<<"$names"
+}
+
 # Brings a backup back: its database, its data folder and its settings (this computer's database settings stay), with
 # the release it came from when that release is still here (so the backup `mercbot upgrade` made goes back to the
 # release before), else with this one, which brings the database up to date. What was there is kept beside.
 mercbot_restore() { # archive
-  local archive="${1:-}" work version stamp settings was_running=
+  local archive="${1:-}" work version stamp settings was_running= inside=0
   [ -n "$archive" ] || mercbot_fail "Name the backup to bring back: mercbot restore FILE"
   [ -f "$archive" ] || mercbot_fail "There's no backup at $archive."
+  # A backup someone else made is brought back only when nothing in it reaches outside the folder it's unpacked in: a
+  # member named from / or through ".." would write elsewhere, and a part that is a link (data/ leading to another
+  # folder, mercbot.env to another file) would be moved in as the data or read as the settings. GNU tar itself never
+  # writes a member through a link it unpacked that may lead out (one from / or through ".." it makes once the rest is out).
+  mercbot_members_inside "$archive" || inside=$?
+  [ "$inside" != 2 ] || mercbot_fail "$archive can't be read as a backup."
+  [ "$inside" = 0 ] || mercbot_fail "$archive isn't a backup of Mercbot."
   work="$(mktemp -d "$MERCBOT_HOME/restore.XXXXXX")"
   tar -xzf "$archive" -C "$work" || { rm -rf "$work"; mercbot_fail "$archive can't be read as a backup."; }
-  for part in version mercbot.env database.dump data; do
-    [ -e "$work/$part" ] || { rm -rf "$work"; mercbot_fail "$archive isn't a backup of Mercbot."; }
+  for part in version mercbot.env database.dump; do
+    [ -f "$work/$part" ] && [ ! -L "$work/$part" ] || { rm -rf "$work"; mercbot_fail "$archive isn't a backup of Mercbot."; }
   done
+  [ -d "$work/data" ] && [ ! -L "$work/data" ] || { rm -rf "$work"; mercbot_fail "$archive isn't a backup of Mercbot."; }
   version="$(cat "$work/version")"
   mercbot_release_name "$version" || { rm -rf "$work"; mercbot_fail "$archive isn't a backup of Mercbot."; }
   if [ ! -d "$MERCBOT_HOME/releases/$version" ] && mercbot_version_after "$version" "$(mercbot_version)"; then

@@ -230,7 +230,7 @@ describe("a picture's thumbnail whose link is still asked for", () => {
 
 describe("deleting a routine from a bot's card", () => {
   it("keeps the routine's name in the question while it closes", async () => {
-    api.routinesOf = async () => ({ routines: [{ id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00" }] });
+    api.routinesOf = async () => ({ routines: [{ id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00", canDelete: true }] });
     shellPreferences.detailsTab = "details";
     const { drawn } = await renderedWithPresses(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF] }, { drive: nextTurn });
     // Its row as the card draws it: Delete asks, then the question is closed.
@@ -248,7 +248,7 @@ describe("deleting a routine from a bot's card", () => {
 // them: a right-click alone left them out of reach on a phone or a tablet (User experience pass).
 describe("a routine on a bot's card", () => {
   it("has a button that opens its menu, named for it", async () => {
-    api.routinesOf = async () => ({ routines: [{ id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00", chatId: "55" }] });
+    api.routinesOf = async () => ({ routines: [{ id: "1", name: "Daily plan", enabled: true, schedule: "Every day at 8:00", chatId: "55", canDelete: true }] });
     shellPreferences.detailsTab = "details";
     const { html, drawn } = await renderedWithPresses(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF] }, { drive: nextTurn });
     const row = drawn.find((each) => each.name === "MercbotRecurringTaskRow");

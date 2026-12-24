@@ -10,7 +10,7 @@ import { websitesApi } from "./websitesApi.js";
 // A page's place on the home's own website (D-84), in its Share: where it's published, with Publish (again) and
 // Unpublish. What goes there is the page on its own, without its scripts. The first publish to a new website
 // is confirmed first, as it puts the page on the internet; then Mercbot reads the page back at its address and says
-// plainly when it doesn't answer there. Owners and admins publish; anyone in the home unpublishes (the server decides).
+// plainly when it doesn't answer there. Owners and admins publish and unpublish (the server decides).
 // While it's read, its row's shape shows; a read that failed says so in place, with Try again. While Publish or
 // Unpublish runs, its buttons say they're unavailable but keep the keyboard's focus, and nothing is sent twice. Settings
 // → Website, opened from here by owners and admins (members are told they set it up), may set the website up: it's read
@@ -86,6 +86,7 @@ async function unpublish() {
     state.value = await websitesApi.unpublish(props.botId, props.path);
     emit("copied", "Taken off your website");
   } catch (error) {
+    if (error?.status === 403) state.value = { ...state.value, canPublish: false };
     problem.value = errorText(error, "That didn't work. Try again.");
   }
   busy.value = false;
@@ -134,13 +135,14 @@ async function copyAddress() {
     </p>
     <p v-else-if="state && !website" class="mb-page-site__aside">The home's owners and admins can set one up to publish pages there.</p>
     <p v-else-if="state && !canPublish && !publication" class="mb-page-site__aside">Only the home's owners and admins can publish to it.</p>
+    <p v-else-if="state && !canPublish" class="mb-page-site__aside">Only the home's owners and admins can publish it again or unpublish it.</p>
     <div v-if="publication" class="mb-page-site__place">
       <v-text-field class="mb-page-site__address" :model-value="publication.url" readonly aria-label="Address on your website" variant="outlined" density="comfortable" hide-details="auto" @focus="$event.target.select()" />
       <div class="mb-page-site__actions">
         <MercbotPill @click="copyAddress"><v-icon icon="$contentCopy" size="16" /> Copy</MercbotPill>
         <MercbotPill :href="publication.url" target="_blank" rel="noopener noreferrer"><v-icon icon="$openInNew" size="16" /> Open</MercbotPill>
         <MercbotPill v-if="canPublish" :aria-disabled="busy ? 'true' : undefined" @click="publish()">Publish again</MercbotPill>
-        <MercbotPill :aria-disabled="busy ? 'true' : undefined" @click="unpublish">Unpublish</MercbotPill>
+        <MercbotPill v-if="canPublish" :aria-disabled="busy ? 'true' : undefined" @click="unpublish">Unpublish</MercbotPill>
       </div>
     </div>
     <p v-if="warning" class="mb-page-site__problem" role="alert">{{ warning }}</p>

@@ -20,6 +20,7 @@ const who = (args) => args.changes?.name || [args.changes?.firstName, args.chang
 const CHANGES = {
   change: {
     reversible: (args) => args.personAsked,
+    named: () => [],
     say: (args) => `change ${who(args)}'s details`,
     run: (app, key, args) => app.updateContact(key, args),
     done: (args) => `Changed ${who(args)}'s details`
@@ -32,14 +33,19 @@ const CHANGES = {
   },
   remove: {
     reversible: (args) => args.personAsked,
+    named: () => [],
     say: (args) => `remove ${who(args)}`,
     run: (app, key, args) => app.deleteContact(key, args),
     done: (args) => `Removed ${who(args)}`
   }
 };
 
+// A change or removal is never the person's own ask by the model's word alone (botTools.js turnSays): `contactId` is what
+// changes, and `contact`, its name for the card, is the model's to write, so the person's words can't be checked against
+// it; it asks on its card unless a rule allows it.
 export const CONTACT_ACTIONS = Object.fromEntries(Object.entries(CHANGES).map(([name, spec]) => [`contact_change.${name}`, {
   reversible: spec.reversible,
+  ...(spec.named ? { named: spec.named } : {}),
   describe: (args) => `${spec.say(args)} in the person's contacts`,
   question: (args) => `Shall I ${spec.say(args)} in your contacts?`,
   async run(context, args) {

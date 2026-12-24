@@ -777,7 +777,7 @@
           "update"
         ]
       },
-      "code": "// Whoever approves a request is its approver: a person moving it to Approved (its status's moves offer it) is named on\n// it, as Approve named them before the moves did. A bot or a job names nobody.\nfunction main(input) {\n  const request = input.record || {};\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  const actor = input.actor || {};\n  if (request.status !== \"Approved\" || was === \"Approved\" || actor.type !== \"person\") return {};\n  return { set: { approver: actor.id } };\n}\n",
+      "code": "// Whoever approves a request is its approver: a person moving it to Approved (its status's moves offer it) is named on\n// it, as Approve named them before the moves did. A bot or a job names nobody, and no save names anyone else: an\n// approver given any other way is put back as it was.\nfunction main(input) {\n  const request = input.record || {};\n  const was = input.previous ? input.previous.status || \"\" : \"\";\n  const actor = input.actor || {};\n  if (request.status === \"Approved\" && was !== \"Approved\" && actor.type === \"person\") return { set: { approver: actor.id } };\n  const had = input.previous ? input.previous.approver ?? null : null;\n  return String(request.approver ?? \"\") === String(had ?? \"\") ? {} : { set: { approver: had } };\n}\n",
       "tests": [
         {
           "name": "a person approving a request is its approver",

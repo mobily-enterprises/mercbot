@@ -2,6 +2,7 @@ import { createTool } from "@jskit-ai/agent/server";
 import { appFor } from "@local/files/office-apps";
 import { z } from "zod";
 import { APPROVAL_OPTIONS } from "./botActions.js";
+import { computerFailure } from "./computerFailures.js";
 import { pictureTold } from "./pictureTold.js";
 import { savedLogin } from "./vaultLogins.js";
 import { vaultRefusal } from "./vaultTools.js";
@@ -54,7 +55,7 @@ const searchResults = (address) => {
   }
 };
 
-/** A step's failure in words for the bot: one still going (inTime) didn't fail, so it isn't said to have. */
+/** A failure in words for the bot: one still going (inTime) didn't fail, so it isn't said to have. */
 const failed = (prefix, error) => (error?.stillGoing ? error.message : `${prefix}: ${error.message}`);
 
 // Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
@@ -162,6 +163,11 @@ export function buildWebTools({
 }) {
   const tools = {};
   /**
+   * A computer step's failure in words for the bot: one still going isn't said to have failed, and a start that failed
+   * is said as the computer tells its people, never in its own error's words (computerFailures.js).
+   */
+  const stepFailed = async (prefix, error) => (error?.stillGoing ? error.message : `${prefix}: ${await computerFailure(computer, computerId, error)}`);
+  /**
    * A page's screenshot under the reply, among the pages it used, captioned with its title: none of a search engine's
    * results, which only led to the pages, nor of one whose screenshot didn't come in time (a heavy page read without it).
    */
@@ -244,7 +250,7 @@ export function buildWebTools({
         ...tabsTold(page.tabs)
       };
     } catch (error) {
-      return (await asked(error)) ?? { error: failed("Couldn't open that page", error) };
+      return (await asked(error)) ?? { error: await stepFailed("Couldn't open that page", error) };
     }
   }
   tools.openWebPage = createTool(
@@ -270,7 +276,7 @@ export function buildWebTools({
         : {};
       return { ...page, ...tabsTold(answered.tabs) };
     } catch (error) {
-      return (await asked(error)) ?? { error: failed(`Couldn't ${action} the tabs`, error) };
+      return (await asked(error)) ?? { error: await stepFailed(`Couldn't ${action} the tabs`, error) };
     }
   }
   tools.browserTabs = createTool(
@@ -362,7 +368,7 @@ export function buildWebTools({
         ...pictureTold(result)
       };
     } catch (error) {
-      return (await asked(error)) ?? { error: failed("That didn't work", error) };
+      return (await asked(error)) ?? { error: await stepFailed("That didn't work", error) };
     }
   }
   tools.useWebPage = createTool(
@@ -407,7 +413,7 @@ export function buildWebTools({
         ...pictureTold(result)
       };
     } catch (error) {
-      return { error: error.message };
+      return { error: await computerFailure(computer, computerId, error) };
     }
   }
   tools.signInWithSavedLogin = createTool(
@@ -467,7 +473,7 @@ export function buildWebTools({
         note: `${path} is open in its app on your screen. Call ask_for_help now so the person can take over and work in it; what they save goes into that file.`
       };
     } catch (error) {
-      return (await asked(error)) ?? { error: failed("Couldn't open it on your screen", error) };
+      return (await asked(error)) ?? { error: await stepFailed("Couldn't open it on your screen", error) };
     }
   }
   tools.openOnScreen = createTool(

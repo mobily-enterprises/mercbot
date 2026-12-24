@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "A staff directory for everyone, with salaries and private details in a table of their own, which everyone in the home sees until an owner or admin makes it private.",
+  "description": "A staff directory for everyone, with salaries and private details in a table of their own, which only the home's owners and admins see unless one of them lets more people in.",
   "uses": [
     "departments"
   ],
@@ -76,6 +76,7 @@
     {
       "key": "staff_private",
       "label": "Staff private details",
+      "access": "managers",
       "fields": [
         {
           "key": "staff",
@@ -325,7 +326,7 @@
           },
           {
             "type": "text",
-            "value": "Everyone in the home sees these until an owner or admin makes them private in App details → Data → Staff private details.",
+            "value": "Only owners and admins see these, unless one of them lets more people in: App details → Data → Staff private details.",
             "size": "body"
           },
           {
@@ -369,7 +370,7 @@
         "content": [
           {
             "type": "text",
-            "value": "Everyone sees salaries and HR notes until an owner or admin makes them private in App details → Data → Staff private details.",
+            "value": "Only owners and admins see salaries and HR notes, unless one of them lets more people in: App details → Data → Staff private details.",
             "size": "body"
           },
           {

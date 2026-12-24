@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createChatSeats } from "../../packages/bots/src/server/chatSeats.js";
+import { ADD_LIMIT } from "../../packages/bots/src/server/records/chatRepository.js";
 import { startBotsService } from "../support/botDoubles.mjs";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedMessage } from "../support/chatFixtures.mjs";
@@ -405,6 +406,27 @@ test("someone typing in a chat: its other people hear it from their ids alone, n
   // Alone in a chat, nobody hears anything.
   await chats.typing(secret.id, true, asAnna);
   assert.deepEqual(heard, [], "nothing told for any refusal, nor in a chat with nobody else");
+});
+
+test("typing in a room the person hasn't joined is refused 403, and nobody hears of it", async (context) => {
+  const { chats, kitchen, heard, asCarla } = await kitchenService(context);
+  heard.length = 0;
+  // Whether she may say it comes first: what she sends with it is never read.
+  for (const typing of [true, "yes", undefined]) {
+    await assert.rejects(chats.typing(kitchen.id, typing, asCarla), { statusCode: 403, code: "bots_chat_join_first", message: "Join the chat first." });
+  }
+  assert.deepEqual(heard, []);
+});
+
+test("someone not in a room who sends too many people is refused 403 join first, not told the limit", async (context) => {
+  const { anna, ben, chats, kitchen, heard, asCarla } = await kitchenService(context);
+  heard.length = 0;
+  const tooMany = Array.from({ length: ADD_LIMIT + 1 }, (_, index) => String(index + 1));
+  await assert.rejects(chats.addMembers(kitchen.id, { people: tooMany }, asCarla),
+    { statusCode: 403, code: "bots_chat_join_first", message: "Join the chat first to add someone to it." });
+  await assert.rejects(chats.addMembers(kitchen.id, { people: tooMany, bots: tooMany }, asCarla), { statusCode: 403, code: "bots_chat_join_first" });
+  assert.deepEqual((await knex("chat_people").where({ conversation_id: kitchen.id }).pluck("user_id")).map(String).sort(), [anna, ben].sort());
+  assert.deepEqual(heard, []);
 });
 
 test("a change of the home's people: who joins is in the everyone chat, pinned first; who leaves is out, their own chats gone", async (context) => {

@@ -283,7 +283,7 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
   }
 
   /**
-   * Some bots forget (O23: a public chat deleted, an operator's safety removal): their digests are emptied
+   * Some bots forget (O23: a public chat deleted, a copy's own removal of a message): their digests are emptied
    * at once, so no turn reads what they held, and each is made again now from the chats themselves. Leaving a chat or
    * archiving it keeps the memory.
    * @param {{ botIds?: string[], chatIds?: string[] }} what the bots, or the chats whose bots forget (read before a

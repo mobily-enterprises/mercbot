@@ -1,6 +1,7 @@
 // A person's approval rules and auto-review (docs/architecture.md §3.7), in each home (D-112). Both tables are the
 // person's own in the home (ownership `workspace_user`): every call reads and writes the caller's rows, in a request
 // the signed-in person's and in a job the person it acts for (forWorkspaceUser).
+import { isId } from "./recordRows.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceHandle} ResourceHandle */
@@ -48,6 +49,16 @@ export function createPolicyRepository({ botPolicies, approvalRules }) {
   }
 
   /**
+   * Whether a rule is one of the person's own: someone else's, or an id that's no rule, is not.
+   * @param {string} ruleId
+   * @param {CallOptions} options
+   */
+  async function hasRule(ruleId, options) {
+    if (!isId(ruleId)) return false;
+    return Boolean(await approvalRules.get(String(ruleId), { fields: ["id"] }, { ...options, missing: "skip" }));
+  }
+
+  /**
    * Changes one of the person's rules; answers whether it was theirs.
    * @param {string} ruleId
    * @param {{ action: string, behaviour: string }} rule
@@ -58,12 +69,13 @@ export function createPolicyRepository({ botPolicies, approvalRules }) {
   }
 
   /**
-   * Deletes one of the person's rules; another person's or a missing one is left alone, as before.
+   * Deletes one of the person's rules; answers whether it was theirs (another person's or a missing one is left alone).
    * @param {string} ruleId
    * @param {CallOptions} options
    */
   async function deleteRule(ruleId, options) {
-    await approvalRules.deleteWhere({ id: String(ruleId) }, { ...options, returning: "none" });
+    if (!isId(ruleId)) return false;
+    return Number(await approvalRules.deleteWhere({ id: String(ruleId) }, { ...options, returning: "count" })) > 0;
   }
 
   return Object.freeze({
@@ -71,6 +83,7 @@ export function createPolicyRepository({ botPolicies, approvalRules }) {
     // readable-check: allow setter-seam - not a slot: saves whether auto-review asks first
     setAutoReview,
     addRule,
+    hasRule,
     updateRule,
     deleteRule
   });

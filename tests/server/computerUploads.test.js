@@ -36,7 +36,7 @@ test("a page is given a copy of one of the chat's files, read by this server, wh
   const inside = await given("7", "/files/chat/Uploads/poster.png");
   await writeFile(path.join(chat, "Uploads", "poster.png"), "changed afterwards");
 
-  assert.match(inside, /^\/io\/uploads\/[0-9a-f]{16}\/poster\.png$/u);
+  assert.match(inside, /^\/io\/upload-[0-9a-f]{16}\/poster\.png$/u);
   assert.equal(await readFile(path.join(io, inside.slice("/io/".length)), "utf8"), "the poster");
 });
 
@@ -58,4 +58,19 @@ test("a link among the chat's files is never given to a page, wherever it leads,
     await assert.rejects(given("7", file), { code }, file);
   }
   assert.deepEqual(await readdir(io), [], "nothing was given to the browser");
+});
+
+// The shared folder is the sandbox's to change as well: code running there (a page that took over the browser) can leave
+// a link in it to a folder of this server's, which the next copy must never be written through.
+test("a link the computer's sandbox left in its shared folder is never written through: the copy goes in a folder of its own", async (context) => {
+  const { given, chat, io } = await chatComputer(context);
+  await writeFile(path.join(chat, "poster.png"), "the poster");
+  const outside = await tempFolder(context, "mb-uploads-outside-");
+  // An absolute link, as the sandbox's /io/uploads made to lead to this server's own folder.
+  await symlink(outside, path.join(io, "uploads"));
+
+  const inside = await given("7", "/files/chat/poster.png");
+
+  assert.deepEqual(await readdir(outside), [], "nothing was written where the link leads");
+  assert.equal(await readFile(path.join(io, inside.slice("/io/".length)), "utf8"), "the poster");
 });

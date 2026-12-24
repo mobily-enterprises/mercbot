@@ -1,5 +1,6 @@
 import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, chunked, everyRow, linkedWhere, linkingOf, listUnlisted, providerProblem, refusalWords, takenUp, whileLinked, whileLinking, why } from "./calendarSync.js";
 import { cleanValueOf } from "./validate.js";
+import { refused } from "./hostRefusal.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
 // (packages/apps/catalog), each contact keeping where it came from (contact_sources), so every app using the home's
@@ -453,7 +454,7 @@ export function createContactsSync({
   async function chooseNewContacts(bookId) {
     const chosen = await rec("list", "address_books", { where: "=new_contacts == params.yes", params: { yes: true }, limit: 100 });
     const book = bookId ? await rec("get", "address_books", String(bookId)) : null;
-    if (bookId && (!book || !LINKED_BOOKS.includes(book.provider))) throw new Error("That address book isn't linked any more, so new contacts can't go to it.");
+    if (bookId && (!book || !LINKED_BOOKS.includes(book.provider))) throw refused("That address book isn't linked any more, so new contacts can't go to it.");
     const leaving = chosen.filter((entry) => String(entry.id) !== String(bookId));
     for (const each of leaving) await rec("update", "address_books", each.id, { new_contacts: false });
     if (!book) return { newContacts: null };

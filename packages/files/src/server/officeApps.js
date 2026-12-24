@@ -1,7 +1,9 @@
 import { execFile, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { DB } from "./fileStore.js";
 import { startMcp } from "./mcpClient.js";
 import { sharedScratch, shellAvailable, toolsDir } from "./gvisor.js";
 import { gvisorProcess } from "./shell.js";
@@ -73,6 +75,28 @@ async function sandboxOutput(env, dirs, argv, { out = null, readOnly = [], timeo
     });
   } finally {
     await box.stop();
+  }
+}
+
+// The most the server reads back of what a sandbox wrote: a page's picture, a record's document, a voice memo (3,000
+// characters spoken take some 10 MB).
+const OUTPUT_BYTES = Object.freeze({ page: 20 * 1024 * 1024, document: 100 * 1024 * 1024, memo: 32 * 1024 * 1024 });
+
+/**
+ * `work` given a path to the file `name` the sandbox wrote in its scratch folder `out`, as this server opened it
+ * (/proc/<pid>/fd/<n>): never through a link at its name (a converter made to leave one by a crafted document would have
+ * the server read its own files for it), never waiting on a pipe, and only a file of at most `most` bytes. Null, with
+ * nothing done, when there's no such file.
+ */
+async function withOutput(out, name, most, work) {
+  const handle = await fs.open(path.join(out, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => null);
+  if (!handle) return null;
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > most) return null;
+    return await work(`/proc/${process.pid}/fd/${handle.fd}`, handle);
+  } finally {
+    await handle.close();
   }
 }
 
@@ -179,6 +203,18 @@ export function createOfficeApps({ store, env }) {
     return checked;
   }
 
+  /**
+   * The path a sandbox reads `virtualPath` at: as it is, but for a record's file in Database files, which the sandbox
+   * may not hold (a table its reader can't read whole, D-130 amended 2026-12-23): that one is opened as the place's
+   * reader may (the store refuses what they can't read) and copied into the scratch folder `out`, its /out.
+   */
+  async function givenIn(place, virtualPath, out) {
+    if (!String(virtualPath).startsWith(`${DB}/`)) return virtualPath;
+    const name = `given${path.extname(virtualPath).toLowerCase()}`;
+    await store.withFile(place, virtualPath, (file) => fs.copyFile(file.real, path.join(out, name)));
+    return `/out/${name}`;
+  }
+
   /** Runs `work` with a scratch folder the sandbox may also write in (its /out), removed afterwards. */
   async function inScratch(prefix, work) {
     const out = await sharedScratch(env, prefix);
@@ -201,7 +237,7 @@ export function createOfficeApps({ store, env }) {
       if (!await available()) throw new Error("The office apps aren't available on this server.");
       const current = running.get(name);
       if (current && !current.stopped) return current;
-      const dirs = await store.prepare(place);
+      const dirs = await store.sandboxFolders(place);
       const box = await gvisorProcess({ runtimeEnv: env, dirs, args: [cli(name), "mcp"], env: ["HOME=/tmp"] });
       const started = startMcp(box.command, box.args, { env: box.env });
       const close = started.close;
@@ -241,7 +277,7 @@ export function createOfficeApps({ store, env }) {
     const ext = path.extname(virtualPath).slice(1).toLowerCase();
     const converter = CONVERTS[ext];
     if ((!converter && ext !== "pdf") || !await available()) return null;
-    const dirs = await store.prepare(place, { reading: true });
+    const dirs = await store.sandboxFolders(place, { reading: true });
     const script = [
       "set -e",
       converter ? `${cli(converter)} convert "$1" /out/file.pdf >/dev/null` : "cp \"$1\" /out/file.pdf",
@@ -250,10 +286,11 @@ export function createOfficeApps({ store, env }) {
         " --out /out/page-$n.png >/dev/null 2>&1; do n=$((n+1)); done"
     ].join("\n");
     return inScratch("mercbot-preview-", async (out) => {
-      await sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "preview", virtualPath], { out, readOnly: READ_ONLY, timeout: 90000 });
+      const source = await givenIn(place, virtualPath, out);
+      await sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "preview", source], { out, readOnly: READ_ONLY, timeout: 90000 });
       const pages = [];
       for (let n = 1; n <= PREVIEW_PAGES; n += 1) {
-        const page = await fs.readFile(path.join(out, `page-${n}.png`)).catch(() => null);
+        const page = await withOutput(out, `page-${n}.png`, OUTPUT_BYTES.page, (_at, handle) => handle.readFile());
         if (!page) break;
         pages.push(page);
       }
@@ -275,9 +312,9 @@ export function createOfficeApps({ store, env }) {
       pdf: `${cli("pdf")} text "$1"`
     }[READS[ext]];
     if (!script || !await available()) return null;
-    const dirs = await store.prepare(place, { reading: true });
-    return inScratch("mercbot-read-", (out) =>
-      sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "read", virtualPath], { out, readOnly: READ_ONLY, timeout: 60000 }));
+    const dirs = await store.sandboxFolders(place, { reading: true });
+    return inScratch("mercbot-read-", async (out) =>
+      sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "read", await givenIn(place, virtualPath, out)], { out, readOnly: READ_ONLY, timeout: 60000 }));
   }
 
   /**
@@ -286,7 +323,7 @@ export function createOfficeApps({ store, env }) {
    */
   async function chartImage(place, chart, virtualPath) {
     if (!await available()) throw new Error("The office apps aren't available on this server.");
-    const dirs = await store.prepare(place);
+    const dirs = await store.sandboxFolders(place);
     const target = await store.resolve(place, virtualPath);
     if (!target) throw new Error("Charts go in /files/chat, /files/bot or /files/shared.");
     // Its folder made through the folders opened and checked (store.openFolder), never where a link swapped in leads.
@@ -305,13 +342,17 @@ export function createOfficeApps({ store, env }) {
    * `target`, a file of this server's: an app's document of a record (D-140). Throws when the apps aren't here.
    */
   async function htmlToPdf(place, html, target) {
-    if (!await available()) throw new Error("Documents can't be made on this server: its office apps aren't installed.");
-    const dirs = await store.prepare(place, { reading: true });
+    // A refusal in words, with its status, so an app's script is told it as it is (the apps' hostRefusal.js).
+    if (!await available()) {
+      throw new AppError(503, "Documents can't be made on this server: its office apps aren't installed.", { code: "files_office_apps_missing" });
+    }
+    const dirs = await store.sandboxFolders(place, { reading: true });
     await inScratch("mercbot-document-", async (out) => {
       await fs.writeFile(path.join(out, "document.html"), html);
       const script = `${cli("word")} convert /out/document.html /out/document.pdf >/dev/null`;
       await sandboxOutput(env, dirs, ["/usr/bin/sh", "-c", script, "document"], { out, readOnly: READ_ONLY, timeout: 90000 });
-      await fs.copyFile(path.join(out, "document.pdf"), target);
+      const made = await withOutput(out, "document.pdf", OUTPUT_BYTES.document, (at) => fs.copyFile(at, target).then(() => true));
+      if (!made) throw new Error("The document couldn't be made.");
     });
   }
 
@@ -322,7 +363,7 @@ export function createOfficeApps({ store, env }) {
   async function voiceMemo(place, text, virtualPath) {
     const piper = path.join(toolsDir(env), "piper");
     if (!existsSync(path.join(piper, "piper")) || !shellAvailable(env)) throw new Error("Voice memos aren't installed on this server.");
-    const dirs = await store.prepare(place);
+    const dirs = await store.sandboxFolders(place);
     const target = await store.resolve(place, virtualPath);
     if (!target) throw new Error("Voice memos go in /files/chat.");
     // Its folder made through the folders opened and checked (store.openFolder), never where a link swapped in leads.
@@ -356,7 +397,10 @@ export function createOfficeApps({ store, env }) {
     } finally {
       await box.stop();
     }
-    const wav = await fs.readFile(target);
+    // Read as opened and checked, never by its path: a bot's command in the chat could have swapped a link in for it while
+    // Piper ran (to the server's own files, or a device that never ends).
+    const { bytes: wav } = await store.readBytes(place, virtualPath, { most: OUTPUT_BYTES.memo });
+    if (!wav || wav.length < 44) throw new Error("The voice memo couldn't be made.");
     const rate = wav.readUInt32LE(24);
     const samples = new Int16Array(wav.buffer, wav.byteOffset + 44, Math.floor((wav.length - 44) / 2));
     const bars = 40;

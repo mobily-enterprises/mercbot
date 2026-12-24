@@ -20,6 +20,8 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/registerRoutes.js`
 - `packages/account/src/server/mediaCheck.js`
 - `packages/account/src/server/publishCheck.js`
+- `packages/account/src/server/workCheck.js`
+- `packages/account/src/server/streamPlaces.js`
 - `packages/account/src/server/vaultEntry.js`
 - `packages/account/src/server/vaultPhoto.js`
 - `packages/account/src/shared/vault.js`
@@ -130,6 +132,22 @@ a refusal `{ ok: false, message }` with its sentence trimmed, or null; what it i
 a throw is the caller's. The refusals are the apps' (`apps/scripts.md`, `apps/layers.md`) and the websites'
 (`websites/websites.md`).
 
+Refusing the work a home's apps start by themselves (D-338, amended 2026-12-23): `@local/account/work-check` gives
+`WorkCheck`, the type of the optional `mercbot.work-check` a copy built on Mercbot may provide (`mayWork({ kind,
+workspaceId, subjectId, userId })`, `kind` one of `WORK_KINDS`: `job`, an app's due job, its script's id and the person
+it runs as; `reminder`, a date field's due reminder, its id and no person; `layer-sync`, a linked calendar's or address
+book's turn, its record id and the person who linked it), and `workGate(check)`, how the apps feature asks it: `{ ok:
+true }` with no check; else anything but `ok: true` is a refusal `{ ok: false, message }`, its sentence trimmed, or
+null, which only a job's run keeps; what it is given is frozen, ids as strings, a missing person null; a kind it doesn't
+know throws, and so does the check, as the caller's own failure. It is asked before the work, so refused work does
+nothing (`apps/scripts.md`, `apps/data.md`, `apps/layers.md`); Mercbot has none, and everything runs.
+
+Live streams one person keeps open (D-15): `@local/account/stream-places` gives `streamPlaces(most)`, a server's own
+count of open server-sent streams by whose they are (`"<home>:<person>"`): asked for a place, it answers a release, or
+null when they have `most` open already; the release gives the place back once, however often it's called. The apps'
+`apps-events` (`apps/views.md`), the bots' `bot-events` and the computer's stream each keep 8 a person in a home on a
+server (429 `apps_events_too_many`, `bots_events_too_many`, `computer_streams_too_many`).
+
 Metering (D-56, D-73): work done for someone runs inside `track({ userId, botId, workspaceId })` from
 `@local/account/meter`. Bots routes, routine runs and computer work forwarded to another server run inside it. Which AI
 path its calls are on (D-73, amended 7 Dec 2026) is named there too, once: `chatId`, `chatKind` (`direct`, `room` or
@@ -163,7 +181,7 @@ nothing; a cut or figureless call is recorded as an estimate from its size (`cal
 it ends, and nothing else the same person or bot does meanwhile: a discussion's cap counts its turns' calls so (D-115).
 A call made outside tracked work belongs to no one: it goes out unrecorded, and each one logs one warning in the
 server's log (`fastify.log`, through `logUntrackedCalls`), `{ event: "ai_call_untracked", caller, kind, provider, work }`
-with the message "An AI call was made outside tracked work, so no home is charged for it.", never what it sent. Work
+with the message "An AI call was made outside tracked work, so no home's usage records it.", never what it sent. Work
 done outside tracked work on purpose runs inside `untracked(caller, work)`, which names its caller and needs one (a
 call no site named logs `unnamed`), so a host can see whether each is legitimate before refusing them (D-73, amended 6
 Dec 2026): `bots.app-button-rules` (an app's button matching the person's approval rules to its change),
@@ -333,9 +351,9 @@ place of the provider's, no balance or billing page, the name "Stand-in model, i
 only under that address and refuses any other before it goes out, and Gemini's layer is called with the layer's
 `baseURL`, so pictures and photos go there too. A screen that lists the kinds can say from `standIn` that the key
 isn't needed. Every
-Preview (`bin/develop.js`) and Test Preview (`tests/support/browserTestServers.mjs`) empties every credential-shaped setting, and every live payment key (`sk_live_…`, `rk_live_…`) whatever its
+Preview (`bin/develop.js`) and Test Preview (`tests/support/browserTestServers.mjs`) empties every credential-shaped setting, and every live payment key whatever its
 name (but a
-payment provider's test-mode key, `sk_test_…` or `rk_test_…`, which can't move money, D-116) and serves
+payment provider's test-mode key, known by its prefix, which can't move money, D-116) and serves
 Mercbot's stand-in model (`tools/standInModel.mjs`, through `tools/previewAi.mjs`, in tools/ so a composition keeps it)
 on a local port and sets it, with each kind's type and no key, so nothing it asks of its AI reaches a provider. A
 Preview gives its AI keys back first (`aiKeysOf`, D-118) and sets `MERCBOT_PREVIEW_AI_KEYS=1`, which only
@@ -373,7 +391,7 @@ The first account-menu line is **Spending**, with this month's figure; its box (
 month, whose figure it is ("Everyone in this home" or "Your bots' work for you") or, in its place, the summary's `note`
 (shown as needing attention when `attention` says so), an item named by the summary's `action` when there is one, and
 See spending. See spending opens Settings → Spending (D-73); the summary's action opens the section a copy names for it
-(`extensions.js` `creditSection`, Spending unless it names another, D-226's 2026-12-07 amendment). On a computer the box opens beside the line under the
+(`extensions.js` `spendingActionSection`, Spending unless it names another, D-226's 2026-12-07 and 2026-12-23 amendments). On a computer the box opens beside the line under the
 pointer, and a click on the line itself opens Settings → Spending, as See spending does. On a phone (under 600px, `usePhone.js`), which has no pointer to hover with, it sits in the menu under the line,
 in the same words; the menu is then as wide as the phone less 16px each side, its own items and the box's 48px tall
 and its words 14px. Help and support's items likewise open beside their line under the pointer on a computer, and on a
@@ -651,6 +669,8 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/vaultKeys.test.js`
 - `tests/server/mediaCheck.test.js`
 - `tests/server/publishCheck.test.js`
+- `tests/server/workCheck.test.js`
+- `tests/server/eventStreams.test.js` (bot and computer streams past the most a server keeps)
 - `tests/server/publicAddresses.test.js`
 - `tests/server/addressRanges.test.js`
 - `tests/client/vaultImport.vitest.js`

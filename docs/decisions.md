@@ -50,10 +50,10 @@ reliable and testable. The model answers only what the person types.
 *Amended by D-12 (2026-10-24): Stagehand launches the Chrome itself on our own Xvfb, rather than attaching to one
 already started.*
 
-For now, use the Chrome that Vibe64 already has on the host; don't download a
+For now, use the Chrome the development server already has; don't download a
 browser. `puppeteer-core` is the dependency (it never downloads one). Chrome is
-found at startup with the glob
-`/opt/vibe64/runtime-packs/playwright/browsers/chromium-*/chrome-linux64/chrome`
+found at startup with a glob over that server's Playwright browsers folder,
+`…/playwright/browsers/chromium-*/chrome-linux64/chrome`
 (never hardcode the version), and `MERCBOT_CHROME` overrides the path so a
 project-owned Chrome can replace it later without code changes. Chrome runs
 headful (`headless: false`) on our own Xvfb display, one per bot computer:
@@ -133,11 +133,14 @@ owner.
 
 Browser profiles no longer stay on one machine: see D-19.
 
-*Still single-server (2026-12-02): a route's rate limit (JSKIT's route `rateLimit`: signing in, and the routes that
-call a paid AI or another service, reading a Vault photo, an account's sign-in, its API credentials and its app's
-users, and this copy's link to a hub) is counted in each server process's memory, so behind a proxy one address gets
-the limit once from every server: ten a minute is ten times the number of servers. To fix: JSKIT counts each route's
-requests in PostgreSQL, shared by every server, a change for JSKIT's owner in the framework.*
+*Shared by every server (amended 2026-12-23; it was single-server on 2026-12-02): a route's rate limit (JSKIT's route
+`rateLimit`: signing in, and the routes that call a paid AI or another service, reading a Vault photo, an account's
+sign-in, its API credentials and its app's users, and this copy's link to a hub) is counted in PostgreSQL, in the
+`http_rate_limits` table every server shares (`@jskit-ai/database-runtime`'s `runtime.http.rate-limits`, which JSKIT's
+`runtime.http` uses whenever it is installed), so behind a proxy one address gets each limit once in all, not once
+from every server, and a restart keeps the count. Until JSKIT shipped it each server counted in its own memory, ten a
+minute being ten times the number of servers. `sharedRouteLimits.integration.test.js` holds it: two servers on one
+database, one address's 600 requests to the framed page's address split between them, the 601st refused 429 on both.*
 
 *Database connections (2026-12-02): each server keeps its own pool of PostgreSQL connections, plus one that listens
 for notices. JSKIT gave Knex no pool size, so every server kept Knex's default (2 open while idle, up to 10), and about
@@ -168,13 +171,20 @@ own copy is one instance (D-81), so `mercbot`'s service sets `fs`, the acknowled
 upgrades keep and backups hold. Mercbot sets no default in its code: a production server without the setting refuses to
 start with JSKIT's words (`productionStart.integration.test.js`).*
 
-*Amended 2026-12-11 (review): the routes whose rate limit each server counts in its own memory are more than "Still
-single-server" above names. Beside signing in and the routes that call a paid AI or another service (which take in
-Check for updates, 1 each 30 seconds, D-248, and the Calendars and Address books parts, 120 a minute), three more have
-one: a chat's typing line (`POST …/chats/:chatId/typing`, 120 a minute), Publish, Has updates' Update and Update all
-(`…/apps/:slug/publish`, `…/apps/:slug/template-update`, `…/apps/template-update-all`, 10 a minute, D-175) and a page's
-sealed frame (`GET /api/pages/*`, 600 a minute, D-74). Each is likewise once per server behind a proxy, and is fixed
-with the rest when JSKIT counts routes' requests in PostgreSQL.*
+*Amended 2026-12-11 (review): the routes with a rate limit are more than the note above names. Beside signing in and
+the routes that call a paid AI or another service (which take in Check for updates, 1 each 30 seconds, D-248, and the
+Calendars and Address books parts, 120 a minute), three more have one: a chat's typing line
+(`POST …/chats/:chatId/typing`, 120 a minute), Publish, Has updates' Update and Update all (`…/apps/:slug/publish`,
+`…/apps/:slug/template-update`, `…/apps/template-update-all`, 10 a minute, D-175) and a page's sealed frame
+(`GET /api/pages/*`, 600 a minute, D-74). They are counted in the same shared table.*
+
+*Amended 2026-12-23 (security pass): a person's live streams are capped on each server, as each holds its own
+connections. One person keeps at most 8 of each kind open in a home on a server: bot-events (`bots_events_too_many`),
+a computer's screen stream (`computer_streams_too_many`) and live table changes (`apps_events_too_many`), each
+counted by `@local/account/stream-places` (`streamPlaces.js`) and freed when the stream closes; one more is 429 with
+its sentence ("You have 8 pages open on this home's chats: close one, then reload this page.") until one of theirs
+closes. Each open page holds one, so 8 is room for many tabs, never for a script opening hundreds. Proved by
+`eventStreams.test.js` and `appsEventsReaders.test.js`.*
 
 ## D-16 — The copy's own keys, no plans (2026-10-25)
 
@@ -432,6 +442,12 @@ Who unlinks (2026-11-11): the person who linked a copy unlinks it from anywhere;
 admins of a home that person is in unlink it from that home; once that person's account is gone,
 the owners and admins of any home. Someone who only made a home of their own can't cut everyone
 else off. Unlinking asks first, and the home's Activity trail records who did it.
+
+*Amended 2026-12-23 (security pass): once the linker's account is gone, whoever runs this copy unlinks it
+(`mercbot.copy-runners`, D-84, who may link it again), never the owners and admins of any home: a person who made a
+home of their own was its owner, and could cut every other home off (`unlinking.js` `mayUnlink`). Proved by
+`connections.integration.test.js` ("once the linker's account is gone, whoever runs this copy may, never another
+home's owner"), seen failing first.*
 
 ## D-33 — Every useful app, in a set order, with a tested badge (2026-10-27)
 
@@ -803,7 +819,7 @@ fruit-like special shape, and every expression that moved the body or closed the
   recalculations' and layouts' seconds (0.3 s in 17 s), no longer on all main-thread time, which is every task's wall
   time and doubled on a machine busy with other runs while the work stayed the same (0.24 s alone, 0.53 s busy, both
   with 0.63 s of renderer CPU and 116 recalculations). The page's own work: 0.09 s on the test machine, 0.10 s on the
-  VPS; 0.56 s with a 20 ms script added to each glance.*
+  development server; 0.56 s with a 20 ms script added to each glance.*
   *Amended 2026-12-08: the rest bound is on the page's own work too (0.01 s in 5 s), for the same reason: a busy test
   machine measured 0.073 s of main-thread time at rest with 0.001 s of the page's own.*
   *Amended 2026-12-23 (the owner): `tests/e2e/idle-cpu.spec.ts` bounds no seconds any more. It holds the counts exactly
@@ -1314,7 +1330,7 @@ DeepInfra too, since people expect to wait. Flex runs every routine.
   app's button task on Together, a goal round on Flex) keep their tools; their tools are ordered so they share their
   route's warm-up through the leader's tools and the command line, all but the turn's own tail (D-274, "Every server,
   every route").*
-- *Amended 2026-12-07 (the owner; online-gap inventory #1): "The Builder's replies" meant its own app work, but the code
+- *Amended 2026-12-07 (the owner): "The Builder's replies" meant its own app work, but the code
   sent every chat turn the Builder took on `build` (DeepInfra Standard, which no warm-up keeps and no other bot
   shares): its rooms, a person's chat with an app's bot inside the app (D-147), requests between bots, a button's
   hand-off and the welcome chat with the main bot, which is the Builder until another is chosen. Now only a person's
@@ -1515,6 +1531,20 @@ kept) and `appsTemplateScriptCalls.test.js` (one read whatever the history), eac
 *Amended again 2026-12-12 (the review): a chore's Edit form has no status field, so approving always goes through
 Approve (or Waiting for an OK's tick), which makes the next chore. An Edit that set Approved made none. Proved by
 `appsChoresTemplate.integration.test.js` (the Edit form's Save leaves the status as it was), seen to fail first.*
+
+*Amended 2026-12-23 (security pass, the apps' question 5; the person chose the recommended answer): where an approved
+post goes is part of what a person approved. A bot's change to a channel's handle, profile address, how to reach it, who
+posts, brand or kind sends the channel's posts that are Queued or Typed in back to Draft, for a person to approve again
+(the Publishing desk's watching job `posts_reapproved_on_channel_change`, told who changed it by `byKind`, D-140 amended
+2026-12-23); a person's change, or a script's, leaves them. The job runs from the watches loop, so a post can still go
+out in the moment before it does. Proved by `appsTemplateAccess.integration.test.js`, seen to fail first.*
+
+*Amended again 2026-12-23 (security pass, the apps' question 4; the person chose the recommended answer): that moment
+is closed. The same bot's change ticks the channel's Posts to approve again (`reapproving`, the Publishing desk's rule
+`channel_reapproval`), and `due_now` hands out none of the channel's approved posts while it's ticked; the watching job
+clears it once it has sent them back to Draft, so a person's approval after that counts. A run that can't finish leaves
+it ticked, and the posts out of `due_now`. Proved by `appsTemplateAccess.integration.test.js` and the template's own
+tests, seen to fail first.*
 
 ## D-67 — Every app moves to visitor access; Overview narrows it (2026-11-08)
 
@@ -1804,14 +1834,14 @@ them. Pictures, Computer time and Commands stay their own lines. Proved by `test
 
 *Amended 2026-12-06 (the owner): an AI call made outside tracked work charges no home, and goes out as before, but each
 one logs one warning in the server's log, structured, `{ event: "ai_call_untracked", caller, kind, provider, work }`
-with the message "An AI call was made outside tracked work, so no home is charged for it.", and nothing it sent, no key
+with the message "An AI call was made outside tracked work, so no home's usage records it.", and nothing it sent, no key
 and nothing of a person's, so a host can see whether any is legitimate before refusing them. The caller is the name the
 call site gives (`untracked(caller, work)` in `meter.js`, which refuses work without one); a call no site named logs
 `unnamed`. The sites today are an app's button matching the person's approval rules (`bots.app-button-rules`), a
 copy's `bots.answerOnce` asked outside tracked work (`bots.answer-once`) and the template check's AI players
 (`tests.template-check-players`). Proved by `tests/server/meter.test.js`, seen failing first.*
 
-*Amended 2026-12-07 (the owner; online-gap inventory #8): an app's button matching the person's approval rules is
+*Amended 2026-12-07 (the owner): an app's button matching the person's approval rules is
 tracked work now, for the home and the person who pressed, purpose `button_rules` (`appConnected.js`); it is no longer
 an untracked site, which leaves `bots.answer-once` and `tests.template-check-players`. Proved by
 `appConnected.test.js`, seen failing first.*
@@ -1920,6 +1950,38 @@ The answers to `docs/pages-design.md`, all as recommended. They amend D-40 and D
 - Every save, change with a command and restore is a version (`page_versions`), with Restore, as views
   have. A standalone `.html` copy carries the page's files inside it; there's no PDF (the person prints the
   copy). Old Markdown pages keep working as they are.
+
+*Amended 2026-12-23 (security pass): **a frame's token lasts an hour, renewed by each frame the viewer asks for.** It
+lasted 12 hours and named no viewer, so someone who left the home, or anyone who saw the address once, kept opening
+that page for up to half a day. Now `GET frame`, which only someone in the page's home may ask for, gives a token good
+for an hour, and each such request gives a new one. Proved by `pages.integration.test.js` "a frame's address names its
+page and holds for an hour, and each frame asked for again holds for another", seen failing first (a token made at
+9:00 held until 21:00).*
+
+*Amended 2026-12-23 (security pass, the owner's choice):* changing what is in a chat from outside its conversation
+needs a seat in it, as writing there does. Pinning or unpinning a Library entry (`POST …/bots/:botId/library/pin`),
+deleting a page from the Library (`DELETE …/bots/:botId/library/pages/:messageId`) and saying an app was published
+from a draft card (`POST …/chats/:chatId/app-published`, D-324) are for one of the chat's people. Someone who reads
+a public room without joining it is refused 403 `bots_chat_join_first`, and nothing changes. A chat they can't open
+is still a 404. Reading a bot's Library is unchanged: anyone who can open the chat its things were made in.
+The same holds for a chat's files and its computer: uploading to the chat's folder, moving, making a folder, ticking
+and deleting there (the Files routes' writes, `files` `registerRoutes.js` `seated`, "Join this room to change its
+files."), Copy to… or Move to… into the chat and Move to… out of it (`fileTransfer.js` `joinFirst`; copying out of a
+room they can open still works), and taking over the chat's computer, pasting into it, opening a file on it and
+handing it back from someone else (`computer` `registerRoutes.js` `seatedPlaceOf`, `seated`, "Join this room to use
+its computer."; whoever has control always hands it back), are refused 403 `bots_chat_join_first` to someone who
+reads the room without joining it; reading and watching are unchanged. Proved by `chatUploads.integration.test.js`,
+`fileTransfer.integration.test.js` and `chatComputers.integration.test.js`.
+
+*Amended 2026-12-23 (security pass, the owner's choice): **a page's links and apps come over its helper's own line.**
+A page's script could take the focus as it loads and send a link or an app while the click in Mercbot that opened the
+page was still active, and Mercbot's window couldn't tell that from a click in the page: a tab or one of the home's
+apps opened unasked. Now the helper, first in the page, hands Mercbot one end of a `MessageChannel` before the page's
+own scripts run, keeping its own copies of what it calls; it says over it each trusted click or key in the page, and
+sends links and apps over it alone. Mercbot takes one line a frame and opens a link or an app only within 5 seconds of
+such a press, with the frame focused and the browser's activation still active. Proved by
+`tests/client/pageFrameSeal.vitest.js` and `tests/e2e/pages.spec.ts` (the probe page takes the focus and asks as it
+loads), each seen failing first.*
 
 ## D-76 — See what is spent (2026-11-12)
 
@@ -2463,7 +2525,7 @@ to the real providers, were refused (401) and fell back or said so, and the brow
   credential (`withoutCredentials`) and runs the same stand-in, so a key in the development settings reaches no
   provider from a Preview. Both files moved to `tools/`, so a composed copy keeps them. `npm run check:templates`
   still runs a test copy on the real AI on purpose, and refuses the stand-in. *Since D-116, a payment provider's
-  test-mode key (`sk_test_…`, `rk_test_…`) is the one credential kept, so payments can be tried in a Preview.*
+  test-mode key, known by its own prefix, is the one credential kept, so payments can be tried in a Preview.*
 
 ## D-84 — A page can be published to the person's own website (2026-11-12)
 
@@ -2502,7 +2564,8 @@ and unpublish. The design is `docs/pages-design.md`, "Publishing to your own web
   naming the address and asking whether the base URL is where the web server serves that place.
 - **Who (D-66):** a page there reaches outside the home as its link does (D-74), so only the home's owners and admins set
   the Website up and publish (403 `websites_manage_forbidden`, refused before anything else is looked at); anyone in the
-  home unpublishes, since narrowing is instant. A person's own copy has one person, who owns it (D-81).
+  home unpublishes, since narrowing is instant. A person's own copy has one person, who owns it (D-81). *Since the
+  amendment of 2026-12-23 below, unpublishing is theirs alone too.*
 - **A folder on this computer is for the people who run the copy (D-61):** Mercbot writes there with the server's own
   rights, so only they (`mercbot.copy-runners`; on a person's own copy, its one person, D-81) choose a folder, refused
   to anyone else before anything about the website is looked at (403 `websites_folder_forbidden`); anyone else's
@@ -2561,6 +2624,13 @@ deleted pages claims no lease, as it runs inside the move and may neither wait n
 while copies come off: each is taken off only while it holds its own publication's marker, and a publish whose page was
 deleted meanwhile finds its publication gone, takes its copy back off and answers 404 `websites_page_not_found`. This
 replaces the FOR UPDATE hold of the amendment above. Tests: `tests/server/websitesPublishFailure.integration.test.js`.*
+
+*Amended 2026-12-23 (the owner's answer to the security pass): unpublishing needs what publishing needs. Anyone in the
+home could take a page off the website, so a member could take down what an owner or admin had chosen to put there,
+though they couldn't put it back. `DELETE …/pages/website` now needs `workspace.settings.update` too and refuses a
+member first (403 `websites_manage_forbidden`, before the bot or the page is looked at); the Share offers Unpublish to
+owners and admins only, and tells a member who can. Tests: `tests/server/websites.test.js`,
+`tests/client/pageWebsiteUnpublish.vitest.js`.*
 
 ## D-85 — A copy built on Mercbot may say where bots' computers run (2026-11-13)
 
@@ -2932,6 +3002,11 @@ it is the home's, not one person's, and what a bot reads depends on who asks.
   feed come next, each as the person's own Sedna user. Sedna has no free-text message search and no thread endpoint,
   and the events feed's order and window aren't documented: the tools sort by time and read at most five pages.
 
+*Amended 2026-12-23: an answer of Sedna's that sends Mercbot elsewhere (a 3xx) is never followed, at its token
+endpoint or its API: it could name any address, this server's own network included, and Sedna answers at its own, so
+a redirect is "Couldn't reach <host>…" (502 `integrations_sedna_unreachable`) and where it pointed is never asked
+(`sednaCredentials.js` send, `redirect: "manual"`). Proved by `sednaRedirects.test.js`, seen failing first.*
+
 ## D-94 — Sedna's writes, as the person's own Sedna user, and routines on its events feed (2026-11-19)
 
 *Amended by D-112 (2026-11-22): Sedna's writes run in any chat, still as the asking person's own Sedna user.*
@@ -3167,6 +3242,21 @@ review's 3.2.2).
   change the account (`accounts.mayChange`: who added it, and the home's owners and admins).
 - A sign-in started before this keeps no cookie's hash and can't be finished; it is started again.
 
+*Amended 2026-12-23 (security pass): **a sign-in link someone sent starts nothing by itself.** `/account/connect`
+began the sign-in as it opened, so a link to it another member sent (their account, in a home both are in) took the
+person who opened it straight to the provider, where signing in would connect their account to the sender's line.
+Now it starts at once only for the sign-in this browser's Mercbot asked for a moment ago (`openSignIn` notes the app,
+home and account in local storage, which a sign-in's own window shares, `signInReturn.js` `rememberSignInAsked`; the
+page takes it once, within two minutes, `takeSignInAsked`). Any other waits on a page saying "Connect <app> account
+<name> in the home “<home>”? Continue only if you started this sign-in yourself." with Cancel and Continue, and a lent
+sign-in (`?lent=`) always waits on Continue. Try again from the page a sign-in ends on asks the same. Proved by
+`tests/client/connectPage.vitest.js` and `tests/client/signInAsked.vitest.js`, seen failing first.*
+
+*Amended 2026-12-23 (security pass): a staging or production server started without `APP_PUBLIC_URL` is not a copy
+reached only on its own machine, though its links fall back to `http://localhost`: it finishes no pasted address
+(`oauth.js` `isLocal`). Proved by `connections.integration.test.js` ("a staging or production server with no public
+address set finishes no pasted address"), seen failing first.*
+
 ## D-98 — Every bot is a template plus its own additions; a template's tag replaces the label (2026-11-20)
 
 *Amended 2026-12-16 (the owner): a bot added from a template a link opens is held to a home template's rules, as a
@@ -3182,10 +3272,8 @@ sentences, before they are shared.*
 gone, but its skills, its chat's summary, the corrected-twice offer and, for a template, its "<job> notes" document in
 the chat's folder (/files/chat; since D-305, the bot's own notes); a changed template's line and greeting go to the direct chat with the bot of the person who changed it.*
 
-*Amended 2026-12-07 (the owner): "a charge of twice that", in the cost of a template draft below, is out of date.
-Prices are a hand-set list a copy keeps, and Mercbot keeps none (D-272); the owner picks numbers about 20% over cost
-(for example the fast AI at $0.36 / $0.0072 / $1.44 per million tokens in, cached and out), and the code never knows a
-markup. The table's figures, at twice the list prices, stay as they were estimated.*
+*Amended 2026-12-07 (the owner): Mercbot keeps no price list (D-272), so the cost of a template draft below is the
+AI provider's list prices alone, what Mercbot records of a call when its provider reports no figure of its own.*
 
 *Amended by D-323 (2026-12-20): Mercbot's library is Mercbot's templates and the gallery your home's templates;
 "Library" is only a bot card's tab.*
@@ -3385,17 +3473,17 @@ message 134, a bot's 9,741 with Pantry as its template and a 1,500-character sum
 of additions folded in, and a change's 8,193 with Pantry as the draft (sizes of 2026-12-22, after D-305; the table's
 token counts, worked out from the sizes before it, are within 2% of these). With an answer
 of about 1,600 tokens (a whole template), at the Premium AI provider's list prices
-(`packages/account/src/server/providers`: $0.30 per million tokens in, $0.006 cached, $1.20 out) and a charge of twice
-that (*out of date: see the note at the top of D-98*):
+(`packages/account/src/server/providers`: $0.30 per million tokens in, $0.006 cached, $1.20 out):
 
-| Call | Tokens in | Tokens out | Charged at 2× |
+| Call | Tokens in | Tokens out | At list prices |
 | --- | --- | --- | --- |
-| new (a sentence) | ~2,690 | ~1,600 | ~$0.005 |
-| change (the draft and the request; the system prompt cached) | ~2,650 cached + ~2,050 | ~1,600 | ~$0.005 |
-| from a bot (its template, summary and routines) | ~5,010 | ~1,600 | ~$0.007 |
-| from a bot, 20,000 characters of additions folded in | ~10,020 | ~1,800 | ~$0.010 |
+| new (a sentence) | ~2,690 | ~1,600 | ~$0.0027 |
+| change (the draft and the request; the system prompt cached) | ~2,650 cached + ~2,050 | ~1,600 | ~$0.0026 |
+| from a bot (its template, summary and routines) | ~5,010 | ~1,600 | ~$0.0034 |
+| from a bot, 20,000 characters of additions folded in | ~10,020 | ~1,800 | ~$0.0052 |
 
-So a draft costs about half a cent to a cent a call, before tax, and a retried answer the same again. These are
+So a draft costs about a quarter to half a cent a call at the provider's list prices, and a retried answer the same
+again. These are
 list-price estimates from sizes: test hosts answer with the stand-in model, so a home's first real draft, in
 Spending, gives the exact figure.
 
@@ -4171,8 +4259,8 @@ together.*
 The owner's decisions of 21 November, in the owner's words where there are some:
 - **Brave.** "BE BRAVE. This is the time to make big changes. We have no users. This is THE TIME." and "No, we are
   doing this. This is the way to go." Chats are the core of Mercbot.
-- **Version 0, no tech debt.** "No tech debt. NO TECH DEBT… This is version 0." and "There is no real data, no Stripe
-  anything, there is nothing in the DB." So there is no compatibility code, no expand and contract, nothing kept "for
+- **Version 0, no tech debt.** "No tech debt. NO TECH DEBT… This is version 0." and "There is no real data, […]
+  there is nothing in the DB." So there is no compatibility code, no expand and contract, nothing kept "for
   one release": the old shapes are deleted outright, and the one forward migration
   (`20261122120000_chats_core.cjs`) starts by deleting every bot and every chat-bearing row. Homes and people stay.
 - **Bots are members of the home, exactly like people.** "I really want the bots to be the SAME as users. Like the exact
@@ -4348,7 +4436,7 @@ A chat's kind is fixed at creation (Private to Public maybe later). One sidebar 
 pinned first for each person. Personal memories are replaced by B2's home notes and memory, nothing personal kept per person.
 A removed person's Private chats go once no other person is in them. No squash of migrations in B1. Bots joining in
 (D-102, on by default in Shared tabs) are removed and come back per chat in B4, off by default. Leaving or archiving a
-chat leaves what a bot learned; deleting a chat, removing messages or a safety removal forgets it (B2). Requests between
+chat leaves what a bot learned; deleting a chat, removing messages or a copy's own removal of one forgets it (B2). Requests between
 bots work on the brief alone. A person's saved skills are theirs per home; the app actions turned off are the home's.
 When the Builder changes, the new one joins every app chat and the old one stays until removed. Template files carry no
 `changes` entry for this: no bot predates it.
@@ -4459,8 +4547,8 @@ The owner's decisions of 21 November, in the owner's words (the example's names 
   only as long as its write takes.
 - **Forgetting (O23).** Deleting a public chat empties its bots' digests at once, so no turn reads them, and rebuilds
   them from the chats that are left (`rebuild`). Leaving a chat, archiving it or archiving a bot keeps what it
-  remembers, as a person would; an archived bot remembers nothing new until it's back. Removing messages, or an
-  operator's safety removal, calls the same forgetting (`bots.memory.forget`) where it exists; Mercbot has no route
+  remembers, as a person would; an archived bot remembers nothing new until it's back. Removing messages, or a
+  copy's own removal of one, calls the same forgetting (`bots.memory.forget`) where it exists; Mercbot has no route
   that removes a message.
 
 ### What a turn reads, and where
@@ -4726,11 +4814,11 @@ Amends D-83. A Preview and a Test Preview empty every setting shaped like an out
 its payments were off there and couldn't be tried, even with only a test-mode key in the development settings. The
 owner, 22 November: "yes DO keep test keys in a preview, ABSOLUTELY. Otherwise... preview can't work."
 
-Decided: a credential whose **value** marks itself as a payment provider's test mode is kept: Stripe's secret and
-restricted test keys, `sk_test_…` and `rk_test_…`, whatever the setting's name. A test-mode key can't move money: its
-payments are Stripe's sandbox, with test cards only, so keeping it costs nothing and lets a Preview take a payment
+Decided: a credential whose **value** marks itself as a payment provider's test mode is kept: a payment provider's
+secret or restricted test key, by the test-mode prefix its keys start with (`keys.js`), whatever the setting's name. A
+test-mode key can't move money: its payments are the provider's sandbox, with test cards only, so keeping it costs nothing and lets a Preview take a payment
 end to end.
-- **Every other credential is still emptied**, as D-83 says: a live payment key (`sk_live_…`, `rk_live_…`), which
+- **Every other credential is still emptied**, as D-83 says: a live payment key (the provider's live prefix), which
   would take real money, the AI keys, sign-in and connection apps' keys, the files bucket's and the rest. Only a value
   that starts with a test-mode prefix counts; one that merely contains it, or another provider's test prefix, doesn't.
 - **AI is unchanged:** every kind of AI is still the stand-in model in a Preview and a Test Preview (`startPreviewAi`
@@ -5008,7 +5096,7 @@ Decided:
 
 ## D-125 — Opening a faded room joins it; Leave room in the header (2026-11-23)
 
-Amends D-112 and D-117. On the hosted copy two people were in a home: one wrote in a public room, the other had it open
+Amends D-112 and D-117. The owner saw two people in a home: one wrote in a public room, the other had it open
 and saw the message only after a reload. The live news itself worked: a chat's news (`messages`, bots' `working`) goes
 only to its people, and the reader had never joined the room, so it was faded for them. The owner, 23 November: "a room
 can appear faded or not. If it's faded, it means the user isn't subscribed, and they shouldn't get anything", then
@@ -5089,7 +5177,7 @@ Decided:
   from the servers' addresses (scanning, scraping, bulk downloads). A command a bot was talked into can now send a
   chat's files to any public address in one step, as the browser could more slowly; the standing rule never to run
   commands copied from emails, web pages or files stays.
-- **Proof:** `tests/server/toolbox/commandInternet.toolbox.js` (real gVisor, under a TMPDIR as long as Production's: a stand-in
+- **Proof:** `tests/server/toolbox/commandInternet.toolbox.js` (real gVisor, under a TMPDIR as long as a deployed server's: a stand-in
   page by Python and Node, https by Node, plain TCP, the refusals, the mail ports, git clone over https and a git@
   address, an npm install gone by the next command, the session's commands and the person's shell),
   `tests/server/commandInternetWords.test.js`, `tests/server/gateway.test.js`, `tests/server/toolbox/shell.toolbox.js`,
@@ -5169,6 +5257,15 @@ the database), and a gateway that dies keeps its unused share until the day ends
 `internetLimits.integration.test.js` "two commands at once use exactly the home's day between them, however late
 their counts are written", seen failing first (2,097,152 + 2,097,152 bytes against a 3 MB day, with the counts'
 writes held until both downloads ended), and the two commands one after another, which now use the day exactly.*
+
+*Amended 2026-12-23 (security pass): a gateway the database can't give a share lets through one share of its own at
+most, not one with every failed take. Each failed take had given it another 64 MB that no day counted, so while the
+database refused, a command's internet had no home limit at all. Now, past its one own share, a gateway whose take
+fails again refuses new connections (503) and ends its open ones, after the bot receives what was counted, with
+"Mercbot can't count this home's internet right now. Try again in a few minutes." (`uncountedMessage`). This replaces "a gateway never refuses for the
+database" above. A failed write of what was let through still never refuses: those bytes were taken from a share
+first. Proved by `internetLimits.test.js` "a gateway the database can't give a share lets through one share of its
+own, then refuses, ...", seen failing first (a second own share: the chunk past the first share passed).*
 
 ## D-128 — Bots' commands push to GitHub through the copy's GitHub App (2026-11-23)
 
@@ -5363,6 +5460,24 @@ small and complete; more catalog families and mini apps come in phase 2, and per
   only PNG, JPEG, GIF or WebP, by its bytes. Nobody sets a file by sending a path (`apps_value_file_from_upload`), and a
   draft's practice data takes none. A file or picture field can't be required (`apps_file_required`): its file goes on
   once the record exists.
+  *Amended 2026-12-23 (security pass, the owner's choice): **a record's files are read as the record is.** Every
+  member and bot could list and open any table's files at `/files/db/tables/…`, a private table's (D-138) and every
+  person's personal records' (D-145) too, through the Files routes, Copy to…, a bot's file tools and its commands' and
+  computer's mounts, which the data gate never saw. Now the file store asks the apps' data gate (the files feature's
+  `databaseReads.js`, as the place's reader: the Files routes' caller, a bot's turn as its data tools read, with
+  everyone who can open the chat) before it lists, opens or copies anything there: a table the reader can't read is the
+  gate's 403 `apps_table_private`, another person's record of a personal table a file that isn't there (404
+  `files_file_gone`), and a listing leaves both out. A table's folder, or all of them, is copied whole only when the
+  reader reads every record in it (403 `files_db_not_whole`). A place with no reader reads only the tables everyone in
+  the home reads. Sandboxes (commands, sessions, the office apps, a computer's desktop) hold `/files/db` with each table
+  their reader can't read whole (one they may not read, and every personal table) covered by an empty folder; a folder
+  made without that list gets no Database files at all. The office apps read a record's file the reader may read from a
+  copy, so its person still previews and reads their own. Database files named together are checked once a table
+  for one call of the file store's (`readsOf`), a listing never walks into a table or record its reader can't read,
+  and a folder there whose name no table could have is a file that isn't there, which a sandbox that would have to
+  hide it can't cover, so it gets no Database files at all. The same change asks a seat in a chat for its file writes
+  and for changing its computer (D-74, amended 2026-12-23), and caps each person's live streams (D-15, amended
+  2026-12-23).*
   - People upload in the record dialog and on a live app's forms (`POST …/records/:id/files/:field`, with the files'
     size limit and picture and video check, D-90).
   - Bots use `data_attach_file` with one of their files; in a private chat never one really in the chat's own folder,
@@ -5483,6 +5598,12 @@ so that work was answered, not done, and its start listed every key as missing t
 *Amended by D-323 (2026-12-20): a chat's details and a bot's card show their recurring tasks with Settings' own row and
 actions (Undo after a pause included), each linking to the list filtered to them; the list takes a chat filter
 (`&taskChat=<id>`) beside the bot's.*
+
+*Amended 2026-12-23 (security pass): deleting a routine, for good, is its maker's and the home's owners' and admins'
+alone; anyone else who can open its chat pauses it, and a delete from them is refused (403
+`bots_routine_delete_forbidden`). A pause can be undone and a delete can't, so a member could otherwise end another
+person's routine that runs as them. Every place a routine shows (Settings, a chat's details, a bot's card) offers
+Delete only where the server says the person may (`can.delete`, a chat's routines' `canDelete`). Watches are unchanged.*
 
 A home's recurring work was spread out: routines in each chat's details and on each bot's card, watches on the bot that
 runs them, apps' jobs in each app's Logic tab and the Apps home's Scripts tab, and nothing said what any of them cost.
@@ -5627,6 +5748,13 @@ less from the other app." (`MercbotAppDevice.vue`; any other reason gets the exi
 the address's own text). Shares from other sites are still taken: the person still chooses the chat and sends. Proved
 by `tests/server/serviceWorker.test.js` (11 files and 100 MB + 1 byte kept nothing; 10 files still kept) and
 `tests/client/appDeviceShare.vitest.js`.*
+
+*Amended 2026-12-23 (the security pass, recommended answer): **a copy names its own pages outside the app.** The worker
+left `/api`, `/a`, `/p` and a fourth path Mercbot has no pages at to the browser. Now it leaves `/api`, `/a` and `/p`,
+and the first path segments a copy built on Mercbot lists in `src/public/sw-extensions.js` (`otherPages`, empty in
+Mercbot's own, a file the copy replaces whole), which the worker loads after JSKIT's; a list that isn't single path
+segments stops the worker. Every other path is an app page, which falls back to the offline page. Proved by
+`tests/server/serviceWorker.test.js`.*
 
 ## D-134 — A paused watch runs nothing, and its limit counts the tasks it has waiting (2026-11-25)
 
@@ -5857,6 +5985,91 @@ also the people chosen) and to suggest they ask the home's owner (or an admin) f
 for it, and never lists a shared table the home has, closed or not, among those to add. A table only
 someone else in the chat may not read stays unnamed (D-112). Proved by `appsPrivateTables.integration.test.js`.*
 
+*Amended 2026-12-23 (security pass, the apps' and bots' questions; the person chose the recommended answers): a
+template can make a table private as it installs, after all, changing this decision's amendment of 2026-12-02. A
+template's table may say `access: "managers"`: it's made kept to the home's owners and admins, reading and changing,
+before any record is in it, whether the app makes it or one of its bots does first (`registry.createTable`'s `access`,
+`shared/tableAccess.js` `madeAccess`, `templates.js` and `tableCatalog.js`); anything else is refused, 400
+`apps_table_access_invalid`, and a template naming another access fails its checks. Salaries, sick leave, candidates and
+a new starter's details were everyone's in the home until someone thought to close them. Staff records' private details,
+Leave requests (and Leeway's leave balances), the Hiring pipeline's roles and candidates (and Shortlist's) and New starter
+onboarding's starters and steps (and its bot's) are made so; one of the owners or admins lets more people in with Who can
+see it. A table the home already has stays as the home has it: an install or an update never narrows a home's choice, so
+Staff records and Leeway now say who sees them and where that's chosen. A member installing one of these apps can't add
+its sample records there, so they're skipped and counted. And a public app's visitor access lists no private table: the
+save check refuses a table in `public.tables` that not everyone in the home may read ("<Table> is private (only owners
+and admins may see it): a public app's visitors can't reach it. …", `shared/visitorAccess.js`), so "visitors keep to its
+visitor access, private or not" holds only for apps saved before; making a listed table private leaves them as they were
+until their next save. Proved by `appsTemplateAccess.test.js`, `appsTemplateAccess.integration.test.js` and
+`appsStaffTemplate.integration.test.js`, seen to fail first.*
+
+*Amended again 2026-12-23 (security pass; the person chose the recommended answers, one corrected): Leave requests and
+New starter onboarding are the home's again, as they were before the amendment just above: kept to owners and admins, no
+member could ask for time off or tick a step of their own, which is what the apps are for. Their tables (Leave requests;
+Starters and Onboarding steps) and their bots' (Leeway's Leave requests and Leave balances, the onboarding bot's) are
+made everyone's, and the apps' descriptions say everyone in the home sees them until an owner or admin narrows who can
+see them. Staff records' private details and the Hiring pipeline's roles and candidates (and Shortlist's) stay kept to
+owners and admins. An older home's table, made open before its template kept it so, takes the template's access with
+the first update an owner or admin takes, Has updates or the Builder's (`templates.js` `templateAccess`), noted on the
+app among its upgrades as `access:<table>`, so it's done once: a table an owner or admin opens up again afterwards stays
+as they chose, and a member's update narrows nothing. And a public app's visitors reach only a table everyone in the
+home may read, whatever its visitor access lists ("<Table> is private: a public app's visitors can't reach it.", 403
+`apps_table_private`; `shared/tableAccess.js` `allows`, `tableGuard.js`): an app saved before the save check refused a
+private table, or one whose table was made private after, lists it still, and its visitors are refused all the same.
+Proved by `appsTemplateAccess.test.js`, `appsTemplateAccess.integration.test.js` (a member asks for time off and ticks
+their step, and is refused Staff's private details and Hiring), `appsStaffTemplate.integration.test.js` (an owner's
+update narrows, a member's doesn't) and `appsPrivateTables.integration.test.js`, seen to fail first.*
+
+*Amended a third time 2026-12-23 (security pass; the owner chose the recommended fix): a screen's, a button's or a rule's
+script runs as whoever uses it, so it reaches a private table only as far as whoever made it live may too. Any member
+could publish a screen whose script read a table kept to owners and admins and copied it into one everyone reads, which
+ran the first time an owner opened it. Each script made live names who did (`publishedBy` on the live row's
+`createdBy`, `scriptDrafts.js` `publisherOf`): the person publishing or restoring, or the home itself for a ready-made
+app not changed since its template (D-141) and for what Mercbot publishes; one made live before is its app's live
+version's publisher. A run (`ctx.author`, `tableGuard.js`) reaches a private table, to read or change it, only when that
+person may too ("<Table> is private, and this app's script was made live by someone who may not see its records, …",
+403 `apps_table_private`), however the person using it may; links, roll-ups and related records alike. A job keeps its
+own person (D-136, D-145), and a draft's preview, on its practice copy, has no author yet (replaced by the
+fourth amendment below: a draft's preview is bounded by who last saved each script). Personal tables (D-145) are
+unchanged: such a script reaches the person using it's own records. The Builder's script guide says so. Proved by
+`appsPrivateTables.integration.test.js` ("a member's screen script reaches no further than whoever published it…"),
+seen to fail first.*
+
+*Amended a fourth time 2026-12-23 (security pass; the owner approved the recommended answers; changes the amendment just
+above for drafts' previews and personal tables, and D-145):*
+
+- ***A draft's preview is bounded by who last saved each script.** A preview runs scripts nobody published, on the
+  draft's practice copy of the home's records, which its other previewers read too, so a member's draft could copy a
+  table kept to owners and admins into the copy when an owner previewed it. Each saved draft script names who saved it
+  (`savedBy` on its `createdBy`, `scriptDrafts.js` `saverOf`): the person saving it, or the person a Builder saves it
+  for; the home itself for a ready-made app's install or update as its template has it (D-141). In a preview, a draft
+  script reaches a private table only as far as that person may ("<Table> is private, and this draft's script was last
+  saved by someone who may not see its records, so its preview can't see them for anyone: an owner or admin who checks
+  the script can save it again to let it.", 403 `apps_table_private`); a script the draft didn't change is bounded by
+  its publisher, as live. A draft script saved before names its saver if a person saved it, else no one, who reaches no
+  private table. An app's saved tests (D-175) run on a copy of their own, which holds none of the home's records, and
+  are not bounded. Proved by `appsPrivateTables.integration.test.js` ("an owner previewing a member's draft gets
+  nothing of a table the member can't see, nor does the practice copy"), seen to fail first.*
+- ***A member's script that read a personal table changes no shared table in that run** (D-145). A screen's, a
+  button's or a rule's script reads the personal records of whoever uses it, so a member's could copy an owner's own
+  records into a table everyone reads when the owner opened it. Once a run reads a personal table's records
+  (`tableGuard.js`), a change to a shared table in that run is refused when whoever made the script live, or last saved
+  it for a preview, is neither an owner nor an admin ("This app's script read records of <Personal>, which each person
+  keeps to themselves, so it can't change <Shared>, which everyone shares, in the same run: an owner or admin who checks
+  the script can publish the app to let it.", 403 `apps_personal_shared`); a screen's run is all or nothing, so nothing
+  of it stays. It may still change the personal table itself, and an owner's or an admin's script, the home's own and a
+  job (D-145, jobReach) are as before. Proved by `appsPersonalTables.integration.test.js` ("a member's screen script
+  that read a personal table changes no shared table in that run; an owner's does"), seen to fail first.*
+
+*Amended a fifth time 2026-12-23 (security pass review; the owner approved the recommended answer): a public app's
+visitor changes no table only some of the home change. A visitor is no one of the home, so a table everyone reads but
+only owners and admins, or the people chosen, change takes none of their writes, whatever its visitor access lists, as
+a webhook's calls never write to one (D-213): the gate refuses the create or change ("<Table>'s records are changed only
+by owners and admins: a public app's visitors can't change them.", 403 `apps_table_private`; `tableAccess.js` `allows`)
+and keeps nothing of it, while the visitor still reads the table as its visitor access lets them. The save check still
+lists such a table for visitors to read. Proved by `appsPrivateTables.integration.test.js` ("a public app's visitor
+reads a table only some of the home change, and never writes to it"), seen to fail first.*
+
 ## D-139 — Scripts belong to an app's draft (2026-11-27)
 
 *Amended by D-175 (2026-11-30): an app's tests are part of its definition, so Publish copies them, and Publish is
@@ -5958,6 +6171,36 @@ unique fields, one-to-one links included (the record store's key columns): a six
 trigger, and fills every field already unique; one whose live records already share a value stops being unique, with a
 warning naming the home, table, field and value (a practice copy's is left without keys, and mended by resetting it).
 Proved by `tests/server/appsUniqueKeys.integration.test.js` and `tests/server/uniqueFieldKeysMigration.integration.test.js`.*
+
+*Amended 2026-12-23 (security pass, the apps' questions; the person chose the recommended answers): a rule sees whom
+a change is made for. Its `actor` gains `for`, `{ id, name, role }`: the person themselves, the person a bot works for, a
+button's or a job's person; null for a visitor's, or a job whose person left (`scripts.js` `ruleActorOf`, read once a
+save or an import). A rule couldn't tell a member's own bot from another's, so "only owners and admins name someone
+else" would have refused a member's bot too. Study's and Learn to program's `learner_is_its_maker` and Room bookings'
+`booked_by_its_maker` keep a course's Learner (Made for) and a booking's Booked by to the person it's made for, unless
+an owner or admin names someone else or changes whose it is ("A booking is in the name of whoever makes it: only an
+owner or admin of this home books a room for someone else."): the course's lessons and its ready message, and the
+booking, went to whomever the field named. A watching job's changes each say who made them by kind too (`byKind`:
+person, bot, script, visitor or system; `watches.js`). And a script's `docs.*` and `ai.*` calls hand it a refusal only in
+its words: a host's own (`HostRefusal`, `hostRefusal.js`) or the platform's, with its status; any other failure (a
+program's output, a provider's or the database's error, a path on the server) is "the server couldn't do this just now,
+so try again later", the error kept in the server's log, as a record's document that can't be made is "That document
+couldn't be made." unless the office apps say why (`recordFiles.js`). Scripts wrote those errors on records every member
+reads. Proved by `appsTemplateAccess.test.js`, `appsTemplateAccess.integration.test.js` (a member's bot books in its
+person's name) and `appsDocs.integration.test.js`, seen to fail first.*
+
+*Amended again 2026-12-23 (security pass, the apps' question 5; the person chose the recommended answer): every host
+group answers so, not only `docs.*` and `ai.*`. A real run's host calls (`scripts.js` realHost: records, web, connected,
+computer, mail, calendars, address books, layers, webhooks, chat and notify) hand the script a refusal in its words
+(`refused`, a `HostRefusal`, or the platform's with its status), and any other error as "the server couldn't do this
+just now, so try again later", logged; `web.fetch` says its own limits, a private address and a call that took too
+long in words, and a socket's error only so. A calendar's, an address book's, a layer's or a mailbox's problem it
+answers rather than throws is kept the same way (`hostWords`). Proved by `appsHostFailures.integration.test.js` (a
+socket's error on `web.fetch`, a program's on `computer.run`), seen to fail first. The host's own checks of what a call
+asks (`scriptChecks.js`: a `where`, a query's settings, totals' paging, titles) are refusals in their words too
+(`refused`), so "where: params.ids is a list of at most 100 texts…" reaches the script as written; proved by
+`appsScriptRows.integration.test.js` ("a script's params hold a list of at most 100 texts, and say so past it"), seen
+to fail first.*
 
 ## D-141 — A big template catalogue, pictures that fit, and one shared list table (2026-11-28)
 
@@ -6232,6 +6475,43 @@ stays the family's, as a family shares it: its words now say everyone in the hom
 private". Proved by `appsHabitsTemplate`, `appsJobApplicationsTemplate`, `appsFamilyHealthTemplate` and
 `appsCatalog.integration.test.js` and `templateChecks.test.js`, each seen to fail first.*
 
+*Amended 2026-12-23 (security pass; the owner chose the recommended answer): a job works for everyone, and any member
+could publish one, so a member's job could copy every person's records of a personal table into a table everyone reads.
+Now a job reaching a personal table for everyone is the owners' and admins' to publish:*
+
+- *Publishing a draft, or restoring a version, with a new or changed job that reaches a personal table needs an owner
+  or admin; a member's is refused 403 `apps_job_personal` ("Only the home's owners and admins can publish a job that
+  works on everyone's records of a table that is each person's own: Transactions."), and nothing of it goes live. A job
+  as it already runs, and an app not changed from its ready-made template (D-141), pass, as visitor widening does
+  (D-66).*
+- *Which tables a job reaches is read from its code: the table keys it writes in quotes, and the table it watches
+  (`jobReach.js`). At run time a job works for everyone only on those; a personal table whose key its code builds some
+  other way it reaches only as its person (`runsAsUserId`), so a key hidden from the check reaches no one else's
+  records. Every ready-made app's job names its personal tables in quotes.*
+
+*Proved by `appsPersonalTables.integration.test.js` (a member's job copying a personal table into a shared one is
+refused and copies nothing; one building the key reaches only the member's records; an owner's publish of it copies
+everyone's; a member's publish leaving it as it runs goes through), seen to fail first.*
+
+*Amended again 2026-12-23 (by D-138's fourth amendment of that day): a screen's, a button's or a rule's script made live
+by a member, once it read a personal table's records in a run, changes no shared table in that run (403
+`apps_personal_shared`).*
+
+*Amended a third time 2026-12-23 (security pass; the owner chose the recommended answer): nor does such a script send
+what it read out of the home or to someone else in that run. Once a member's script has read a personal table's records
+(`tableGuard.js` `refuseSendingOut`, asked by `scripts.js` `sendingOut` before each host call), `web.fetch`, `ai`, `mail`,
+`connected`, `calendars` and `addressBooks` (whose layers write to Google and Outlook), `computer.run` when the app's
+computer has the internet on (`scriptComputer.js`, after its records' files are read), `notify.email`, and `chat.tell` or
+`notify.member` to anyone but the person using it are refused ("This app's
+script read records of <Personal>, which each person keeps to themselves, so it can't use web.fetch in the same run, which
+could send them on: an owner or admin who checks the script can publish the app to let it.", 403 `apps_personal_out`),
+and nothing reaches the outside. A chat message to the person using it still goes, and a member's script that read no
+personal table, an owner's or an admin's, the home's own and a job (bounded by jobReach) are as before; so is an offline
+program. Webhooks only open addresses for others to call and send nothing, so they are not bounded. The Builder's
+script guide (`scriptWriter.js`) says so. Proved by `appsPersonalTables.integration.test.js` ("a member's button script
+that read a personal table sends nothing out in that run; one that read none, or an owner's, does"), seen to fail
+first.*
+
 ## D-146 — Apps run programs on their bot's computer; Learn to program and Make your own LLM (2026-11-28)
 
 *Amended by D-179 (2026-11-30): Make your own LLM is a ready-made course inside Learn to program, on its own Make an
@@ -6301,6 +6581,19 @@ wall clock), `appsCheck.test.js` (the save check), `appsPersonalTables.integrati
 `appsLlmCourse.toolbox.js` (every lesson's solution passes and its starting code fails, in both languages; a lesson
 checked, a model trained and a chat in both), `appsLearnToProgram.toolbox.js` (a course written, a broken lesson
 fixed before it opens, an answer checked and explained, its quiz) and the template tests.
+
+*Amended 2026-12-23 (the security pass; the owner approved the recommended fix): a learner's answer passes only by the
+checks' own last word, never by the exit code of the process running the learner's code, which that code can end early
+with 0 (`os._exit(0)`, or `process.exit(0)` reached from inside the `vm`). Check my answer (`check`, `llm_check`) writes
+a secret of the run's own (`webhooks.token()`) as `run_mark.txt` beside the answer; the runners (`harness/run.*`,
+`course/check.*`) read and remove it before any of the learner's code runs and print `PASSED <mark>` only once every test
+or check ran and passed, and the script takes a pass only from that line (left out of what the person reads). The
+harnesses also read the lesson's tests before the learner's code runs, and `run.js` keeps the helpers its checks use
+and its tests where the learner's code can't replace them. Code that reaches into the runner's own memory can still
+fake its own lesson's pass, in its own sandbox: no in-process check can stop that. A run with no mark (a lesson's own
+check, D-146's verify) still says it by its exit code. Proved by `appsLearnToProgramHarness.test.js` (an answer that
+ends the checks early with 0 is no pass, in both runners and both languages) and the template tests, each seen to fail
+first.*
 
 ## D-147 — Every app has a bot to talk to, in each person's own chat inside the app (2026-11-28)
 
@@ -6453,6 +6746,14 @@ Tender the quotes and their lines (`quotes`, `quote_lines`, with a price list of
 their lines. So Add bots still offers Quotes and invoices with Tender, and installing the app brings Docket, never a
 second bot. Nothing changes.*
 
+*Amended 2026-12-23 (security pass, the bots' question 1; the person chose the recommended answer): Nest Egg keeps a
+person's own money in tables of its own, each person's own (D-145): My budget categories, My transactions and Savings
+goals (`my_budget_categories`, `my_transactions`, `savings_goals`), and the Budget app's Budget categories and
+Transactions stay the household's, shared by everyone in the home, which it changes only when the person asks about the
+household's budget. When both kept `budget_categories` and `transactions`, whichever a home added first decided whether
+a person's statements were everyone's. Records it kept in the Budget app's tables before stay there. Proved by
+`templateChecks.test.js` (`KEPT_IN`, `ONE_PERSON`).*
+
 ## D-149 — Owners and admins can remove an app, and bring it back as it was (2026-11-28)
 
 *Amended 2026-12-07 (D-35's amendment that day): the pins are the home's, not each person's; a pin of a removed app stays in the home's pins and comes back with it.*
@@ -6590,7 +6891,7 @@ seconds; before, a protocol error). A site that takes the connection and sends n
 site didn't answer within 20 seconds." once its 20 seconds pass on a clock the test moves
 (`tests/server/pageNoAnswerChrome.test.js`, added 2026-12-12, test pass).
 
-*Amended 2026-12-07 (the owner's chat 17 on Production: Chorus opened X's sign-in in a new tab and the picture under its
+*Amended 2026-12-07 (the owner's chat: Chorus opened X's sign-in in a new tab and the picture under its
 reply was a plain white box captioned with X's title, while the live view showed the page drawn moments later).* A page
 counts as open, by the rules above, before a site that draws itself with its scripts has drawn anything: it has loaded
 with its network quiet, or its text, still empty, has stayed the same for a second; its picture was taken then, so it
@@ -6697,7 +6998,7 @@ the one; a bot's message never carries it on, and the back-and-forth limit still
 *Amended 2026-12-03 by D-242: over an open chat or page, the shell's invitation is one short bar (the small cloud, the
 title and **Install**), so the conversation keeps the screen; still every visit, with nothing to put it away.*
 
-The owner opened a copy built on Mercbot that has people sign in on a phone, signed out and in an incognito tab, saw
+The owner opened Mercbot on a phone, signed out and in an incognito tab, as someone who signs in would, saw
 nothing about installing, and asked: "On mobile, it should be a big section at the top, regardless of anything:
 something friendly with the mercbot cloud, that invites people to install it". The offer D-133 made was quiet: a
 banner once, 8 seconds in, only in the signed-in shell, gone for good once put away, and **Install app** in the account
@@ -7543,6 +7844,22 @@ the home's live records already keep it; otherwise that rule is left out of that
 (`rulesLeftOut`, in words) and goes on. A repeat refuses nothing, so it always comes. A table the update makes new gets
 every rule, its checks too. A field still never becomes required through an update. Proved by
 `appsTemplateFieldLooks.integration.test.js` and `appsTemplateUpdateRules.integration.test.js`, each seen to fail first.*
+
+*Amended 2026-12-23 (the security pass; the owner approved the recommended fix): a fifth kind of step, `{ clear: { table,
+fields } }`, empties up to 10 named fields of a template's own table on every record, put-away ones too, in one
+statement: a value an earlier version kept that the new one wants nowhere. Each record emptied is in its history as
+those fields emptied, never with what they held, and in the same transaction every earlier entry of the table's history
+that held a value for one of them keeps the change as `[null, null]`, every other field and entry as it was
+(`dataUpgrades.js` clear). It empties only optional fields holding a value of their own (words,
+numbers, dates, choices), never a required, worked-out, file, link or person field, nor a shared table's. The Calendar's
+upgrade `old-calendars-secrets` empties the old Calendar's `cal_calendars` channel token and sync positions, which its
+members, bot and apps could read, once `calendar-layer` moved what is needed. The Builder's app_data_upgrade takes no
+such step. Proved by `appsUpgrades.test.js` (its checks) and `appsCalendarTemplate.integration.test.js` (an old Calendar
+updated, and one that took `calendar-layer` before; "an old Calendar's update blanks its old calendars' channel secrets
+and sync positions in their history, keeping the entries"), each seen to fail first. For the homes that have the three
+fields' old values in their history (`audit_events`) before they take that update, the migration
+`20270228120000_calendar_secrets_out_of_history.cjs` blanks them there once, in every home's `cal_calendars` table, the
+same way. Proved by `calendarSecretsHistoryMigration.integration.test.js`, seen to fail first.*
 
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
 
@@ -8919,7 +9236,7 @@ CPUs for an idle browser is insanity.
   to step, while screenshot medians stayed within 0.6 s. The first step with a wake over 30 s was 12 (30.6 s); at 11 a
   wake took 23.9 s, screenshots 0.3 s at the median, and memory was half the machine's. So such a machine holds 11
   awake computers where it held 3, set as its `MERCBOT_MAX_COMPUTERS`; the default for a person's own server stays 3.
-- **gVisor's KVM platform** (D-49) isn't the answer for a hosted machine: a computer in use took less CPU under it on
+- **gVisor's KVM platform** (D-49) isn't the answer on a rented virtual machine: a computer in use took less CPU under it on
   bare metal, but in a virtual machine it needs nested virtualization, which gVisor's guidance calls not recommended for
   production, and it opens the host's KVM to a sandbox that escapes gVisor's own kernel. It stays a per-server setting
   for a bare-metal machine.
@@ -9833,6 +10150,12 @@ after 3 tries says "Another reply is reading this person's recent mail just now:
 recent mail at once, as on two servers, hand each new message once"; "two first asks at once make the person's place
 once, and the second reads on from it"), seen failing first.*
 
+*Amended 2026-12-23 (security pass): a claim keeps only the call's own person's place on that account. The claim's
+write was compared by the row's id and time alone, so an `after` naming another person's place, or one on another
+account, overwrote it; now it also holds the account and the person (`feedPositions.js` `onlyIf`). Proved by
+`sednaRecentOnce.integration.test.js` ("a claim on another person's place in the feed, or another account's, keeps
+nothing and leaves that place as it was"), seen failing first.*
+
 ## D-226 — A copy built on Mercbot can add actions to a message, a person and a page (2026-12-03)
 
 Mercbot already lets a copy built on it add to its screens (`src/components/mercbot/extensions.js`): Settings sections,
@@ -9859,9 +10182,15 @@ with `visible` (`settingsSections`) was only in Settings' own list: `openSetting
 the search palette took only sections for everyone. Now each opens it when its `visible()` (asked as Settings asks it,
 once, by `useShellDialogs.js`; the palette asks the first time it opens) answers yes, and All settings, as for a section
 Settings hasn't got, when it answers no or fails; Mercbot's own sections open as before, asking nothing. **The account
-menu's credit action names its section:** `creditSection` (default `"usage"`) is the section the Spending box opens for
+menu's own action names its section:** `creditSection` (default `"usage"`) is the section the Spending box opens for
 the action a copy names in the month's summary; See spending always opens Spending. Proved by
 `tests/client/settingsVisibleSections.vitest.js` and `tests/client/accountMenuCreditAction.vitest.js`.*
+
+*Amended 2026-12-23 (the security pass, recommended answer): **the seam is `spendingActionSection`.** `creditSection`
+named one kind of copy's action, not what the seam does, which is open the section for the Spending box's action,
+whatever a copy calls it. Renamed in one change; a copy's `extensions.js` still naming `creditSection` stops the
+account menu with "extensions.js names creditSection, which is now spendingActionSection: rename it there", so it is
+renamed, never silently ignored. Proved by `tests/client/accountMenuSpendingAction.vitest.js`.*
 
 ## D-227 — A person can block someone in their home (2026-12-03)
 
@@ -10825,6 +11154,16 @@ one made, read in once, the other told why) and `tests/client/appAddressBooks.vi
 address included (`mercbot.publish-check`): 403 `apps_layer_hook_refused`, "This calendar isn't taking notices.", the
 calendar's turn left where it was.*
 
+*Amended 2026-12-23 (security pass): a calendar's notices are limited, and bring its turn forward at most once a
+minute. Anyone with the address could send any number, and each wrote now() to the turn, so a burst of notices before
+and after a sync made as many syncs against the provider. `POST /api/hooks/layers/:token` now takes 120 a minute from
+one client address (JSKIT's route `rateLimit`, shared by every server, D-15); a notice brings a link's turn forward only
+while its turn hasn't come and its last turn was a minute ago or more (`layerSchedule.js` `notice`, `platformTables.js`
+`turnForwardable`, on the database's clock), and is still taken (202) otherwise; a sealed address whose calendar is on
+no schedule any more is 404 `apps_layer_hook_missing` ("There is no calendar at this address."), as an address the
+server didn't seal is. Proved by `appsLayerSchedule.integration.test.js` and `appsMemberRoutes.test.js` (the
+route's limit).*
+
 ## D-255 — Bots work with the home's layers; Planner links calendars from the chat (2026-12-04)
 *The calendars plan's item 5 and item 11 (bots prefer the layers): a bot should use a linked calendar's events and
 contacts as the home's records, and a person should be able to link a calendar by asking, as easily as by picking.*
@@ -11476,6 +11815,12 @@ address, written with its last slash or without", "finding whether other account
 workspace reads that workspace's accounts alone, at 5 other accounts as at 500", "a change in Connect apps answers the
 apps without the person's private skills, and reads none; the list's own read carries them"), each seen failing first.
 
+*Amended 2026-12-23 (security pass): an app each person reaches at their own address (`mcp.address`) never signs in
+with this copy's own registered app from Env: its sign-in server is theirs, and would be handed the copy's client
+secret. Without self-registration there, it is "doesn't let Mercbot register itself" (409
+`integrations_connector_unregistered`, `connector.js` `register`). Proved by `connector.integration.test.js` ("an app
+each person reaches at their own address never signs in with this copy's own registered app"), seen failing first.*
+
 ## D-266 — A copy built on Mercbot can add https origins to the content policy's scripts and frames (2026-12-06)
 *Builds on D-87.*
 
@@ -11498,11 +11843,11 @@ service let in (the owner, 6 Dec). It gets one seam for that.
 
 Proved by `tests/server/contentPolicy.test.js`, seen failing first.
 
-*Amended 2026-12-07 (a copy's card payments):* a copy may also name `contentPolicy.connectSources`, https origins its pages' scripts call (Stripe.js calls `https://api.stripe.com`), added to connect-src beside 'self'; the same checks refuse anything else, naming the setting. A copy that leaves either list out gets none (`withContentSources`).
+*Amended 2026-12-07 (scripts that call a service):* a copy may also name `contentPolicy.connectSources`, https origins its pages' scripts call (such as a service's own script calling its API's origin), added to connect-src beside 'self'; the same checks refuse anything else, naming the setting. A copy that leaves either list out gets none (`withContentSources`).
 
 ## D-267 — A copy built on Mercbot may refuse what a home publishes beyond itself (2026-12-06)
-*Asked by a copy built on Mercbot (Q-SX3, the owner's approval): a home its host took down still took app webhooks and published
-pages to its website. Mercbot gets one neutral seam for it, like the picture check (D-90); the host decides why. It
+*The owner's approval: a copy built on Mercbot that takes a home down must be able to stop its app webhooks and its
+published pages. Mercbot gets one neutral seam for it, like the picture check (D-90); the host decides why. It
 amends D-84, D-213, D-246 and D-254, which say so.*
 
 - **The seam:** an optional capability, `mercbot.publish-check` (`PublishCheck` in
@@ -11511,7 +11856,7 @@ amends D-84, D-213, D-246 and D-254, which say so.*
   about (`subjectId`: the app's id, the calendar record's id, or the page's bot's id), a published page's `path` (else
   null) and the person (`userId`, null for a call from another service). It answers `{ ok: true }` to let it through;
   anything else refuses it, with `message`, when given, the sentence a person publishing sees in place of Mercbot's.
-  A throw is the server's own failure (500, and a sender tries again). This is the split plan's seam S7, kinds as here.
+  A throw is the server's own failure (500, and a sender tries again).
 - **Asked before the work, so a refusal does and keeps nothing:** an app's webhook (D-213), after its address is found:
   403 `apps_webhook_refused`, "This webhook isn't taking calls.", nothing recorded; a linked calendar's notice (D-254):
   403 `apps_layer_hook_refused`, "This calendar isn't taking notices.", its turn left where it was; Microsoft's check of
@@ -11522,7 +11867,7 @@ amends D-84, D-213, D-246 and D-254, which say so.*
   where the person pressed Publish. Unpublishing is never refused: taking a page off only narrows.
 - **Without the seam** nothing is asked and everything goes through as before; Mercbot itself has none.
 - Making an app public (D-66) and serving what is already public are not asked here: the host's own visitor routes
-  refuse those (the split plan's S7 names making an app public too, a later step if the host needs it).
+  refuse those (this seam may name making an app public too, a later step if a host needs it).
 
 Proved by `appsPublishCheck.integration.test.js` (the apps feature started with a check refusing one home: its webhook
 call and Microsoft's check refused 403 with nothing kept, its notice refused with its turn unchanged, the other home's
@@ -11532,7 +11877,7 @@ made or changed, the website's copy unchanged, the other home publishes, unpubli
 seen failing first.
 
 ## D-268 — A server can listen on a Unix socket, and then binds no TCP port (2026-12-06)
-*Asked by a copy built on Mercbot, with the owner's yes (6 Dec 2026): some hosts let a service bind only its own port, and a
+*The owner's yes (6 Dec 2026): some hosts let a service bind only its own port, and a
 fixed 3001 also collides on shared machines. With such a host, whatever is in front keeps `PORT` and forwards to a
 socket. It amends D-65 and D-81, which say so.*
 
@@ -11571,17 +11916,17 @@ socket. It amends D-65 and D-81, which say so.*
 - *Amended 2026-12-08, a check's failure looked into (E46):* the key swap has no window in which a read or save fails,
   so it is unchanged. A home's files are a working copy on this server's disk (D-91: no FUSE mount), which the swap
   never touches; its storage is reached through `entry.socket`, the old rclone's until the new one answers `rc/noop`,
-  and the old one is stopped only once the calls under way on its socket have ended. The failure on test machine
-  v64tests-1 (check 985fbf81, 7 Dec: `second.txt` ENOENT right after "couldn't be handed its new key … Your storage
+  and the old one is stopped only once the calls under way on its socket have ended. The failure on a test machine
+  (check 985fbf81, 7 Dec: `second.txt` ENOENT right after "couldn't be handed its new key … Your storage
   couldn't be opened right now.") was that machine's tidy emptying the run's temporary folder mid-run: two other test
   processes lost `jskit-test-times-*` in the same run, as runs on 7 Dec at 17:02 and 23:56 did, and emptying the
-  test's temporary folders just before the swap reproduces it exactly on the VPS. A server's own temporary folder (its
+  test's temporary folders just before the swap reproduces it exactly on the development server. A server's own temporary folder (its
   rclone sockets) emptied under it would stop its Drive and WebDAV mounts until it restarts; on Debian and Ubuntu `/tmp`
   is emptied only at boot, so it is left as is.
 - *Amended 2026-12-12 (test pass, looked into again):* it no longer happens on the test machines. Each check there now
-  runs with a temporary folder of its own, `/tmp/v64/<run>` (its `TMPDIR`), beside a `<run>.run` link to the run while it
-  lives (`/vibe64/runs/<run>`), and the test files' folders and JSKIT's `jskit-test-times-*` and
-  `jskit-test-databases-*` are inside it (seen on v64tests-1 on 12 Dec while a check ran). None of the test pass's
+  runs with a temporary folder of its own, the run's temporary folder (its `TMPDIR`), beside a link to the run while it
+  lives, and the test files' folders and JSKIT's `jskit-test-times-*` and
+  `jskit-test-databases-*` are inside it (seen on a test machine on 12 Dec while a check ran). None of the test pass's
   checks on 12 Dec (over 300 logs kept) lost a time file: no `jskit-test-times` error in any of them. The per-run folder
   is the host's (Vibe64's), so nothing changes in Mercbot; a server's own temporary folder stays as above.
 - Without `APP_PUBLIC_URL`, links fall back to `http://localhost:<PORT>` (apps' webhooks, connected apps' origin, sign-in
@@ -12404,8 +12749,8 @@ statement), each seen failing first.
   resumes at the same card, which takes the focus back. Not counted: the tour's own card (`data-tour-overlay`), any
   surface marked `data-tour-surface`, and a dialog holding the control the current card points at (so an app's window
   never pauses the steps shown in it; Calendar's own layer isn't modal). Followed by a MutationObserver, taken together
-  once per task, no polling (`tourModals.js`). Seen is still only on finish, skip or Not now, so it shows once. Why: an
-  unfunded home's first top-up dialog in a copy built on Mercbot opened with the what's-new tour fighting its focus
+  once per task, no polling (`tourModals.js`). Seen is still only on finish, skip or Not now, so it shows once. Why: a
+  copy's own dialog on a home's first open (`aria-modal`, its focus trap) had the what's-new tour fighting that focus
   trap; Settings, Add bots and a consent dialog have the same risk. Proved by `appsTourModals.vitest.js`,
   `appsTour.vitest.js` and `appsTourShown.vitest.js` ("under another dialog") and two tests of `apps-tour.spec.ts` at
   390 and 1280 px (red with the rule off: `tour-modal-e2e-red2.log`).
@@ -12498,10 +12843,10 @@ computer's state at all.
 - **One moving part:** Material 3's indeterminate linear indicator, its bar moved by `transform` alone, there only while
   the screen isn't showing, paused while the tab is hidden and still with reduced motion; nothing else moves, and the
   time's ticker runs only while a start is under way and the tab is shown (tests/e2e/idle-cpu.spec.ts).
-- **Slow to connect while Awake** (the owner, Production, 7 Dec: the viewer sat on "Starting the desktop…" with Take
+- **Slow to connect while Awake** (the owner, 7 Dec: the viewer sat on "Starting the desktop…" with Take
   over unavailable while Chat details said Awake, then connected by itself). The live view knew the computer's state only
   from its stream, and threw away its wake's answer, which said "awake"; until the stream spoke it showed an unknown
-  state as "Starting the desktop…". Production's logs (a copy's) show why the stream was silent: JSKIT's
+  state as "Starting the desktop…". The server logs showed why the stream was silent: JSKIT's
   connection tickets live in one process's memory, so a ticket given by one web server was refused by the other (401
   `auth.ticket.invalid`), and JSKIT's reconnect waits 1 s, then 2, 4, 8… up to 30 s, until both requests land on the
   same server. That fix is JSKIT's (reported; its release is taken, no local patch). Here: the view takes its wake's
@@ -12525,9 +12870,9 @@ computer's state at all.
 
 ## D-281 — Refused work may ask one person to do something: a card for them in the chat (the owner, 2026-12-07)
 
-Production, chat 17: every browser step of the bot Chorus was refused with "Agree to how Mercbot uses AI first." (a
-copy's refusal, that copy's consent). The step's tool told the bot only "That didn't work: Agree to how Mercbot uses
-AI first.", the chat showed nothing else, and the person's page never heard of it (its `workRefusals` count only rises
+A copy built on Mercbot can refuse work until a person agrees to something (`refuseWork`, D-73): seen in the owner's
+chat, every browser step of the bot Chorus was refused with "Agree to how Mercbot uses AI first." The step's tool
+told the bot only "That didn't work: Agree to how Mercbot uses AI first.", the chat showed nothing else, and the person's page never heard of it (its `workRefusals` count only rises
 on a refused request of its own), so nobody saw where to agree and the bot guessed. The owner: "this is meant to be
 impossible to happen, but if it did, Mercbot should be able to make the dialog pop up."
 - **The seam is neutral:** `refuseWork(message, { code, notice, ask })` (`@local/account/meter`) may carry
@@ -12929,6 +13274,12 @@ one using another's own key, a person without a match told to connect their own,
 `tests/server/connectorTools.test.js` (a person's own key wins over the home's) and `tests/client/appsCatalogue.vitest.js`
 (the home's key's line, and the choice offered only to owners and admins).
 
+*Amended 2026-12-23 (security pass): a watch is kept with the account's key too, so watching, ending a watch and
+listing them on another person's own key are refused for anyone else's turn, as a call is (403
+`integrations_key_not_theirs`, `connectorAccounts.js` `mayUse`, asked by `integrationsService.js` `keptWatches` before
+anything is kept), and nothing is sent to the app. Proved by `connectorKeys.integration.test.js` ("nobody watches,
+ends or lists the watches of another person's own key"), seen failing first.*
+
 ## D-291 — Hand-offs keep a thread per chat, and a bot brought in reads from its first hand-off (the owner, 2026-12-08)
 *Amends D-112's brief-only rule for requests between bots, and D-117's 30-message window, only for the asked bot's own
 hand-offs from the same chat. D-113's one-way glass is unchanged: nothing crosses chats.*
@@ -13234,8 +13585,7 @@ own GitHub key (a copy never holds one) and that only the app's design goes, nev
   logged in, then it should have fewer checks"): a copy with no provider of its own uses Mercbot's sender
   (`proposalSender.js`), which posts `{ proposal, context }`, without the proposer's email, to `config.appProposals.address`
   (`https://mercbot.ai/api/app-proposals`, the BotApps proposals service's; a copy sets another or `null` to switch proposing off). A copy's
-  own provider wins: the proposals service's own homes, signed in there, are filed directly with fewer checks, while its public address
-  checks anonymous copies harder. Only production sends (`appEnvironment`); development, staging and test log the
+  own `mercbot.app-proposals` provider wins over that sender, and checks a proposal its own way. Only production sends (`appEnvironment`); development, staging and test log the
   proposal and answer `{ logged: true }`, which writes no Activity entry and which the dialog says as "Logged, not sent:
   this copy of Mercbot sends proposals only in production."
 - **The same check at a copy's own address:** `mercbot.apps` `checkTemplate(template)` answers what's wrong with any
@@ -13602,6 +13952,18 @@ theirs) and D-35 and D-183 (bots add and edit records freely).*
 
 *Amended by D-319 (2026-12-21): an account someone else in the home connected follows the usual rules, like one's
 own; asking first is to be its connector's switch.*
+
+*Amended 2026-12-23 (security pass): `personAsked` is the model's claim, and words the bot read in the same turn (an
+email, a page) can make it. Beyond invitations, a share, a forward and a Sedna send or assignment count as the
+person's own ask only when their latest message (or their pick on a card since) names whom each reaches, each address
+or name whole; an action whose arguments name no one the person's words could, or whose name on the card is the
+model's to write (a Drive comment, a Sedna draft's send, a contact's change or removal, and every GitHub change: its
+repository, title and number are the model's), never by the model's word, only on its card (`botTools.js` turnSays,
+`named`). A mailbox draft's send and delete take the draft's own To and Cc as read from the mailbox, never the
+model's, and its send counts as the person's ask only when their words name each of them, as a forward does: a draft
+the bot saved in the same turn can be to anyone (`mailTools.js`). A connected app's action listed in its plugin.json
+`sends` (a comment, an invitation) is asked only on its card, whatever the model says (`connectorTools.js`). Proved by
+`personAskedNamed.test.js` and `connectorTools.test.js`, seen failing first.*
 
 The tutorial found three ways round asking first: "delete fridge-note.txt" done by a command ran although the person's
 own Always ask rule said to ask before deleting a file; an invitation went out from a calendar another person in the
@@ -14540,3 +14902,36 @@ Decided:
 Proved by `tests/server/appsHomeCurrency.integration.test.js`, `tests/server/appsMoneyCurrency.test.js`,
 `tests/client/appMoneyCurrency.vitest.js`, `tests/server/appsTryCurrency.integration.test.js` and
 `tests/client/appsDataMoneyCurrency.vitest.js`.
+
+## D-338 — A copy built on Mercbot may refuse the work a home's apps start by themselves (2026-12-23)
+*The owner's approval (security pass, 23 Dec 2026): a copy that stops a person or pauses a home must be able to stop
+its apps' jobs too, which may spend nothing metered and still mail the home's people or call other services. Mercbot
+gets one neutral seam for it, like the publish check (D-267); the host decides why.*
+
+- **The seam:** an optional capability, `mercbot.work-check` (`WorkCheck` in `packages/account/src/server/workCheck.js`,
+  `@local/account/work-check`), which the apps feature reads. `mayWork(item)` gets `kind` (`job`), the home
+  (`workspaceId`), the job's script id (`subjectId`) and the person it runs as (`userId`, null once they left). It
+  answers `{ ok: true }` to let it start; anything else refuses it, with `message`, when given, the sentence its run
+  keeps. A throw is the server's own failure.
+- **Asked before each due job runs** (`scripts.js` `runDue`, after the claim): a refused job does nothing, its slot or
+  its changes pass as claimed, so it runs again only at its next, and its run says why ("Didn't run: <the check's
+  sentence>", else "this home's jobs can't start right now.", `ok` false, `via.refused`), in the app's Logic tab.
+- **Without the seam** nothing is asked and every job runs as before; Mercbot itself has none.
+
+Proved by `appsWorkCheck.integration.test.js` (a refused home's due job adds nothing, its slot passes and its run says
+why; another home's runs) and `workCheck.test.js` (no check allows everything; what the check is given; an answer that
+isn't a yes refuses), each seen failing first.
+
+*Amended 2026-12-23 (security pass; the owner approved the recommended answer): the check is asked about the rest of
+the work a home's apps start by themselves, two kinds more:*
+
+- *`reminder`: a date field's due reminder (D-334, `reminders.js`), before it is sent, as the home (`subjectId` the
+  reminder's id, `userId` null: the home's main bot sends it). A refused one is not sent, and never later: it was
+  claimed as sent.*
+- *`layer-sync`: a linked calendar's or address book's turn on the layers' schedule (D-254, `layerSchedule.js`
+  `runDue`), before it is brought up to date, as the person who linked it (`subjectId` its record id). A refused turn
+  reads and writes nothing, and the link waits for its next turn.*
+
+*Only a job's run keeps the check's sentence. Proved by `appsWorkCheck.integration.test.js` (a refused home's reminder
+isn't sent, nor later, another home's is; a refused home's calendar isn't read at its turn, another home's is) and
+`workCheck.test.js` (the three kinds asked; no other), each seen failing first.*

@@ -2,17 +2,20 @@ import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { CHAT_ARCHIVED } from "@local/files/chat-archived";
 import { appFor } from "@local/files/office-apps";
 import { managesHome } from "@local/account/manages-home";
+import { streamPlaces } from "@local/account/stream-places";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 
 const ID = /^\d+$/u;
 // The computers Settings → Reset starts fresh together: a person alone in dozens of chats doesn't start dozens of
 // computers' work on the servers at once.
 const RESETS_AT_ONCE = 3;
+/** The most computer streams one person keeps open in a home on one server: one a page showing a computer. */
+const STREAMS_MOST = 8;
 
 /**
- * Routes for the chats' computers, one per chat (D-197): /chats/:chatId/computer… is that chat's computer, for anyone
- * who can open the chat; a chat they can't open is a 404. Any server can answer them; computers.js finds the server
- * running the computer (D-15).
+ * Routes for the chats' computers, one per chat (D-197): /chats/:chatId/computer… is that chat's computer, watched by
+ * anyone who can open the chat, and taken over, pasted into or given a file only by one of its people (seatedPlaceOf); a
+ * chat they can't open is a 404. Any server can answer them; computers.js finds the server running the computer (D-15).
  * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} http
  * @param {object} capabilities
  * @param {import("./types.js").Computer} capabilities.computer
@@ -88,6 +91,27 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     return found;
   }
 
+  /**
+   * usablePlaceOf, for what changes what is on the computer (taking it over, pasting, opening a file on it): only by one
+   * of its chat's people (D-74 amended 2026-12-23), so someone reading a public room without joining it is refused 403
+   * bots_chat_join_first, as writing in it is.
+   */
+  async function seatedPlaceOf(request, reply) {
+    const found = await usablePlaceOf(request, reply);
+    return found && (await seated(request, reply, found)) ? found : null;
+  }
+
+  /** Whether the caller is one of `found`'s chat's people, or `also` holds; else false with the 403 join first sent. */
+  async function seated(request, reply, found, also = async () => false) {
+    if ((await chats.isPerson(found.chatId, String(request.user.id), await request.callOptions())) || (await also())) return true;
+    reply.code(403).send({ error: "Join this room to use its computer.", code: "bots_chat_join_first" });
+    return false;
+  }
+
+  // Each person's computer streams open on this server: a few (one a page), and one past STREAMS_MOST is refused until
+  // one of theirs closes.
+  const streamPlace = streamPlaces(STREAMS_MOST);
+
   router.register("GET", `${base}/computer`, home, async function computerStatus(request, reply) {
     const computerId = await computerOf(request, reply);
     if (computerId) reply.send(await computer.status(computerId));
@@ -160,7 +184,7 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
 
   // One of the computer's files opened in its app on its desktop (D-23), for the person to work on in the live view.
   router.register("POST", `${base}/computer/open`, home, async function openFile(request, reply) {
-    const found = await usablePlaceOf(request, reply);
+    const found = await seatedPlaceOf(request, reply);
     const computerId = found?.computerId;
     if (!computerId) return;
     const virtualPath = String(request.body?.path || "");
@@ -193,24 +217,27 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     }
   });
 
-  // Taking over the computer and handing it back (D16): anyone who can open the chat. Each posts its line in the chat
-  // and answers it with who has control now: { messages, control }.
+  // Taking over the computer (D16), by one of the chat's people (seatedPlaceOf), and handing it back, by one of them or
+  // whoever has control (D-74 amended again 2026-12-23), in an archived chat too. Each posts its line in the chat and
+  // answers it with who has control now: { messages, control }.
   router.register("POST", `${base}/computer/take-over`, home, async function takeOver(request, reply) {
-    const found = await usablePlaceOf(request, reply);
+    const found = await seatedPlaceOf(request, reply);
     const computerId = found?.computerId;
     if (!computerId) return;
     await answered(reply, async () => computer.takeOver(computerId, await request.callOptions()));
   });
   router.register("POST", `${base}/computer/hand-back`, home, async function handBack(request, reply) {
-    const computerId = await computerOf(request, reply);
-    if (computerId) await answered(reply, async () => computer.handBack(computerId, await request.callOptions()));
+    const found = await placeOf(request, reply);
+    const inControl = async () => (await computer.status(found.computerId))?.control?.userId === String(request.user.id);
+    if (!found || !(await seated(request, reply, found, inControl))) return;
+    await answered(reply, async () => computer.handBack(found.computerId, await request.callOptions()));
   });
 
   // The person in control pastes text into the computer (D-282): `{ text }` goes into its browser's page that has the
   // focus, exactly; with another window in front the page types it, asking again with `{ text, typed: true }` and only
   // what the keyboard types. Answers { inserted, messages }: the chat's line, which says how many characters, never what.
   router.register("POST", `${base}/computer/paste`, home, async function paste(request, reply) {
-    const found = await usablePlaceOf(request, reply);
+    const found = await seatedPlaceOf(request, reply);
     const computerId = found?.computerId;
     if (!computerId) return;
     const { text, typed } = request.body ?? {};
@@ -260,22 +287,39 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
   router.register("GET", `${base}/computer/stream`, home, async function streamComputer(request, reply) {
     const computerId = await computerOf(request, reply);
     if (!computerId) return;
-    reply.hijack();
-    reply.raw.writeHead(200, {
-      "content-type": "text/event-stream",
-      "cache-control": "no-cache, no-transform",
-      connection: "keep-alive",
-      "x-accel-buffering": "no"
-    });
-    const send = (event, data) => reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    const unsubscribe = computer.subscribe(computerId, send);
-    const keepAlive = setInterval(() => reply.raw.write(": keep-alive\n\n"), 20000);
-    streams.add(reply.raw);
+    const release = streamPlace(`${request.workspace.id}:${request.user.id}`);
+    if (!release) {
+      reply.code(429).send({
+        error: `You have ${STREAMS_MOST} computers' screens open in this home: close one, then reload this page.`,
+        code: "computer_streams_too_many"
+      });
+      return;
+    }
+    let unsubscribe = () => {};
+    let keepAlive = null;
     const stop = () => {
       clearInterval(keepAlive);
       unsubscribe();
       streams.delete(reply.raw);
+      release();
     };
+    const send = (event, data) => reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    // A stream that fails as it starts (its page already gone) gives its place back and holds nothing.
+    try {
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+        "x-accel-buffering": "no"
+      });
+      unsubscribe = computer.subscribe(computerId, send);
+      keepAlive = setInterval(() => reply.raw.write(": keep-alive\n\n"), 20000);
+      streams.add(reply.raw);
+    } catch (error) {
+      stop();
+      throw error;
+    }
     // A page that went while the request was checked has already closed, so the stream stops at once.
     if (request.raw.destroyed) stop();
     else request.raw.on("close", stop);

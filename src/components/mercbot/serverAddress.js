@@ -1,5 +1,6 @@
 import { reactive } from "vue";
-import { serverUrl, signedUrls } from "@jskit-ai/http-web/client";
+import { signedUrls } from "@jskit-ai/http-web/client";
+import { serverUrl } from "./serverUrl.js";
 import { runsInNativeApp } from "./nativeApp.js";
 
 // The address a picture, a sound, a download link or a screenshot takes for one of the server's paths. On the web the

@@ -48,7 +48,8 @@ test("Par Level reads the Suggested reorders once, not once for each item", () =
 
 test("Nest Egg reads a month's transactions whole before adding any, so none goes in twice past a page", () => {
   const words = wordsOf("money-check-in");
-  assert.ok(words.includes("read that month's rows in the Transactions table whole, with data_export"));
+  // Each person's own My transactions table (its rename by the security pass, 2026-12-23).
+  assert.ok(words.includes("read that month's rows in the My transactions table whole, with data_export"));
   assert.ok(words.includes("worked out from the month's rows read whole"), "a month's totals too");
 });
 

@@ -218,7 +218,7 @@ My data marks such a table **Each person's own**. You can't change it into a sha
 
 ## Who can see a table
 
-By default a table is the whole home's: everyone in the home can read and change its records, and so can every bot working for them. A home's owner or admin can make a table private: open it in My data and press **Who can see it**.
+By default a table is the whole home's: everyone in the home can read and change its records, and so can every bot working for them. A home's owner or admin can make a table private: open it in My data and press **Who can see it**. A few ready-made apps make theirs private from the start, kept to the home's owners and admins until one of them lets more people in: Staff records' private details and the Hiring pipeline's roles and candidates. A home that had one of them open before gets it kept so the first time an owner or admin updates the app; if you open it up again afterwards, it stays open.
 
 - **Who can see its records:** everyone in the home, owners and admins only, or owners, admins and people you choose.
 - **Who can change them:** the same choices, never wider than who can see them.
@@ -227,7 +227,7 @@ Someone who can see a table's records but not change them sees its apps without 
 
 A private table shows **Private** next to its name. For anyone not chosen, its records are out of reach everywhere: in apps' screens, My data and its search, export and import, bots (a bot works as the person it's helping), scripts and jobs (a job works as the person who turned it on). A link to one of its records shows only its number, a total worked out from it stays empty, and a list that reads it says it isn't available. Owners and admins can always see and change every table.
 
-Public screens are different: visitors without a Mercbot account only reach what the app's visitor access lists.
+Public screens are different: visitors without a Mercbot account only reach what the app's visitor access lists, and never a private table, even one it listed before the table was made private.
 
 ## Questions
 

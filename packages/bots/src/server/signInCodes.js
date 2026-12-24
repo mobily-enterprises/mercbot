@@ -1,6 +1,7 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { getDomain, getDomainWithoutSuffix } from "tldts";
 import { z } from "zod";
+import { computerFailure } from "./computerFailures.js";
 import { ConnectedAppError, connectedKeys } from "./connectedApps.js";
 import { eventMessage } from "./eventMessage.js";
 import { MAIL } from "./mailTools.js";
@@ -370,7 +371,7 @@ export function buildSignInCodeTools({
           "with fill_sign_in_code, without asking them; opening an address yourself ends that."
       };
     } catch (error) {
-      return { error: `Couldn't open that page: ${error.message}` };
+      return { error: `Couldn't open that page: ${await computerFailure(computer, computerId, error)}` };
     }
   }
 
@@ -429,7 +430,7 @@ export function buildSignInCodeTools({
     try {
       result = await inTime(computer.fill(String(computerId), { site: pageSite, code: found.code, inChain: true }), "Typing in the code");
     } catch (error) {
-      return { error: `The code couldn't be typed in: ${error.message}` };
+      return { error: `The code couldn't be typed in: ${await computerFailure(computer, computerId, error)}` };
     }
     if (result.outsideChain) {
       return { status: "page moved on", note: "The page moved on while the code came, and nothing was typed. Look at the page again." };

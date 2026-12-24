@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import variant from "@jitl/quickjs-wasmfile-release-sync";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { workGate } from "@local/account/work-check";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { isCalculated } from "../shared/calculated.js";
 import { TOTALS_GROUPS } from "../shared/index.js";
@@ -11,7 +12,8 @@ import { LIMITS, MANY_CALLS, createScriptChecks, hostFor, listSize, scriptRecord
 import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
-import { asDrafted, scriptOf } from "./scriptDrafts.js";
+import { asDrafted, publisherOf, savedByOf, saverOf, scriptOf } from "./scriptDrafts.js";
+import { isTestCopy } from "./practice.js";
 import { createScriptRename } from "./scriptRename.js";
 import { remembered } from "./operationMemo.js";
 import { createScriptDocs } from "./scriptDocs.js";
@@ -27,6 +29,9 @@ import { createAppWebhooks } from "./appWebhooks.js";
 import { LAYERS, createScriptLayers } from "./scriptLayers.js";
 import { inOneTransaction } from "./layerAccess.js";
 import { createLayerSchedule } from "./layerSchedule.js";
+import { hostFailure, refused } from "./hostRefusal.js";
+import { actingPerson } from "./tableGuard.js";
+import { reachOf } from "./jobReach.js";
 
 /** The homes a runner made on its own (a test's) knows: none, so no owner; the server's (appsRuntime.js) is given JSKIT's. */
 const NO_OWNERS = Object.freeze({ findById: async () => null });
@@ -66,6 +71,9 @@ const ROUNDS_KEPT = 50;
 const PRUNE_BATCHES = 50;
 // The kinds of script whose run changes records all or nothing, in one transaction (D-140): rules only read.
 const WHOLE_RUNS = new Set(["action", "job", "source"]);
+// The scripts that run as whoever uses them (a screen's, a button's, a rule's) and so reach a private table only as far as
+// whoever made them live may too (D-138, amended 2026-12-23); a job runs as its own person (D-136), a function reads nothing.
+const AUTHORED = new Set(["action", "source", "rule"]);
 
 /** Each script's runs past its newest RUNS_KEPT, in every home, read and deleted DELETE_BATCH at a time. */
 async function pruneRuns(repository, appScriptRuns, options) {
@@ -143,6 +151,27 @@ const reachedBy = (reach) => ({
 const ruleReach = (ctx) => (ctx.practice || ctx.txOptions || ctx.chatReaders || ctx.memo
   ? { practice: ctx.practice, joins: Boolean(ctx.txOptions), chatReaders: ctx.chatReaders, memo: ctx.memo }
   : null);
+
+/**
+ * Who acted, as a rule sees them (D-140, amended 2026-12-23): `whoActed`'s, with `for`, the person the change is made for
+ * ({ id, name, role }): the person themselves, the one a bot helps, a button's or a job's person; null for a visitor's,
+ * or a job whose person left the home. Read once a ctx, however many records an import saves.
+ * @param {(actor: object, options: object) => Promise<object>} whoActed
+ */
+function ruleActorOf(whoActed) {
+  const ruleActors = new WeakMap();
+  const read = async (ctx) => {
+    const actor = await whoActed({ type: "person", ...ctx.actor }, ctx.options);
+    if (actor.type === "person") return { ...actor, for: { id: actor.id, name: actor.name, role: actor.role } };
+    const person = actingPerson(ctx);
+    const found = person ? await whoActed({ type: "person", id: person, name: "" }, ctx.options) : null;
+    return { ...actor, for: found?.role ? { id: found.id, name: found.name, role: found.role } : null };
+  };
+  return (ctx) => {
+    if (!ruleActors.has(ctx)) ruleActors.set(ctx, read(ctx));
+    return ruleActors.get(ctx);
+  };
+}
 
 /**
  * A removed app's jobs start again as it's brought back (D-149), from then on: each timetable's next slot from now, and
@@ -228,13 +257,42 @@ const listed = (row, { slug, name, icon, color, picture }, run, tables) => ({
 function webCallsFor(web, ctx, limits) {
   let calls = 0;
   return async (args) => {
-    if ((calls += 1) > limits.web) throw new Error(`at most ${limits.web} web calls per run`);
+    if ((calls += 1) > limits.web) throw refused(`at most ${limits.web} web calls per run`);
     const answer = await web.fetch(args[0], args[1] || {}, ctx.options, { simulate: Boolean(ctx.practice) });
     if (ctx.practice && answer.simulated) {
       ctx.practice.simulated.push({ web: { method: String(args[1]?.method || "GET").toUpperCase(), url: String(args[0]) }, script: ctx.via.script });
     }
     return answer;
   };
+}
+
+/**
+ * The host groups whose calls take what a script hands them out of the home (sendingOut): the web, the bots' providers,
+ * and the home's connected accounts, directly or through the mail interface and the calendar and contacts layers, which
+ * write to Google and Outlook. A program reaching the internet is asked in scriptComputer.js, which knows the app's
+ * setting; webhooks only open addresses for others to call, sending nothing.
+ */
+const OUTSIDE = Object.freeze({
+  web: "use web.fetch",
+  ai: "use ai",
+  mail: "use mail",
+  connected: "use connected apps",
+  calendars: "use calendars",
+  addressBooks: "use address books"
+});
+
+/**
+ * What a host call would do that sends what a run read out of the home or to someone else, as "use web.fetch", or null:
+ * the outside's groups, a notice or an email, and a chat message to anyone but the run's person. A member's script that
+ * read a personal table may do none of them in that run (D-145, amended 2026-12-23, tableGuard.js refuseSendingOut).
+ */
+function sendingOut(ctx, group, name, args) {
+  if (Object.hasOwn(OUTSIDE, group)) return OUTSIDE[group];
+  const person = actingPerson(ctx);
+  const others = (to) => [to].flat().some((id) => !person || String(id ?? "") !== person);
+  if (group === "chat") return others(args[0]) ? "tell anyone but the person using it" : null;
+  if (group === "notify") return name === "email" ? "send email" : others(args[0]?.to) ? "notify anyone but the person using it" : null;
+  return null;
 }
 
 /** QuickJS, made once, the first time a script is checked or run. */
@@ -248,7 +306,7 @@ function quickjsOnce() {
  * each counts toward its `limits.data`, none is free (D-140); past it, refused.
  */
 const counted = (spent, cost) => {
-  if ((spent.data += cost) > spent.limits.data) throw new Error(`at most ${spent.limits.data} record calls per run`);
+  if ((spent.data += cost) > spent.limits.data) throw refused(`at most ${spent.limits.data} record calls per run`);
   return true;
 };
 // A script's call making or putting away many records (manyRecords.js) counts each of them, as that many calls would.
@@ -262,9 +320,9 @@ const callCost = (name, args) => (MANY_CALLS.has(name) && Array.isArray(args[1])
  */
 async function totalsCall(gate, ctx, spent, table, options) {
   const id = (fieldKey) => table.fields.find((field) => !field.obsolete && field.key === fieldKey)?.id;
-  if (!id(options.groupBy)) throw new Error(`${table.label} has no field "${options.groupBy}" to group by.`);
+  if (!id(options.groupBy)) throw refused(`${table.label} has no field "${options.groupBy}" to group by.`);
   const measureKey = options.sum || options.avg;
-  if (measureKey && !id(measureKey)) throw new Error(`${table.label} has no field "${measureKey}".`);
+  if (measureKey && !id(measureKey)) throw refused(`${table.label} has no field "${measureKey}".`);
   const { all, page } = totalsPaging(options);
   const asked = {
     where: whereFor(table, options.where, options.params),
@@ -358,6 +416,8 @@ const draftedByKey = async (appScripts, appId, options) =>
  *   for `computer.run` (D-146), read at call time (null before it plugs in: refused as on a server without a sandbox)
  * @param {ReturnType<typeof createHomeZone>} [dependencies.homeZone] the home's time zone, which a script's `today()` is
  *   in (the apps runtime's own, so a change counts at once; a test's hand-made scripts get one of their own)
+ * @param {import("@local/account/work-check").WorkCheck | null} [dependencies.workCheck] a copy's check of the work a
+ *   home's apps start by themselves (`mercbot.work-check`, D-338), asked before each due job runs; none runs every one
  */
 export function createScripts({
   resources,
@@ -376,9 +436,10 @@ export function createScripts({
   computer,
   homeZone = createHomeZone({ resources }),
   webhooks = createAppWebhooks({ resources, systemContext, gate, env }),
-  layerSchedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes: NO_OWNERS, homeZone })
+  layerSchedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes: NO_OWNERS, homeZone }),
+  workCheck = null
 }) {
-  const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
+  const { apps: appRows, appVersions, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
   const layers = createScriptLayers({ connectedApps, webhooks, schedule: layerSchedule, homeZone });
   const { whoActed, personOfRun } = createScriptPeople({ roleOf });
@@ -394,6 +455,7 @@ export function createScripts({
   const groupedQueryFor = createGroupedQuery({ apps, appScripts, registry, gate });
   const runTool = createRunTool({ apps, appScripts, runRow });
   const audit = (entry, txOptions) => auditEvents.create(entry, { ...txOptions, returning: "none" });
+  const mayWork = workGate(workCheck);
 
   /** Checks and tests a script without saving it (the coding loop's rounds). */
   async function test(input, options) {
@@ -421,7 +483,9 @@ export function createScripts({
     // Checked side by side: their tests share the pool, which runs as many as it has workers and queues the rest (D-35,
     // amended 2026-12-18).
     const checked = await Promise.all(inputs.map((input) => checkedToSave({ checkScript, runTests }, input, tables, {
-      createdBy: actor, runsAsUserId: input.kind === "job" ? personOf(options) : null, has: drafted.get(String(input?.key)), fromTemplate
+      // Who saved it, or whom a Builder saved it for: a draft's preview runs it as far as they may (D-138, amended 2026-12-23).
+      createdBy: { ...actor, savedBy: saverOf(actor, personOf(options), fromTemplate) },
+      runsAsUserId: input.kind === "job" ? personOf(options) : null, has: drafted.get(String(input?.key)), fromTemplate
     })));
     const answers = checked.map(({ answer }) => answer);
     const saving = checked.filter(({ content }) => content);
@@ -575,6 +639,35 @@ export function createScripts({
   // ---- Running ----
 
   /**
+   * Who made a script live (scriptDrafts.js publisherOf): a person's id, or "home". One made live before that was kept:
+   * its app's live version's publisher, the home for a ready-made app as its template has it; nobody (null) when neither
+   * can be told.
+   */
+  async function publishedByOf(row, options) {
+    const stamped = row.createdBy?.publishedBy;
+    if (stamped) return String(stamped);
+    const fields = ["templateKey", "forkedAt", "liveVersionId"];
+    const app = await appRows.get(String(row.appId), { fields }, passedOn(options)).catch(() => null);
+    if (!app) return null;
+    if (app.templateKey && !app.forkedAt) return "home";
+    const version = app.liveVersionId ? await appVersions.get(String(app.liveVersionId), { fields: ["createdBy"] }, passedOn(options)).catch(() => null) : null;
+    return version?.createdBy ? publisherOf(version.createdBy, app) : null;
+  }
+
+  /**
+   * A screen's, a button's or a rule's run's author (tableGuard.js ctx.author), asked only when it reaches a private
+   * table: who made it live, or for a draft's script in its preview who last saved it (`saved`), `{ person, role, saved }`
+   * (role in the home now, null once they left), or null for the home's own.
+   */
+  const authorOf = (row, options) => async () => {
+    // A draft's script, in its preview, is its last saver's (savedByOf): nobody published it yet.
+    const saved = Boolean(row.draft);
+    const by = saved ? savedByOf(row) : await publishedByOf(row, options);
+    if (by === "home") return null;
+    return { person: by, role: by && roleOf ? await roleOf(by, options) : null, saved };
+  };
+
+  /**
    * The host functions of a real run: the data gate as the script, and allowed web addresses. A run
    * on a draft's practice copy (`ctx.practice`, D-71) reads web addresses but only pretends to send
    * anything that could change something there, as a test copy does (D-69), and notes it for the call.
@@ -595,9 +688,11 @@ export function createScripts({
     const hostWith = (data) => realHost(layerCtx, { ...limits, data }, row);
     const together = (work) => inOneTransaction(gate, layerCtx, work);
     const layerCall = layers.forRun({ ctx, limits, row, hostWith, personOfRun, together });
-    const call = async (group, name, args) => {
+    const answer = async (group, name, args) => {
       const refusal = ctx.readOnly ? readOnlyRefusal(group, name, args) : null;
-      if (refusal) throw new Error(refusal);
+      if (refusal) throw refused(refusal);
+      const out = sendingOut(ctx, group, name, args);
+      if (out) await gate.refuseSendingOut(ctx, out);
       if (group === "route") return counted(spent, 1) && orderStops(args[0]);
       if (group === "connected") return connectedCall(name, args);
       if (group === "ai") return aiCall(name, args);
@@ -618,7 +713,7 @@ export function createScripts({
         const titles = titlesAsked(table, options);
         const sort = String(options.sort || "");
         const sortField = table.fields.find((field) => !field.obsolete && field.key === sort.replace(/^-/u, ""));
-        if (isCalculated(sortField)) throw new Error(`"${sortField.key}" is calculated, so records can't be sorted by it`);
+        if (isCalculated(sortField)) throw refused(`"${sortField.key}" is calculated, so records can't be sorted by it`);
         const size = listSize(options);
         const result = await gate.read(ctx, table.id, {
           where: whereFor(table, options.where, options.params),
@@ -638,9 +733,10 @@ export function createScripts({
       }
       if (name === "markObsolete") return gate.markObsolete(ctx, table.id, String(rest[0])).then(() => ({ id: String(rest[0]), obsolete: true }));
       if (MANY_CALLS.has(name)) return manyCall(gate, ctx, table, name, rest[0]);
-      throw new Error(`records.${name} isn't available here`);
+      throw refused(`records.${name} isn't available here`);
     };
-    return call;
+    // Every group's refusals in their words, anything else one fixed sentence: never a raw error (hostRefusal.js).
+    return (group, name, args) => answer(group, name, args).catch((error) => Promise.reject(hostFailure(group, name, error)));
   }
   // A layer's host as a screen's Calendars or Address books part asks it, as its member (layerParts.js).
   const layerFor = (group, ctx, row) => (name, args) => realHost(ctx, LIMITS.run, row)(group, name, args);
@@ -666,8 +762,13 @@ export function createScripts({
       actor: { type: "script", id: row.id, name: row.key },
       via: { kind: "script", appId: row.appId, scriptId: row.id, script: row.key, trigger: via },
       ...reachedBy(reach),
-      // Private tables as its person (D-138); personal tables, everyone's records, each new one naming whose (D-145).
-      ...(row.kind === "job" ? { person: row.runsAsUserId ?? null, everyone: true } : {})
+      // Private tables as its person (D-138); personal tables, everyone's records, each new one naming whose (D-145): those
+      // its code names, which only an owner or admin publishes (D-145, amended 2026-12-23; jobReach.js).
+      ...(row.kind === "job" ? { person: row.runsAsUserId ?? null, everyone: reachOf(row) } : {}),
+      // A screen's, a button's or a rule's: a private table only as far as whoever made it live may too, whoever runs it
+      // (D-138, amended 2026-12-23). In a draft's preview, a draft script as far as whoever last saved it may; an app's
+      // saved tests run on a copy of their own, which holds none of the home's records.
+      ...(AUTHORED.has(row.kind) && !isTestCopy(reach?.practice) ? { author: authorOf(row, options) } : {})
     };
     const started = Date.now();
     // Its today() is the home's day, whatever started it: a screen, a button, a job or a bot's app_call (D-166, amended),
@@ -783,8 +884,11 @@ export function createScripts({
    */
   const rulesFor = (ctx, table, action) => apps.scriptDrafts.rules(ctx, { kind: "rule", enabled: true, ruleTable: table.id, ruleOn: action, appLive: true });
 
+  const ruleActor = ruleActorOf(whoActed);
+
   async function applyRules(rules, ctx, table, action, values, previous, clean, runs = null) {
     let next = values;
+    const actor = rules.length ? await ruleActor(ctx) : null;
     for (const row of rules) {
       const record = scriptRecord(table, { ...(previous || {}), ...next, id: previous?.id ?? "" });
       const outcome = await execute(
@@ -793,7 +897,7 @@ export function createScripts({
           action,
           record,
           previous: previous ? scriptRecord(table, previous) : null,
-          actor: await whoActed({ type: "person", ...ctx.actor }, ctx.options)
+          actor
         },
         { kind: "rule", table: table.key, by: ctx.via?.kind || null },
         ruleReach(ctx),
@@ -892,6 +996,7 @@ export function createScripts({
         skip: (event) => event.via?.scriptId === row.id,
         keep: 100,
         everyone: true,
+        withKind: true,
         // Its changes are read as its person, as its run is (D-138): none once they left reaches only open tables.
         person: row.runsAsUserId ?? null
       });
@@ -899,13 +1004,29 @@ export function createScripts({
     });
   }
 
-  /** Called by the watches loop: runs the due jobs, each slot or batch once, at most `max`; answers whether it hit `max`. */
+  /**
+   * A due job a copy's check refuses (D-338) does nothing: its slot or its changes pass, as claimed, and its run says why,
+   * in the check's words or Mercbot's. Answers whether it was refused.
+   */
+  async function refusedWork(row, via) {
+    const answer = await mayWork({ kind: "job", workspaceId: row.workspaceId, subjectId: row.id, userId: row.runsAsUserId ?? null });
+    if (answer.ok) return false;
+    const error = `Didn't run: ${answer.message || "this home's jobs can't start right now."}`;
+    await appScriptRuns.create({ scriptId: row.id, ms: 0, calls: 0, ok: false, error, log: null, via: { ...via, refused: true } }, { ...homeOf(row), returning: "none" });
+    return true;
+  }
+
+  /**
+   * Called by the watches loop: runs the due jobs, each slot or batch once, at most `max`; answers whether it hit `max`.
+   * A copy's check is asked before each starts (refusedWork).
+   */
   async function runDue({ matchChanges, max = 20 }) {
     for (let count = 0; count < max; count += 1) {
       const claimed = (await claimTimetable()) || (await claimWatch(matchChanges));
       if (!claimed) return false;
       if (claimed.row) {
-        await execute(claimed.row, claimed.input, { kind: claimed.input.changes ? "watch" : "timetable" }, null, null, homeOf(claimed.row));
+        const via = { kind: claimed.input.changes ? "watch" : "timetable" };
+        if (!(await refusedWork(claimed.row, via))) await execute(claimed.row, claimed.input, via, null, null, homeOf(claimed.row));
       }
     }
     return true;

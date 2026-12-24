@@ -179,11 +179,11 @@ the fixtures' own data makes its own beside them (`tests/support/ownViews.mjs`),
 Preview finds the home as the fixtures made it. A Test Preview clears every
 credential-shaped variable the run or .env holds (`*_API_KEY`, `*_CLIENT_ID`, `*_CLIENT_SECRET`, `*_TOKEN` and the
 like; `testPreviewEnv`, `tests/support/testEnv.mjs`) and the hub address, so no real model, mail or sign-in key reaches
-it; only a payment provider's test-mode key (`sk_test_…`, `rk_test_…`) stays, since it can't move money (D-116). Every
+it; only a payment provider's test-mode key stays, since it can't move money (D-116). Every
 kind of AI is Mercbot's stand-in model (`tools/standInModel.mjs`, D-83), served on a local port, so nothing a Test
 Preview asks of its AI reaches a provider: each kind names its provider, with no key. A Preview (`npm run develop`)
 does the same but keeps its AI keys (D-118): a kind of AI with its key in .env uses its provider, so its bots work for
-real; a kind without one is the stand-in. A test-mode payment key lets payments be tried there. A Test Preview, as
+real; a kind without one is the stand-in. A Test Preview, as
 every process it starts, the fixtures and the client tests, reaches only this machine and the test database: JSKIT's
 test network guard, which `jskit test` and its browser test servers give their processes, refuses any other host,
 naming it (`tests/client/networkGuard.js` for the client tests).

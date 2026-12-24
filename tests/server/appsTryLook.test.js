@@ -272,6 +272,15 @@ test("a Builder's look isn't drawn when who can open its chat can't be told", as
   assert.deepEqual(happened, []);
 });
 
+test("a Builder's look isn't drawn when its gate context can't say who can open its chat at all", async () => {
+  const { drawing, happened } = drawingFor();
+  const withoutReaders = { ...builderCtx(), chatReaders: undefined };
+  for (const ctx of [withoutReaders, builderCtx([])]) {
+    await assert.rejects(drawDraftScreen(drawing, ctx, { slug: "notes", person: "12" }), { statusCode: 403, code: "apps_picture_shared_chat" });
+  }
+  assert.deepEqual(happened, []);
+});
+
 test("a server without a one-off sign-in draws no Builder's look, and says so in words", async () => {
   const { drawing, happened } = drawingFor();
   drawing.signIns = null;

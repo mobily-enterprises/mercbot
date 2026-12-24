@@ -1,5 +1,5 @@
 import { appRequestHeaders, refreshAppCredentials } from "@jskit-ai/http-runtime/client";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import { csrfToken, tokenRefused } from "@/components/mercbot/httpClient.js";
 
 // A file going up as a form (a record's file or picture field, D-130; a public form's, D-140), with the page's CSRF

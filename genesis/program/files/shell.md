@@ -169,16 +169,23 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     changes to the toolbox vanish. It sees a 1 GB scratch `/tmp`, the place's folders at
     `/files/chat`, `/files/bot` and `/files/shared` (read-only where the place only reads them, a Private chat's bot
     and home folders, D13; `readOnly` names more, of "chat", "bot" and "shared"), all mounted `noexec,nosuid,nodev` so nothing in
-    them starts as a program, the Craft apps at `/opt/apps` on PATH, and its gateway's folder at `/gateway`. Its
-    environment is only the listed variables, never the server's.
+    them starts as a program, the Database files read-only at `/files/db` with each table its reader can't read whole
+    (every personal table, and each private table they may not read) covered by an empty folder (`store.sandboxFolders`,
+    `gvisor.js` `databaseMounts`, D-130 amended 2026-12-23: the reader is the bot's turn as its data tools read, with
+    everyone who can open the chat, `files.md`), the Craft apps at `/opt/apps` on PATH, and its gateway's folder at
+    `/gateway`. The computer's session (below) takes its folders the same way, from a place that names no reader
+    (`computers.js` `filePlace`), so it holds only the tables everyone in the home reads. Its environment is only the listed
+    variables, never the server's.
   - **The internet (D-126):** each run has a gateway of its own (`sandboxGateway`, `@local/files/gateway`: the
     computer's and coding runs' gateway, `computer/bot-computer.md`), on a socket in its folder made through the
     folder's open handle, since under a long TMPDIR its path passes the 107 bytes a socket's may have. The script runs
     after the forwarder (`START_FORWARDER`) listens at 127.0.0.1:3128 (at most 5 s), as a bash of its own
     (`WITH_GATEWAY`), and the gateway closes when the run ends. The gateway connects only to public addresses: never
-    loopback, private, link-local (cloud metadata), CGNAT, reserved or multicast ones (IPv6's ::/96 and 6to4's
-    2002::/16 among them, the same list as the server's own requests', D-126 amended 2026-12-06), the server's own, or the mail
-    ports 25, 465, 587 and 2525; through CONNECT, any other port of a public address (a target that isn't `host:port`
+    loopback, private, link-local (cloud metadata), CGNAT, reserved or multicast ones (IPv6's ::/96, 6to4's
+    2002::/16 and the deprecated site-local fec0::/10 among them, the same list as the server's own requests',
+    `@local/account/public-address`, D-126 amended 2026-12-06), the server's own, or the mail
+    ports 25, 465, 587 and 2525; a request whose head passes 64 KB (`HEAD_LIMIT`) is answered 431 and its connection
+    closed, however much the program still sends; through CONNECT, any other port of a public address (a target that isn't `host:port`
     with a port from 1 to 65535 is refused, 400 "Bad CONNECT target."). The environment adds
     `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their lower-case spellings, `NO_PROXY`/`no_proxy`
     (`localhost,127.0.0.1,::1`: the sandbox's own loopback), `NODE_USE_ENV_PROXY=1` (Node's own fetch and http),
@@ -203,8 +210,10 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     while data moves, once 64 MB wait and as it closes (never once a connection), giving back then the share it
     didn't use, and takes the bot's connections from `internet_minutes` 1, 2, 4, 8 then 16 at a time, giving back the
     rest as it closes. A failed read or write is
-    logged and never refuses: a share it couldn't take is its own, never given back, as it was never taken; a failed write is tried again after a pause, 10 s and twice as long each time up to
-    5 min, never at once. Whatever the gateway refused or ended, and why, is a note (the private addresses and
+    logged: the first share it couldn't take is its own, never given back, as it was never taken, and while the
+    database still can't give one past it, new connections are refused (503) and open ones end, saying "Mercbot can't
+    count this home's internet right now" (`uncountedMessage`); a failed write is tried again after a pause, 10 s and
+    twice as long each time up to 5 min, never at once. Whatever the gateway refused or ended, and why, is a note (the private addresses and
     mail ports too), at most ten and then a count: the run's output, and its whole output when kept, end with them,
     after a blank line (`withNotes`). `files.internet.today(options, homeId)` is the home's day for Settings →
     Spending (`GET /api/w/:home/files/internet`, everyone in the home: `MercbotInternetToday.vue` shows the day's use of

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-/** Production's TMPDIR, the server's work folder's: a sandbox's folder under it, and so its gateway's socket, fits 107 bytes. */
+/** A deployed server's long TMPDIR, the server's work folder's: a sandbox's folder under it, and so its gateway's socket, fits 107 bytes. */
 const PRODUCTION_TMPDIR = "/var/lib/mercbot-server-work/tmp";
 
 /**

@@ -44,6 +44,9 @@ import { createWatches } from "./watches.js";
  * @param {import("@local/account/publish-check").PublishCheck | null} dependencies.publishCheck a copy's check of what a
  *   home publishes beyond itself (`mercbot.publish-check`, D-267): asked before an app's webhook takes a call and before a
  *   calendar's notice is taken; none takes every one
+ * @param {import("@local/account/work-check").WorkCheck | null} [dependencies.workCheck] a copy's check of the work a
+ *   home's apps start by themselves (`mercbot.work-check`, D-338): asked before each due job runs, each due reminder is sent
+ *   and each turn of the layers' schedule is taken; none refuses any
  * @param {import("./types.js").AppProposals | null} dependencies.proposals a copy's way of proposing an app to BotApps
  *   (`mercbot.app-proposals`, D-300, else Mercbot's own sender, proposalSender.js); none when the copy's configuration
  *   turns proposing off, which then offers no Propose
@@ -51,7 +54,7 @@ import { createWatches } from "./watches.js";
  *   seal scripts' secret headers (webAccess.js); null without them
  */
 export function createAppsRuntime({
-  resources, systemContext, records, anyapi, notices, env, homes, connected, publishCheck, proposals, sealed
+  resources, systemContext, records, anyapi, notices, env, homes, connected, publishCheck, workCheck = null, proposals, sealed
 }) {
   const repository = createAppsRepository(resources);
   const registry = createRegistry({ resources, anyapi, notices, homes });
@@ -64,7 +67,9 @@ export function createAppsRuntime({
     activeIds: (options) => records.chats.everyoneIn(options),
     names: (ids, options) => records.chats.names(ids, options),
     // Someone's role in the home: whether they may reach a private table (D-138).
-    roleOf: (userId, options) => records.chats.roleIn(userId, options)
+    roleOf: (userId, options) => records.chats.roleIn(userId, options),
+    // The home's owners and admins, in one read: whom a private table's reminder always reaches.
+    managersIn: (options) => records.chats.managersIn(options)
   };
   /** The home's people as a person field's picker lists them, by name. */
   const homePeople = async (options) => {
@@ -128,7 +133,7 @@ export function createAppsRuntime({
   // A copy's check of what a home publishes beyond itself (D-267) is asked before either takes a call or a notice.
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env, publishCheck });
   layerSchedule = createLayerSchedule({
-    resources, gate: layerGate, registry, connected, systemContext, webhooks, homes, homeZone, publishCheck
+    resources, gate: layerGate, registry, connected, systemContext, webhooks, homes, homeZone, publishCheck, workCheck
   });
   scripts = createScripts({
     resources,
@@ -146,11 +151,13 @@ export function createAppsRuntime({
     computer,
     homeZone,
     webhooks,
-    layerSchedule
+    layerSchedule,
+    workCheck
   });
   // Date fields' due reminders (D-334), sent through the apps' sending as notices from the home's main bot.
   const reminders = createReminderSends({
-    appReminders: resources.appReminders, systemContext, registry, anyapi, sending: () => scripts.sending, homeZone
+    appReminders: resources.appReminders, systemContext, registry, anyapi, sending: () => scripts.sending, homeZone,
+    managersIn: people.managersIn, workCheck
   });
   const connectedAccess = createAppConnectedAccess({ resources, apps, connected });
   // The home's connected mailboxes an app's email may go from (D-137), for its owners and admins to choose.

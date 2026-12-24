@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { PROXY_ENV, sandboxGateway } from "@local/files/gateway";
 import {
-  DESKTOP_GRAPHICS, folderMount, runCommand, runsc, sandboxUser, storeMounts, toolboxRoot, toolsDir, writeBundle
+  DESKTOP_GRAPHICS, databaseMounts, folderMount, runCommand, runsc, sandboxUser, storeMounts, toolboxRoot, toolsDir, writeBundle
 } from "@local/files/gvisor";
 import { programEnv } from "./programEnv.js";
 import { quote } from "./shellQuote.js";
@@ -19,6 +19,20 @@ const runscPath = (env) => env.MERCBOT_RUNSC || path.join(toolsDir(env), "bin", 
 // The browser's remote-control port inside the sandbox, where it has a network of its own, so the
 // same number serves every computer and never takes a port of this server.
 const CHROME_DEBUG_PORT = 9222;
+
+/**
+ * The mount of a computer's own display's socket (Xvfb's /tmp/.X11-unix/X<display>, made before its sandbox starts), at
+ * the same path in its sandbox, and of nothing else of that folder: every computer's display is a socket there, and Xvfb
+ * asks a program on the same machine for no key, so a program in one computer's sandbox (a page that broke out of
+ * Chrome, a document an office app opened) given the whole folder could read another chat's screen, another home's
+ * included, and type and click on it. Only read, nothing in it starts, and a host's /tmp may forbid programs (D-86).
+ * None while the display has no socket, or for a display that isn't a display's number: the sandbox has no display then.
+ */
+export function displayMounts(display) {
+  if (!Number.isSafeInteger(display) || display < 0) return [];
+  const socket = `/tmp/.X11-unix/X${display}`;
+  return existsSync(socket) ? [folderMount(socket, socket, { readonly: true, exec: false })] : [];
+}
 
 /** Whether `zone` is a time zone this machine knows by its IANA name ("Europe/Rome"). */
 function knownZone(zone) {
@@ -151,8 +165,7 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
       { destination: "/dev/shm", type: "tmpfs", source: "shm", options: ["size=1g", "mode=1777"] },
       { destination: "/sys", type: "sysfs", source: "sysfs", options: ["nosuid", "noexec", "nodev", "ro"] },
       { destination: "/tmp", type: "tmpfs", source: "tmpfs", options: ["size=2g", "mode=1777"] },
-      // Only the display's socket: nothing there starts, and a host's /tmp may forbid programs (D-86).
-      bind("/tmp/.X11-unix", "/tmp/.X11-unix", { readonly: true, exec: false }),
+      ...displayMounts(display),
       bind(io, "/io"),
       bind(profile, "/profile"),
       ...storeMounts(runtimeEnv),
@@ -162,8 +175,9 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
         ...(folders.chat ? [bind(folders.chat, "/files/chat", { exec: false })] : []),
         ...(folders.bot ? [bind(folders.bot, "/files/bot", { readonly: folders.readOnly?.includes("bot"), exec: false })] : []),
         bind(folders.shared, "/files/shared", { readonly: folders.readOnly?.includes("shared"), exec: false }),
-        // The records' Database files, to read and copy from, never to change (D-130).
-        ...(folders.db ? [bind(folders.db, "/files/db", { readonly: true, exec: false })] : [])
+        // The records' Database files, to read and copy from, never to change (D-130), but the tables the computer's
+        // chat can't read whole (D-130 amended 2026-12-23).
+        ...databaseMounts(folders, (db) => bind(db, "/files/db", { readonly: true, exec: false }))
       ] : []),
       ...(existsSync(apps) ? [bind(apps, "/opt/apps", { readonly: true })] : [])
     ],

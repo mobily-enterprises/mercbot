@@ -54,8 +54,9 @@ test("every apps route needs sign-in, and the live stream of table changes too, 
   const members = new Map([...appsRoutes()].map(([route, { meta }]) => [route, meta]));
   // Another service calls a webhook (D-213): with no session or CSRF token, only POST, its body up to the limit.
   const hook = { auth: "public", csrfProtection: false, bodyLimit: WEBHOOK_BODY_LIMIT + 1024 };
-  // A linked calendar's notices come to the layers' address alike (D-254).
-  const open = [["POST /api/hooks/:token", hook], ["POST /api/hooks/layers/:token", hook]];
+  // A linked calendar's notices come to the layers' address alike (D-254), at most 120 a minute from one client address.
+  const notices = { ...hook, rateLimit: { max: 120, timeWindow: "1 minute" } };
+  const open = [["POST /api/hooks/:token", hook], ["POST /api/hooks/layers/:token", notices]];
   assert.deepEqual([...members].filter(([, options]) => options?.auth !== "required"), open, "every member route needs sign-in");
   assert.deepEqual([...members.keys()].filter((route) => route.includes("/hooks")), ["POST /api/hooks/:token", "POST /api/hooks/layers/:token"]);
   assert.deepEqual(members.get("GET /api/w/:workspaceSlug/apps-events"), { auth: "required", contextPolicy: "required", visibility: "workspace_user" });

@@ -1,6 +1,7 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
 import { homeIdOf } from "./callOptions.js";
 import { keeperChooses, keeperStatus, keeperUnlinks } from "./layerLocks.js";
+import { hostWords, refused } from "./hostRefusal.js";
 
 // The calendar layer for apps' scripts (D-246): `calendars.available()`, `link({ provider, account, id, name, colour })`,
 // `unlink(id)`, `sync(id)`, `newEvents(id)` (the calendar new events go to, D-253), `change(eventId, values)`,
@@ -49,7 +50,7 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZ
       try {
         return await connectedCall("run", [CALENDAR_PROVIDERS[calendar.provider], action, input, calendar.account || ""]);
       } catch (error) {
-        return { error: String(error?.message || error), code: String(error?.code || "") };
+        return { error: hostWords("calendars", action, error), code: String(error?.code || "") };
       }
     };
     const notices = {
@@ -78,8 +79,8 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZ
       }
       if (name === "link") {
         const chosen = first || {};
-        if (!LINKED.includes(chosen.provider)) throw new Error(`a calendar is linked from ${LINKED.join(" or ")}`);
-        if (!chosen.account || !chosen.id) throw new Error("a calendar to link names its account and its id, as calendars.available() gives them");
+        if (!LINKED.includes(chosen.provider)) throw refused(`a calendar is linked from ${LINKED.join(" or ")}`);
+        if (!chosen.account || !chosen.id) throw refused("a calendar to link names its account and its id, as calendars.available() gives them");
         // A calendar whose connector keeps its account for themselves is linked by them alone (scriptConnected.js mayChange).
         await connectedCall("mayChange", [CALENDAR_PROVIDERS[chosen.provider], String(chosen.account)]);
         const me = await personOfRun(ctx, row);
@@ -108,7 +109,7 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZ
         await keeperChooses(await personOfRun(ctx, row), "calendars", records, first ? String(first) : "");
         return layer.chooseNewEvents(first ? String(first) : "");
       }
-      throw new Error(`calendars.${name} isn't available here`);
+      throw refused(`calendars.${name} isn't available here`);
     };
   }
 

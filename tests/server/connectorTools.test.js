@@ -116,6 +116,14 @@ test("an app change the person asked for, and the app marks safe, needs no quest
   assert.equal(reversible({ ...attempted[0][1], personAsked: false }), false, "not asked for");
 });
 
+test("an app change that reaches other people (the app's sends) is never the person's own ask by the model's word", async () => {
+  const { tools, attempted } = standIns();
+  await tools.useConnectedApp.execute({ app: "Tasks", action: "add-comment", input: { text: "Done" }, summary: "comment Done", personAsked: true });
+  const { reversible } = CONNECTOR_ACTIONS.connected_app_change;
+  assert.deepEqual(attempted.map(([id, args]) => [id, args.personAsked, reversible(args)]), [["connected_app_change", false, false]],
+    "marked safe, and still asked on its card");
+});
+
 test("an app change's approval question names the change and the app", () => {
   const change = { pluginId: "tasks", app: "Tasks", action: "delete-task", input: { content: "Buy milk" }, summary: "delete Buy milk", account: "", personAsked: true, destructive: true };
   assert.equal(CONNECTOR_ACTIONS.connected_app_change.question(change), "Shall I delete Buy milk in Tasks?");

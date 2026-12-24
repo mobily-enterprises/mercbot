@@ -87,7 +87,11 @@ them and ported the per-bot computers once (each chat took its bots' browser use
 for anyone who can open the chat; a chat they can't open is 404 `computer_not_found` ("That computer isn't here.").
 `GET …/computer` answers `{ state, url, error, control, signIns, start, off }`; `POST …/wake`, `…/sleep`, `…/ticket`, `…/open`, `…/take-over`,
 `…/hand-back`, `…/paste` and `…/reset`, and `GET …/stream`. A computer's files are its chat's and the home's (`/files/chat`,
-`/files/shared`, `files.store.placeFor` with no bot), and `POST …/computer/open` opens a file from there. `POST
+`/files/shared`, `files.store.placeFor` with no bot), and `POST …/computer/open` opens a file from there. What changes
+what is on the computer, `POST …/open`, `…/take-over`, `…/paste` and `…/hand-back`, is for one of the chat's people
+alone (`seatedPlaceOf`, `seated`, `chats.isPerson`, D-74 amended 2026-12-23), though whoever has control always hands
+it back: someone who reads a public room without joining it is refused 403 `bots_chat_join_first` ("Join this room to
+use its computer."), as writing there is; they still watch it, wake it and turn it off. `POST
 …/computer/reset` starts the chat's computer afresh, its saved browser and sign-ins gone, by the person who started the
 chat or the home's owners and admins. A ticket for a computer that's asleep is 409 `computer_asleep` ("The computer is
 asleep. Wake it to see its screen."), a file no app on the computer opens is 415 `computer_open_unsupported`, an open
@@ -111,8 +115,9 @@ under) and answers the status with nothing woken; a wake without it is a person'
 Its next start from asleep, a person's or its bot's own work, clears it too (`recordState`), and their account going
 does (`ON DELETE SET NULL`). Each answers the status.
 
-**Taking over and handing back** (D16, `computerControl.js`): anyone who can open the chat takes its computer over,
-from its leader or from another person, and anyone who can open it hands it back. Each posts a line in the chat
+**Taking over and handing back** (D16, `computerControl.js`): one of the chat's people takes its computer over, from
+its leader or from another person (403 `bots_chat_join_first` for anyone else, above), and one of them, or whoever
+has control, hands it back. Each posts a line in the chat
 ("<Name> took over the chat's computer.", " from <Other>" when taken from someone; "<Name> handed the chat's computer
 back.", its `computer: { chatId, control }`) and answers `{ messages, control }`; the chat's people hear a `messages`
 and a `computer` event (`{ chatId, control }`) on bot events, on any server. While a person has control the leader's
@@ -199,15 +204,20 @@ display number picked at that moment: `Xvfb :N` (1280×800, no TCP, no shared me
 sandbox** (`desktopSandbox.js`). That sandbox is one gVisor sandbox (`runsc --rootless
 --network=none`, on KVM only with `MERCBOT_GVISOR_PLATFORM=kvm`) holding Chrome and the Craft
 apps:
-- **What it sees:** the toolbox (Chrome for Testing in `/opt/chrome`), the display's socket,
-  the profile at `/profile`, Stagehand's extension, and the chat's folders (`noexec`). On a host whose
+- **What it sees:** the toolbox (Chrome for Testing in `/opt/chrome`), its own display's socket alone
+  (`displayMounts`: `/tmp/.X11-unix/X<display>`, read-only, never the folder holding every computer's display, which
+  Xvfb asks a program on the same machine for no key to reach),
+  the profile at `/profile`, Stagehand's extension, and the chat's folders (`noexec`), from `files.store.sandboxFolders`:
+  the Database files read-only at `/files/db`, each table not everyone in the home reads whole (every personal table,
+  and each private one) covered by an empty folder, as the computer's place names no reader (`desktopSandbox.js`,
+  `@local/files/gvisor` `databaseMounts`, D-130 amended 2026-12-23). On a host whose
   programs come from a read-only Nix store (`MERCBOT_TOOLBOX_STORE`, D-86), the toolbox is links into the store made at
   start (`files/shell.md`), `/opt/chrome/chrome` is the store's Chromium, and the sandbox sees the store read-only at
   its own path; the desktop's own programs (`Xvfb`, `x11vnc`, `openbox`, `tint2`, `hsetroot`, `xterm`) are found on
   `PATH` as anywhere, and the browser's launcher (`chrome.sh` in the server's temporary folder) needs that folder to
   allow programs. The office apps there start through the toolbox's nix-ld (D-89) and draw with the store's Mesa,
   whose manifests are where `VK_ICD_FILENAMES` and `__EGL_VENDOR_LIBRARY_FILENAMES` lead (`DESKTOP_GRAPHICS`, the
-  same places as in Mercbot's own toolbox). The display's socket folder is mounted `noexec` and every folder keeps `nosuid,nodev`, so a host's
+  same places as in Mercbot's own toolbox). The display's socket is mounted `noexec` and every folder keeps `nosuid,nodev`, so a host's
   `/tmp` that forbids programs doesn't stop the sandbox.
 - **Chrome:** Mercbot starts it itself (headful, `--display=:N`, `--no-sandbox` since gVisor is
   the sandbox, `--proxy-server=http://127.0.0.1:3128`), with remote control on port 9222 inside
@@ -289,8 +299,8 @@ Every xterm the server opens there (`xtermCommand`: the Terminal, a coding run's
 Mercbot's own namespace (D-68), in a user namespace of its own as the host's own user (`asHostUser`): as that
 namespace's root, xterm gives its program root's groups before starting it, which a user namespace refuses, and the
 window closed at once. `tests/server/xtermWindow.test.js` starts one there with a real Xvfb and xterm.
-`POST …/computer/open` (`{path}`, a path in the chat's or the home's files) wakes the computer
-where it runs (the `open` operation is forwarded like the others) and opens that
+`POST …/computer/open` (`{path}`, a path in the chat's or the home's files; one of the chat's people alone, else 403
+`bots_chat_join_first`) wakes the computer where it runs (the `open` operation is forwarded like the others) and opens that
 file in its app; the viewer's "Edit on computer" calls it, then opens the live
 view in control. The chat's leader opens a file there the same way with its `open_on_screen` tool (`webTools.js`,
 `computer.botOpen`: `open`, refused as the leader's other computer actions are while a person has control, D16, where
@@ -410,9 +420,14 @@ inside that, each try cut short rather than waiting Stagehand's own minute), Sta
 20, each within what's left. A first try that fails in a way a second may not (Chrome stopping at once, no answer from the
 extension or a step) is tried once more on a fresh desktop while 60 seconds are left; after an extension that never
 answered, Chrome's service-worker registrations (`Default/Service Worker` in the profile) are cleared first, and Chrome
-registers the extension's worker again as it starts. A wake that still fails ends asleep with its reason. Chrome writes
-its log to the sandbox's `/io/chrome.log`, readable from the server; each failed try logs its end, with what the sandbox
-said starting Chrome, before the sandbox goes. Putting a computer away closes Chrome through Puppeteer, or through
+registers the extension's worker again as it starts. A wake that still fails ends asleep with its reason, in words for its people (`computerStarts.js` `startWords`: a
+refusal's or an error marked `toldPeople`, else "The computer couldn't start.", the step's own error, which may name a
+server folder, only in the server's log); a bot's tools that woke it are told the same (`computerFailures.js`
+`computerFailure`, in `webTools.js`, `codingTools.js`, `signInCodes.js`), never the start's own error. Chrome writes
+its log to the sandbox's `/io/chrome.log`, readable from the server; each failed try logs its end, with the log's last
+2,000 bytes read through a handle opened without following a link or waiting on a pipe and checked to be a file, and
+what the sandbox said starting Chrome, before the sandbox goes. The retry's clearing of `Default/Service Worker` goes
+through `Default` opened without following a link. Putting a computer away closes Chrome through Puppeteer, or through
 Stagehand's connection when a wake stopped before Puppeteer connected, and saves its profile only once Chrome has
 closed: one that hasn't keeps the last saved profile rather than a half-written one.
 
@@ -484,8 +499,10 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   are typed at the same pace. It answers whether the box holds the text and the end of what it holds (`field`); a box in a frame of
   another site can't be read back and says so. Proved with a real Chromium in `tests/server/typedTextChrome.test.js`.
 - **Uploads and long pages (D-188, `webPage.js` `attachFile`, `readPage`):** `act(computerId, field, { file })` gives
-  the page one of the computer's files, only a /files path (`uploadable`), at that path in the sandbox
-  (`fileForBrowser`): set on a file field directly, or answering the picker a click on the field opens. A read answers
+  the page one of the computer's files, only a /files path (`uploadable`), as a copy in the computer's shared folder
+  (`fileForBrowser`, `computers.js` `browserFile`: read from the chat's folders by its link-free path, written into a
+  folder of its own this server makes there under a new name, through that folder's open handle, never through a link
+  the sandbox left there): set on a file field directly, or answering the picker a click on the field opens. A read answers
   8,000 characters of the page's text from `from` with the whole text's `length`; `tabs({ action: "switch", tab, from })`
   reads on. Whether a click changed the page is a hash of all its HTML (`fingerprint`); a click that changed nothing is
   tried once more as a person's mouse click at the centre of the element Stagehand picks (`clickDirectly`, D-310),
@@ -634,7 +651,10 @@ that isn't archived (`control-<person>-…`, checked again when it's used) and o
 computer's x11vnc socket (`vncBridge.js`): a watcher's bytes pass only while they are messages that show the screen,
 and anything else (a key, the pointer, the clipboard) ends its screen; a driver's screen ends once control passes or the
 computer sleeps. A page that gives up while its ticket is checked, or once it was refused, ends its own socket only, never the server, and leaves no socket to another server open behind it. Watching is view-only; Take over sends mouse and keys through
-the same connection. `GET …/computer/stream` sends state and address as server-sent events, ending with its page. The bot's own browsing uses Stagehand
+the same connection. `GET …/computer/stream` sends state and address as server-sent events, ending with its page. One person keeps at
+most 8 open in a home on each server (`STREAMS_MOST`, counted by `@local/account/stream-places` `streamPlaces`, as
+bot-events and apps-events are, each server its own, D-15): one more is 429 `computer_streams_too_many` ("You have 8
+computers' screens open in this home: close one, then reload this page.") until one of theirs closes. The bot's own browsing uses Stagehand
 (the premium kind of AI, D-72, through our client-model adapter) and the page; a screenshot-and-click
 mode can be added beside it later. Stagehand's extension asks its model over the browser's connection, opened as the
 computer woke, so each of those calls runs in the computer's step under way (each queued operation is one, `asStep`,

@@ -22,10 +22,10 @@ vi.mock("../../src/components/mercbot/extensions.js", () => ({
   default: {
     accountMenu: [
       { title: "Sign out", icon: "$logout", place: "foot", run: () => { added.signedOut += 1; } },
-      { title: "Console", icon: "$admin", place: "menu", run: () => {} }
+      { title: "Switch account", icon: "$admin", place: "menu", run: () => {} }
     ],
     amazingPocket: [
-      { title: "Coin jar", icon: "$speed", component: { name: "CoinJar", render: () => null } },
+      { title: "Notes jar", icon: "$speed", component: { name: "NotesJar", render: () => null } },
       { title: "Hidden one", icon: "$speed", component: { render: () => null }, visible: async () => { added.asked += 1; return false; } }
     ]
   }
@@ -103,7 +103,7 @@ describe("Mercbot's pocket", () => {
   it("ends with People, You, Help, Find anything, Home files, what the copy adds for this person, and its Sign out", async () => {
     const { html } = await pocket("foot");
     const names = [...html.matchAll(/mb-pocket__name">([^<]*)</gu)].map((match) => match[1]);
-    expect(names).toEqual(["People", "You", "Help", "Find anything", "Home files", "Coin jar", "Sign out"]);
+    expect(names).toEqual(["People", "You", "Help", "Find anything", "Home files", "Notes jar", "Sign out"]);
   });
 
   it("signs out through the copy's own Sign out", async () => {
@@ -140,7 +140,7 @@ describe("what the pocket picks", () => {
       show: {}, memberCards: {}, askLeave: () => {},
       open: { home: (slug) => did.push(`home ${slug}`), theme: () => did.push("theme"), account: () => did.push("account"), help: () => did.push("help") }
     });
-    const jar = { title: "Coin jar" };
+    const jar = { title: "Notes jar" };
     for (const picked of [{ action: "home", slug: "bakery" }, { action: "waiting", chatId: "4" }, "dark", "you", "help", "people", "notifications", "homefiles", { action: "extra", entry: jar }]) run(picked);
     expect([did, cards]).toEqual([["home bakery", "select 4", "theme", "account", "help"], { people: true, notifications: true, homeFiles: true, extra: jar }]);
   });
@@ -194,10 +194,10 @@ describe("Mercbot's name to a screen reader", () => {
 describe("the pocket's cards", () => {
   it("show the home's people, each with Card and Message, Notifications, and the copy's own card", async () => {
     const { default: MercbotAmazingCards } = await import("../../src/components/mercbot/MercbotAmazingCards.vue");
-    const jar = { name: "CoinJar", props: { modelValue: Boolean }, render: () => null };
+    const jar = { name: "NotesJar", props: { modelValue: Boolean }, render: () => null };
     const told = [];
     const { drawn, text } = await renderedWithPresses(MercbotAmazingCards, {
-      cards: { people: true, notifications: true, extra: { title: "Coin jar", component: jar } }, close: (name) => told.push(`close ${name}`),
+      cards: { people: true, notifications: true, extra: { title: "Notes jar", component: jar } }, close: (name) => told.push(`close ${name}`),
       me: "1", homeName: "Rossi family", people: [{ id: "1", name: "Ana", roleLabel: "Owner" }, { id: "3", name: "Tom", roleLabel: "Member" }],
       "onOpen-chat": (chatId) => told.push(`open ${chatId}`)
     });
@@ -205,7 +205,7 @@ describe("the pocket's cards", () => {
     expect([
       text.includes("People in Rossi family AN Ana (you) Owner TO Tom Member Card Message"),
       drawn.find((each) => each.name === "MercbotNotificationsCard").props.modelValue,
-      drawn.find((each) => each.name === "CoinJar").props.modelValue,
+      drawn.find((each) => each.name === "NotesJar").props.modelValue,
       told
     ]).toEqual([true, true, true, ["close people", "open person:3"]]);
   });

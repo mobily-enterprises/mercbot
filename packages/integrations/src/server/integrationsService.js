@@ -742,6 +742,8 @@ export function createIntegrationsService({
         params: { account: found.name, provider: entry.name }
       });
     }
+    // Watches run with the account's key, so a turn that may not use it (another person's own) keeps none on it.
+    await connections.connectorAccounts.mayUse(found.id, options);
     if (name === watch) {
       const made = await watches.add(found, input, options);
       const told = "Mercbot tells the person in their chat with it when it happens.";

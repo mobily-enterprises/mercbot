@@ -53,3 +53,34 @@ test("a part the app's screen no longer has says so, with what to do", async () 
   });
   assert.deepEqual([asked, books.asked], [[], []], "nothing asked of either layer");
 });
+
+// A part's ask comes from the browser, so a member may send any op and any path: only what the part is for, of a part
+// the live screen has at that path, reaches the layer.
+test("a part's ask for an op it doesn't list, an inherited name among them, is refused before the layer", async () => {
+  for (const type of ["calendars", "address_books"]) {
+    const { asked, parts } = partsWith(type, () => assert.fail("the layer is asked nothing"));
+    const words = type === "calendars" ? "A calendars part lists, links, unlinks or syncs calendars." : "An address books part lists, links, unlinks or syncs address books.";
+    for (const op of ["delete", "constructor", "__proto__", "toString", ""]) {
+      await assert.rejects(parts.ask({}, type, at(op, { id: "4" })), { statusCode: 400, code: `apps_${type}_ask`, message: words }, `${type} ${op}`);
+    }
+    assert.deepEqual(asked, []);
+  }
+});
+
+test("a part's ask whose path points at a part of another kind on the screen is refused before the layer", async () => {
+  for (const type of ["calendars", "address_books"]) {
+    const asked = [];
+    const apps = {
+      get: async () => ({ app: { id: "3", workspaceId: "5" }, definition: { screens: { people: { content: [{ type: "text", text: "Hello" }, { type }] } } } })
+    };
+    const scripts = { layerFor: () => async (op, args) => (asked.push([op, args]), {}) };
+    const parts = createLayerParts({ apps, scripts });
+    const words = type === "calendars" ? "calendars" : "address books";
+    await assert.rejects(parts.ask({}, type, at("unlink", { id: "4" })), {
+      statusCode: 404, code: `apps_${type}_not_found`, message: `This screen no longer has these ${words}: open the app again to see it as it is now.`
+    });
+    assert.deepEqual(asked, [], "nothing asked of the layer");
+    await parts.ask({}, type, { ...at("unlink", { id: "4" }), path: "content/1" });
+    assert.deepEqual(asked, [["unlink", ["4"]]], "the part at its own path is asked");
+  }
+});

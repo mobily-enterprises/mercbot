@@ -344,9 +344,10 @@ done`);
     // Its Vulkan loader and glvnd look for Mesa's drivers where the toolbox puts the store's (MERCBOT_TOOLBOX_MESA).
     assert.ok(spec.process.env.includes(`VK_ICD_FILENAMES=${DESKTOP_GRAPHICS.vulkan}`));
     assert.ok(spec.process.env.includes(`__EGL_VENDOR_LIBRARY_FILENAMES=${DESKTOP_GRAPHICS.egl}`));
-    // Every folder keeps nosuid and nodev, and the display's socket folder noexec, which a host may have set (its /tmp).
+    // Every folder keeps nosuid and nodev; the display's socket keeps noexec too, which a host may have set (its /tmp), and
+    // is the computer's own display's alone (desktopDisplaySocket.test.js), never the folder of every display.
     assert.ok(spec.mounts.filter((mount) => mount.type === "bind").every((mount) => mount.options.includes("nosuid") && mount.options.includes("nodev")));
-    assert.deepEqual(spec.mounts.find((mount) => mount.destination === "/tmp/.X11-unix").options, ["rbind", "ro", "noexec", "nosuid", "nodev"]);
+    assert.equal(spec.mounts.some((mount) => mount.source === "/tmp/.X11-unix"), false);
   } finally {
     await box.stop();
   }

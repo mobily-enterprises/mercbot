@@ -65,7 +65,8 @@ test("one of Gmail's system labels but the inbox is no mailbox", async () => {
   });
 });
 
-test("a provider that can't answer is a problem saying why, never a failed run", async () => {
+test("a provider that can't answer is a problem saying why, never a failed run", async (context) => {
+  context.mock.method(console, "warn", () => {});
   const { mail } = mailFor({
     "gmail mail_account.labels": { error: "Gmail isn't connected for pat@example.com." },
     "outlook mail_account.labels": Object.assign(new Error("this app may not use outlook"), { code: "apps_connected_not_allowed" }),
@@ -77,7 +78,8 @@ test("a provider that can't answer is a problem saying why, never a failed run",
     problems: [
       { provider: "Gmail", problem: "Gmail isn't connected for pat@example.com.", notAllowed: false },
       { provider: "Outlook", problem: "this app may not use outlook", notAllowed: true },
-      { provider: "Email", problem: "The mail server didn't answer.", notAllowed: false }
+      // Not a refusal in words (D-140, amended 2026-12-23): its error stays in the server's log, never on a record.
+      { provider: "Email", problem: "the server couldn't do this just now, so try again later", notAllowed: false }
     ]
   });
 });

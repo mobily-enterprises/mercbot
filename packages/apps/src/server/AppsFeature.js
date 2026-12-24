@@ -51,6 +51,9 @@ const AppsFeature = defineFeature({
     config: "runtime.config",
     // A copy's check of what a home publishes beyond itself (D-267): its apps' webhooks and its calendars' notices.
     publishCheck: "mercbot.publish-check",
+    // A copy's check of the work a home's apps start by themselves (D-338): its apps' jobs, date fields' reminders and
+    // linked calendars' and address books' turns.
+    workCheck: "mercbot.work-check",
     // A copy's way of proposing an app to BotApps (D-300): a copy that provides one files it with its own GitHub key. Without one,
     // Mercbot's own sender posts it to the configured proposals address (proposalSender.js).
     proposals: "mercbot.app-proposals",
@@ -87,6 +90,8 @@ const AppsFeature = defineFeature({
    * @param {import("./types.js").AppConnected} capabilities.connectedApps late: read at call time, never here
    * @param {import("@local/account/publish-check").PublishCheck | null} capabilities.publishCheck a copy's check of what a
    *   home publishes beyond itself (D-267); none in Mercbot itself
+   * @param {import("@local/account/work-check").WorkCheck | null} capabilities.workCheck a copy's check of the work a
+   *   home's apps start by themselves (D-338); none in Mercbot itself
    * @param {import("./types.js").AppProposals | null} capabilities.proposals a copy's way of proposing an app to BotApps
    *   (D-300), which wins over Mercbot's own sender; none in Mercbot itself
    * @param {import("@local/account/server/types").Account | null} capabilities.account whose sealed values seal scripts'
@@ -98,7 +103,7 @@ const AppsFeature = defineFeature({
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces, events } = capabilities;
     const { homeCreated, userSettings } = capabilities;
-    const { config = {}, publishCheck = null } = capabilities;
+    const { config = {}, publishCheck = null, workCheck = null } = capabilities;
     // The copy's own way of proposing, else Mercbot's sender to `appProposals.address` (D-300), or none when that is null.
     const provided = capabilities.proposals ?? null;
     const proposals = proposalProvider({ provided, config, env, fetch: globalThis.fetch, log: fastify.log });
@@ -112,7 +117,7 @@ const AppsFeature = defineFeature({
     const sealed = capabilities.account?.sealed ?? null;
     sealed?.addColumn(webAccessColumn(resources, systemContext));
     const apps = createAppsRuntime({
-      resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck, proposals, sealed
+      resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck, workCheck, proposals, sealed
     });
     const reports = createAppsRepository(resources);
     // A home's apps' records, which no foreign key ties to it (D-314): a deleted account's homes' go as it goes.

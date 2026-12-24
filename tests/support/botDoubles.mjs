@@ -101,6 +101,8 @@ const neutral = {
       widened: missing("file store"),
       // Work another bot asked for (D-112 amended 2026-12-12): no files here to only read.
       asked: (place) => place,
+      // Its Database files read as the turn reads (D-130 amended 2026-12-23): no files here to read.
+      readsAs: (place) => place,
       settle: async () => {},
       move: missing("file store")
     },

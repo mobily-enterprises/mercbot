@@ -7,7 +7,8 @@ import MercbotPluginLogo from "@/components/mercbot/MercbotPluginLogo.vue";
 import { pluginsApi } from "@/components/mercbot/pluginsApi.js";
 import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { setCurrentHome } from "@/components/mercbot/homeApi.js";
-import { rememberSignInStart, signInInThisTab, takeWayBack } from "@/components/mercbot/signInReturn.js";
+import { accountTitle } from "@/components/mercbot/appsCatalogue.js";
+import { rememberSignInStart, signInInThisTab, takeSignInAsked, takeWayBack } from "@/components/mercbot/signInReturn.js";
 
 // Where an app's sign-in starts (D-31): this tab asks Mercbot for the provider's consent
 // screen, through this copy's own app or the hub it's linked to, and goes there.
@@ -15,6 +16,9 @@ import { rememberSignInStart, signInInThisTab, takeWayBack } from "@/components/
 // sign-in took (on a phone), goes back to where it began in Mercbot (D-110). It leaves its own
 // address for the page the sign-in ends on, whose Try again starts it again. On a hub, `lent` is a sign-in a copy linked
 // to the person's account asked for: it begins here, signed in, so it's tied to this browser (D-97).
+// It starts at once only for the sign-in this browser's Mercbot just asked for (signInReturn.js rememberSignInAsked).
+// Any other link to it, one someone sent (another member's account, in a home they share) or a lent sign-in, waits on
+// a page naming what it connects, and starts only when the person presses Continue.
 const route = useRoute();
 const router = useRouter();
 const plugins = ref([]);
@@ -38,9 +42,34 @@ function refuse(text) {
   problem.value = text;
   wayBack.value = takeWayBack() || "/";
 }
+// What waits on the person's Continue: "account" (the account below) or "lent"; "" when nothing does.
+const waiting = ref("");
+const waitingAccount = ref(null);
+const waitingWhat = computed(() => {
+  const account = waitingAccount.value;
+  return account?.name || account?.label ? `${plugin.value?.name} account ${accountTitle(account)}` : `an account of ${plugin.value?.name}`;
+});
 const lent = computed(() => String(route.query.lent || ""));
 const lentApp = ref("");
 const plugin = computed(() => plugins.value.find((entry) => entry.id === route.query.plugin));
+
+async function begin(account) {
+  try {
+    const { url } = await pluginsApi.connect(account);
+    // A hand-off page: the provider takes its place, so Back from there doesn't start the sign-in again.
+    leaveApp(url, { replace: true });
+  } catch (error) {
+    refuse(saidByServer(error, "Signing in from Connect accounts didn't start."));
+  }
+}
+
+/** Continue: the sign-in waiting on the person begins. */
+function proceed() {
+  const kind = waiting.value;
+  waiting.value = "";
+  if (kind === "lent") beginLent();
+  else if (kind === "account") begin(waitingAccount.value.id);
+}
 
 async function beginLent() {
   try {
@@ -54,7 +83,7 @@ async function beginLent() {
 
 onMounted(async () => {
   if (lent.value) {
-    await beginLent();
+    waiting.value = "lent";
     return;
   }
   // The home the sign-in was started in (D-37): its accounts are reached through it, so a link without one can't start.
@@ -66,22 +95,27 @@ onMounted(async () => {
   rememberSignInStart();
   try {
     plugins.value = (await pluginsApi.list()).plugins;
-    const account = route.query.account || plugin.value?.accounts.find((entry) => entry.status !== "connected")?.id;
-    // An app this copy doesn't have (a Try again kept from before it was removed): said, never a blank page.
-    if (!plugin.value) {
-      refuse("That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect accounts.");
-      return;
-    }
-    if (!account) {
-      refuse(`Add an account of ${plugin.value.name} in Connect accounts first, then sign in from there.`);
-      return;
-    }
-    const { url } = await pluginsApi.connect(account);
-    // A hand-off page: the provider takes its place, so Back from there doesn't start the sign-in again.
-    leaveApp(url, { replace: true });
   } catch (error) {
     refuse(saidByServer(error, "Signing in from Connect accounts didn't start."));
+    return;
   }
+  // An app this copy doesn't have (a Try again kept from before it was removed): said, never a blank page.
+  if (!plugin.value) {
+    refuse("That app isn't one this copy of Mercbot connects. Close this and choose it again in Connect accounts.");
+    return;
+  }
+  const account = route.query.account || plugin.value.accounts.find((entry) => entry.status !== "connected")?.id;
+  if (!account) {
+    refuse(`Add an account of ${plugin.value.name} in Connect accounts first, then sign in from there.`);
+    return;
+  }
+  if (!takeSignInAsked({ plugin: route.query.plugin, home: route.query.home, account: route.query.account || "" })) {
+    waitingAccount.value = plugin.value.accounts.find((entry) => String(entry.id) === String(account)) || { id: account };
+    wayBack.value = takeWayBack() || "/";
+    waiting.value = "account";
+    return;
+  }
+  await begin(account);
 });
 </script>
 
@@ -95,11 +129,28 @@ onMounted(async () => {
         <p v-if="closeRefused" class="mb-connect-page__text">You can close this tab now.</p>
         <MercbotPill v-else tone="dark" class="mb-connect-page__close" @click="close">Close</MercbotPill>
       </template>
+      <template v-else-if="waiting === 'account'">
+        <p class="mb-connect-page__text">
+          Connect {{ waitingWhat }} in the home “{{ route.query.home }}”? Continue only if you started this sign-in
+          yourself.
+        </p>
+        <div class="mb-connect-page__actions">
+          <MercbotPill @click="close">Cancel</MercbotPill>
+          <MercbotPill tone="dark" @click="proceed">Continue</MercbotPill>
+        </div>
+      </template>
       <p v-else class="mb-connect-page__text">Taking you to {{ plugin.name }} to approve the link…</p>
     </div>
     <div v-else-if="lent" class="mb-connect-page__card">
       <h1 class="mb-connect-page__title">Signing in{{ lentApp ? ` to ${lentApp}` : "" }}</h1>
-      <p class="mb-connect-page__text">{{ problem || "Taking you there to approve the link…" }}</p>
+      <template v-if="waiting === 'lent'">
+        <p class="mb-connect-page__text">
+          A copy of Mercbot linked to your account asks to sign you in to an app. Continue only if you started this from
+          your own copy.
+        </p>
+        <MercbotPill tone="dark" class="mb-connect-page__close" @click="proceed">Continue</MercbotPill>
+      </template>
+      <p v-else class="mb-connect-page__text">{{ problem || "Taking you there to approve the link…" }}</p>
     </div>
     <div v-else-if="problem" class="mb-connect-page__card">
       <h1 class="mb-connect-page__title">Signing in</h1>
@@ -145,6 +196,12 @@ onMounted(async () => {
 
 /* Close is the dark pill (MercbotPill, docs/ui-style.md, section 6). */
 .mb-connect-page__close {
+  margin-top: 8px;
+}
+
+.mb-connect-page__actions {
+  display: flex;
+  gap: 8px;
   margin-top: 8px;
 }
 

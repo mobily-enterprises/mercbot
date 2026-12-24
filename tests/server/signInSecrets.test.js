@@ -38,6 +38,12 @@ test("sign-in codes and links in realistic emails are hidden", () => {
   assert.equal(hidden("Here it is:\n\n839201", { primed: true }), `Here it is:\n\n${HIDDEN_CODE}`);
 });
 
+test("a code straight after a colon or a hash on a sign-in line is hidden", () => {
+  assert.equal(hidden("Your code:123456"), `Your code:${HIDDEN_CODE}`);
+  assert.equal(hidden("Code #483920"), `Code #${HIDDEN_CODE}`);
+  assert.equal(hidden("Your verification code is below.\nCode:AB12CD"), `Your verification code is below.\nCode:${HIDDEN_CODE}`, "on the line after one");
+});
+
 test("ordinary numbers, references and links in realistic emails stay", () => {
   for (const text of [
     "Booking reference ABC123 for your flight on 12 March at 14:30. Total $412.50.",

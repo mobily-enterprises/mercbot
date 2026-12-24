@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { LONGTEXT_MAX, TEXT_MAX } from "../shared/formulas.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 import { isRefusal } from "./validate.js";
+import { refused } from "./hostRefusal.js";
 
 // The calendar layer (D-246): a home's calendars kept in sync with Google or Outlook, for every app that uses the home's
 // shared calendars, events and calendar_events tables (packages/apps/catalog). Ported from the Calendar app's own
@@ -51,6 +52,8 @@ export function accountKeyOf(account) {
 }
 /** The id the picker lists a linked calendar by: a feed linked by its link before, by the id made from it. */
 const listedIdOf = (calendar) => (READ_ONLY.includes(calendar.provider) && /^https:\/\//u.test(String(calendar.external_id)) ? feedIdOf(calendar.external_id) : calendar.external_id);
+/** A calendar's colour as a link keeps it: a #-code of 3, 6 or 8 hex digits. */
+const COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/iu;
 /** What an unlinked calendar or address book is kept as: the home's own, its account and id kept. */
 export const UNLINKED = "This app";
 /**
@@ -75,7 +78,7 @@ export const linkingOf = (provider, account, externalId) =>
  */
 export async function whileLinking(schedule, claim, what, work) {
   const release = await schedule.lease(claim);
-  if (!release) throw new Error(`This ${what} is being linked by someone else right now: try again in a moment.`);
+  if (!release) throw refused(`This ${what} is being linked by someone else right now: try again in a moment.`);
   try {
     return await work();
   } finally {
@@ -612,10 +615,12 @@ export function createCalendarSync({
    * @param {{ provider: string, account: string, externalId: string, name: string, colour?: string, linkedBy?: string }} chosen
    */
   async function link({ provider, account, externalId, name, colour = "", linkedBy = "" }) {
+    // Its colour is drawn as a style for every member who opens a picker: a #-code only, anything else none.
+    const drawn = COLOUR.test(String(colour)) ? String(colour) : "";
     // Looked for and made under the link's claim, so a second link of it at once finds it (D-15).
     const calendar = await whileLinking(schedule, linkingOf(provider, account, externalId), "calendar", async () => {
       const [known] = await rec("list", "calendars", { ...takenUp, params: { provider, account, id: externalId, unlinked: UNLINKED }, limit: 1 });
-      const values = { name, provider, account, external_id: externalId, colour, cursor: "", page_cursor: "", events_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
+      const values = { name, provider, account, external_id: externalId, colour: drawn, cursor: "", page_cursor: "", events_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
       const id = known ? known.id : (await rec("create", "calendars", values)).id;
       if (known) await rec("update", "calendars", id, values);
       const made = await rec("get", "calendars", id);
@@ -752,8 +757,8 @@ export function createCalendarSync({
   async function chooseNewEvents(calendarId) {
     const chosen = await rec("list", "calendars", { where: "=new_events == params.yes", params: { yes: true }, limit: 100 });
     const calendar = calendarId ? await rec("get", "calendars", String(calendarId)) : null;
-    if (calendarId && (!calendar || !LINKED.includes(calendar.provider))) throw new Error("That calendar isn't linked any more, so new events can't go to it.");
-    if (calendar && READ_ONLY.includes(calendar.provider)) throw new Error("A calendar feed is read-only here, so new events can't go to it.");
+    if (calendarId && (!calendar || !LINKED.includes(calendar.provider))) throw refused("That calendar isn't linked any more, so new events can't go to it.");
+    if (calendar && READ_ONLY.includes(calendar.provider)) throw refused("A calendar feed is read-only here, so new events can't go to it.");
     const leaving = chosen.filter((entry) => String(entry.id) !== String(calendarId));
     for (const each of leaving) await rec("update", "calendars", each.id, { new_events: false });
     if (!calendar) return { newEvents: null };
@@ -881,7 +886,8 @@ export function createCalendarSync({
       provider: calendar.provider,
       account: calendar.account,
       id: listedIdOf(calendar),
-      name: calendar.name || calendar.external_id,
+      // A feed linked by its link before is named by the id made from it: the link is the feed's secret.
+      name: calendar.name || listedIdOf(calendar),
       colour: calendar.colour || "",
       primary: false,
       writable: false,

@@ -1,3 +1,4 @@
+import { managesHome } from "@local/account/manages-home";
 import { BotsError, archivedBotRefusal, archivedRefusal } from "./botsError.js";
 import { nextRunAt } from "./routineSchedule.js";
 import { createCallerReaders } from "./records/recordRows.js";
@@ -10,9 +11,10 @@ const routineNotFound = () => new BotsError(404, "Routine not found.", { code: "
  * leader (D-197), and runs as the person who made it (R4); one whose chat has no bot left waits there
  * (`conversation_id`), paused, for the next bot that joins, and can't be resumed until then. A chat lists its own; a
  * bot's card on Team lists its routines in the chats the viewer can open, and no others. Anyone who can open a
- * routine's chat pauses or deletes it; only the person it runs as resumes it, and not while its bot or its chat is
- * archived. Routines are made and changed from chat (routineTools.js). Every
- * method takes the call's options last: the person is its context.
+ * routine's chat pauses it; only the person it runs as resumes it, and not while its bot or its chat is archived; and
+ * only they or the home's owners and admins delete it, which can't be undone (the security review, 23 Dec 2026).
+ * Routines are made and changed from chat (routineTools.js). Every method takes the call's options last: the person is
+ * its context.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
  */
@@ -46,7 +48,7 @@ export function createChatRoutines({ records }) {
 
   /**
    * Routines as the page shows them, each naming its bot and chat, with its schedule, its last and next run and its
-   * failures in a row, and whether the person may resume it. Three reads for any number of chats.
+   * failures in a row, and whether the person may resume it and delete it. Three reads for any number of chats.
    * @param {object[]} routines records.work rows
    * @param {Map<string, { botId: string, chatId: string }>} seats each routine's bot in a chat, by chat_bots id; one
    *   waiting with no bot names its chat itself (`conversationId`)
@@ -78,7 +80,9 @@ export function createChatRoutines({ records }) {
         madeBy,
         // No bot to run it, until one joins (D-197).
         waitingForBot: seat.botId == null,
-        canResume: madeBy === person && seat.botId != null && !chat.archived && !botOf.get(seat.botId)?.archived_at
+        canResume: madeBy === person && seat.botId != null && !chat.archived && !botOf.get(seat.botId)?.archived_at,
+        // Deleting it, for good, is its maker's and the home's owners' and admins' (deleteRoutine).
+        canDelete: madeBy === person || managesHome(options?.context)
       }];
     });
   }
@@ -157,9 +161,17 @@ export function createChatRoutines({ records }) {
     return { routine: shownRoutine };
   }
 
-  /** A routine deleted, by anyone who can open its chat. */
+  /**
+   * A routine deleted, for good: by the person it runs as, or one of the home's owners and admins, who can open its chat
+   * (403 for anyone else there, who can still pause it).
+   */
   async function deleteRoutine(routineId, options) {
     const { routine } = await reachable(routineId, options);
+    if (String(routine.madeBy) !== personOf(options) && !managesHome(options?.context)) {
+      throw new BotsError(403, "Only the person who made this routine, or an owner or admin of the home, can delete it. You can pause it.", {
+        code: "bots_routine_delete_forbidden"
+      });
+    }
     if (!(await work.deleteRoutine(routine.id, routine.chatBotId, options))) throw routineNotFound();
     return { deleted: String(routine.id) };
   }

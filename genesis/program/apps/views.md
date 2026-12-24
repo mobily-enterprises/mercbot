@@ -18,6 +18,8 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
 - `src/components/apps/askInChat.js`
 - `src/components/apps/useLiveData.js`
 - `packages/apps/src/shared/viewCopies.js`
+- `packages/apps/src/server/registerRoutes.js`
+- `packages/account/src/server/streamPlaces.js`
 
 ## Public contract
 
@@ -48,8 +50,13 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
   card says it couldn't load and reads it again when it next comes into sight, and the viewer offers Try again. The
   viewer keeps the keyboard while open and gives focus back to what opened it.
 - Live: both write paths of the data gate call `publishIn(transaction, "apps-data", home, { tables })`, delivered
-  on commit and dropped on rollback, identical ones once. `GET /api/w/:workspaceSlug/apps-events` relays it as
-  server-sent `data` events, ends with its page (even one gone before the stream started) and closes on shutdown. `useLiveData` keeps one stream per page, re-reads the
+  on commit and dropped on rollback, identical ones once. `GET /api/w/:workspaceSlug/apps-events` (`registerRoutes.js`
+  `appsEvents`) relays it as server-sent `data` events naming only the tables the person may read at that event (D-138,
+  `gate.canReach` on a fresh ctx, so a role taken away counts at once; an event naming none of them isn't written),
+  ends with its page (even one gone before the stream started) and closes on shutdown. One person keeps at most 8 open
+  in a home on a server (`APPS_EVENTS_MOST`, one a page; `@local/account/stream-places`, each server counting its own,
+  D-15); one more is 429 `apps_events_too_many`, "You have 8 pages open on this home's live data: close one, then
+  reload this page.", until one of theirs closes and gives its place back. `useLiveData` keeps one stream per page, re-reads the
   queries on changed tables and their link targets after a second, only while seen, and everything after a reconnect
   and once as the person comes back to the tab (focus and visibilitychange together are one read, `backOnPage` within
   `QUIET_MS`).
@@ -61,3 +68,4 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
 - `tests/server/viewsRealUse.integration.test.js`
 - `tests/e2e/views.spec.ts`
 - `tests/client/appHiddenLive.vitest.js`
+- `tests/server/appsEventsReaders.test.js` (a private table's changes, and the streams one person may keep open)

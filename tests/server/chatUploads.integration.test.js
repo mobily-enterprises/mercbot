@@ -152,6 +152,41 @@ test("someone who can't open a private chat reaches its files by no route", asyn
   assert.deepEqual([own.status, await text(own.body)], [200, NOTE.toString()], "while Anna, who's in it, opens it");
 });
 
+// A chat's files change only by one of its people (D-74 amended 2026-12-23), as its Library and its messages do: Carla
+// may open the public room Talk and read its files, but changes nothing there until she joins it.
+test("someone who reads a public room without joining it can't upload, move, delete or tick its files: 403 join first, and the file stays", async (context) => {
+  const { call, store, checked } = await filesRoutes(context);
+  const { homeId, anna, ben, carla, chef } = await rossiHome(context);
+  const talk = await seedChat(knex, { homeId, kind: "public", title: "Talk", people: [anna, ben], bots: [chef] });
+  const picked = "/files/chat/Uploads/list.md";
+  assert.equal((await call("POST", "/upload", { homeId, userId: ben, query: { chat: talk.id }, upload: { name: "list.md", type: "text/markdown", bytes: NOTE } })).body.path, picked);
+  const file = await store.resolve(store.placeFor({ homeId, chatId: talk.id, chatKind: "public" }), picked);
+  const routes = [
+    ["POST", "/upload", {}, undefined, "an upload into it"],
+    ["POST", "/move", {}, { from: picked, to: "/files/chat/moved.md" }, "moving it"],
+    ["POST", "/folder", {}, { path: "/files/chat/Mine" }, "a new folder"],
+    ["POST", "/check", {}, { path: picked, line: 1, checked: true }, "ticking its checklist"],
+    ["DELETE", "", { path: picked }, undefined, "deleting it"]
+  ];
+  const before = checked.length;
+  for (const query of [{ chat: talk.id }, { chat: talk.id, bot: chef }]) {
+    for (const [method, route, extra, body, what] of routes) {
+      const upload = route === "/upload" ? { name: "in.png", type: "image/png", bytes: PICTURE } : undefined;
+      const answer = await call(method, route, { homeId, userId: carla, query: { ...query, ...extra }, body, upload });
+      assert.deepEqual({ status: answer.status, body: answer.body }, {
+        status: 403,
+        body: { error: "Join this room to change its files.", code: "bots_chat_join_first", params: {} }
+      }, `${what}, ${query.bot ? "with its bot" : "the chat's"}`);
+    }
+  }
+  assert.equal(await fs.readFile(file, "utf8"), NOTE.toString(), "the file is as it was");
+  assert.deepEqual((await call("GET", "", { homeId, userId: carla, query: { chat: talk.id, folder: "/files/chat" } })).body.entries.map((entry) => entry.path),
+    ["/files/chat/Uploads"], "nothing was moved or made");
+  assert.equal(checked.length, before, "nothing of Carla's was checked");
+  const read = await call("GET", "/content", { homeId, userId: carla, query: { chat: talk.id, path: picked } });
+  assert.deepEqual([read.status, await text(read.body)], [200, NOTE.toString()], "she still reads it");
+});
+
 test("an upload never writes through a link a bot's command left in the folder: the link's name counts as taken", async (context) => {
   const { call, store } = await filesRoutes(context);
   const { homeId, anna } = await rossiHome(context);

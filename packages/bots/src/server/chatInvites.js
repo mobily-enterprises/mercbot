@@ -27,15 +27,14 @@ export function memberAdder({ records, notices, openChat, requireInChat, require
   return async function addMembers(chatId, { people = [], bots = [] } = {}, options) {
     const chat = await openChat(chatId, options);
     const [userIds, botIds] = [people, bots].map((ids) => (Array.isArray(ids) ? [...new Set(ids.map((id) => String(id ?? "")))] : []));
+    // Whether the caller may add them comes first: someone refused learns nothing of the limits.
+    if (userIds.length) await requireInChat(chat, options);
+    if (botIds.length) await requireMayInviteBots(chat, options);
     if (!userIds.length && !botIds.length) throw new BotsError(400, "Pick someone to add.", { code: "bots_chat_add_none" });
     if (userIds.length > ADD_LIMIT || botIds.length > ADD_LIMIT) {
       throw new BotsError(400, `Add up to ${ADD_LIMIT} people and ${ADD_LIMIT} bots at a time.`, { code: "bots_chat_too_many" });
     }
-    if (userIds.length) {
-      await requireInChat(chat, options);
-      await refuseBlocked(userIds, options);
-    }
-    if (botIds.length) await requireMayInviteBots(chat, options);
+    if (userIds.length) await refuseBlocked(userIds, options);
     const peopleNew = await chats.withTransaction(options, async (txOptions) => {
       const before = userIds.length ? new Set((await chats.people(chat.id, txOptions)).map((person) => String(person.user_id))) : new Set();
       const added = userIds.length > 0 && await chats.addPeople(chat.id, userIds, txOptions);

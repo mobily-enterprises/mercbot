@@ -156,9 +156,9 @@ test("a batch another server took over goes on from the first item without an an
 });
 
 test("a refused meter writes nothing and the job fails with its words", async () => {
-  const refused = parts({ answers: ["x"], refuse: "This home's credit has run out." });
+  const refused = parts({ answers: ["x"], refuse: "This copy refused the work." });
   await refused.work.run(batch([item("1", "a")]));
-  assert.deepEqual([refused.calls.length, refused.seen.updates.length, refused.seen.failed], [0, 0, ["This home's credit has run out."]]);
+  assert.deepEqual([refused.calls.length, refused.seen.updates.length, refused.seen.failed], [0, 0, ["This copy refused the work."]]);
 });
 
 test("a batch whose lease was lost stops at once, leaving the job to the server that took it over", async () => {
@@ -323,7 +323,7 @@ test("a picture job's every refusal says plainly, to the person, why its bot cou
     "Otto couldn't make the picture: Making pictures isn't switched on for this copy of Mercbot yet: the picture service's billing isn't set up."
   ]);
   answer = drawn;
-  assert.deepEqual(await failed({ refuse: "This home's credit has run out." }), ["Otto couldn't make the picture: This home's credit has run out."]);
+  assert.deepEqual(await failed({ refuse: "This copy refused the work." }), ["Otto couldn't make the picture: This copy refused the work."]);
 });
 
 // A picture job that stops on Mercbot's side (the data gate's database, a fault in the code) tells the person reading the

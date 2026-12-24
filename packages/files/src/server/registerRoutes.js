@@ -3,7 +3,7 @@ import path from "node:path";
 import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { BOT, CHAT, FilesError, SHARED, rewriteIfUnchanged } from "./fileStore.js";
-import { chatArchived, placeNotFound } from "./fileTransfer.js";
+import { chatArchived, joinFirst, placeNotFound } from "./fileTransfer.js";
 import { UPLOAD_LIMIT, tooBig, uploadIncomplete, uploadStopped, writeUpload } from "./uploadedFile.js";
 import { READS_AS_SHEET, sheetPreview } from "./sheetPreview.js";
 
@@ -63,12 +63,33 @@ export function registerRoutes(http, { files, records, uploads }) {
   const base = "/api/w/:workspaceSlug/files";
 
   /**
-   * The place the query names (see above), read as the caller: what they can't open is a 404. With `writing`, an
+   * The place the query names (see above), read as the caller: what they can't open is a 404, and its Database files
+   * are theirs as far as the apps' gate lets them read the records (D-130 amended 2026-12-23). With `writing`, an
    * archived chat's is refused (409 bots_chat_archived): its files are still read, downloaded and copied out, as
-   * fileTransfer.js lets them, but nothing goes in, moves or goes.
+   * fileTransfer.js lets them, but nothing goes in, moves or goes; and a chat's files change only by one of its people
+   * (D-74 amended 2026-12-23): someone reading a public room without joining it is refused (403 bots_chat_join_first).
    */
   async function placeOf(request, { writing = false } = {}) {
     const options = await request.callOptions();
+    const place = await namedPlace(request, options, { writing });
+    return store.readsAs(place, readerOf(request, options));
+  }
+
+  /** The caller as the apps' data gate reads them (their own call), for the Database files they read. */
+  const readerOf = (request, options) => async () => ({
+    options,
+    workspaceId: String(request.workspace.id),
+    userId: String(request.user.id),
+    actor: { type: "person", id: String(request.user.id), name: "Someone" }
+  });
+
+  /** Refuses changing a chat's files to someone who isn't one of its people (placeOf). */
+  async function seated(request, chatId, options) {
+    if (await records.chats.isPerson(chatId, String(request.user.id), options)) return;
+    throw joinFirst();
+  }
+
+  async function namedPlace(request, options, { writing }) {
     const homeId = String(request.workspace.id);
     const given = (name) => (request.query?.[name] == null || request.query[name] === "" ? null : String(request.query[name]));
     const chatId = given("chat");
@@ -79,12 +100,14 @@ export function registerRoutes(http, { files, records, uploads }) {
       const found = seat && await records.directory.seatPlaceOf(seat.id, options);
       if (!found) throw placeNotFound();
       if (writing && (await records.chats.find(chatId, options))?.archived_at) throw chatArchived();
+      if (writing) await seated(request, chatId, options);
       return store.widened(store.placeFor({ homeId, chatId, chatKind: found.chatKind, botId }));
     }
     if (chatId) {
       const chat = await records.chats.find(chatId, options);
       if (!chat) throw placeNotFound();
       if (writing && chat.archived_at) throw chatArchived();
+      if (writing) await seated(request, chatId, options);
       return store.widened(store.placeFor({ homeId, chatId, chatKind: chat.kind }));
     }
     if (botId) {

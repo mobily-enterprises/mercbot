@@ -86,7 +86,8 @@ async function account(access, plugin, wanted, { one = true } = {}) {
 
 export const CONNECTOR_ACTIONS = {
   // A change in an app that hosts its own connection point. The person's own request with its
-  // details is theirs, unless the app marks the action as destructive (or doesn't say), which asks.
+  // details is theirs, unless the app marks the action as destructive (or doesn't say), which asks, or the action
+  // reaches other people (its `sends`), which is asked on its card (use, below).
   connected_app_change: {
     reversible: (args) => Boolean(args.personAsked) && args.destructive === false,
     describe: (args) => `${args.summary} in ${args.app} as the person (its action ${args.action})`,
@@ -240,7 +241,9 @@ export function buildConnectorTools({ integrations, call, attempt, postLead, sho
             input: input || {},
             summary,
             account: wanted || "",
-            personAsked,
+            // An action that reaches other people (plugin.json `sends`) names no one the person's words could be checked
+            // against: never asked by the model's word, only on its card, as a Drive comment (botTools.js turnSays, D-311).
+            personAsked: Boolean(personAsked) && !plugin.mcp.sends?.includes(tool.name),
             destructive: tool.annotations?.destructiveHint !== false
           },
           lead

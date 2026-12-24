@@ -8,7 +8,7 @@ import { buttonNamed, rendered } from "./ssrRendered.js";
 // static, it looks broken. And it's taking a while — we need a specific message if it's a cold start"): the phase its
 // server says, the time since the start began by the server's clock counted on by a clock the test moves, that it's
 // starting from cold and for about how long, that it's taking longer than usual with Retry and Report a problem, a
-// failure's own words, and what it says when its stream is refused (Production, 7 Dec: tickets given on one server
+// failure's own words, and what it says when its stream is refused (as seen 7 Dec: tickets given on one server
 // and refused on another, the view silent on "Starting the desktop…" meanwhile). The routes and noVNC are stand-ins.
 const calls = vi.hoisted(() => []);
 vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()),

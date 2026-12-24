@@ -3,6 +3,7 @@ import { resolveLocalAuthConfig } from "@jskit-ai/auth-provider-local-core/serve
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publishGate } from "@local/account/publish-check";
 import { accessOf, isPersonal } from "../shared/tableAccess.js";
+import { refused } from "./hostRefusal.js";
 
 // Webhooks for apps (D-213, the owner, 2 Dec 2026: "a generic way to listen to webhook urls, an app can define its own
 // … a script should be able to reply to webhooks, not a bot, or flooding would lead to loss of credit"). A script opens
@@ -18,10 +19,11 @@ export const WEBHOOK_BODY_LIMIT = 256 * 1024;
 export const WEBHOOK_LIMITS = Object.freeze({ minute: 60, day: 2000 });
 /** How long a call is kept for its repeats and limits. */
 const CALLS_KEPT_DAYS = 30;
-// What of a call's headers its record keeps: what services name their calls and sign them with, never a cookie or an
-// authorization.
+// What of a call's headers its record keeps: what services name their calls with, never a cookie, an authorization or
+// a sender's credential (a key, a secret, a password, a token, or a signature made with one), as everyone in the home
+// reads the record.
 const KEPT_HEADER = /^(?:content-type|user-agent|x-[a-z0-9-]+)$/u;
-const SECRET_HEADER = /cookie|authorization|token$/u;
+const SECRET_HEADER = /cookie|auth|token|key|secret|passw|signature|hmac/u;
 const NAME = /^[a-z][a-z0-9_]{0,39}$/u;
 // What a call reads of its address, the home it is in included.
 const WEBHOOK_FIELDS = Object.freeze(["id", "workspaceId", "appId", "name", "tableId", "generation", "closedAt"]);
@@ -129,25 +131,25 @@ export function createAppWebhooks({ resources, systemContext, gate, env, publish
   function forRun(ctx, row, tableFor) {
     const options = passedOn(ctx.options);
     const named = async (name) => {
-      if (!NAME.test(String(name || ""))) throw new Error('a webhook\'s name is a–z, 0–9 and _, starting with a letter, such as "google"');
+      if (!NAME.test(String(name || ""))) throw refused('a webhook\'s name is a–z, 0–9 and _, starting with a letter, such as "google"');
       return (await appWebhooks.queryAll({ filters: { appId: row.appId, name: String(name) } }, options))[0] ?? null;
     };
     return async (operation, args) => {
       // A secret a script hands another service with an address, such as Google's channel token, from the server's
       // random source: a script's own Math.random() follows the clock (D-217).
       if (operation === "token") return randomBytes(24).toString("base64url");
-      if (ctx.practice) throw new Error("webhooks open only in the live app, never on practice data");
+      if (ctx.practice) throw refused("webhooks open only in the live app, never on practice data");
       const [name, settings = {}] = args;
       const open = await named(name);
       if (operation === "address") {
         const table = await tableFor(String(settings.table || ""));
         if (!table.fields.some((field) => !field.obsolete && field.key === "body" && ["text", "longtext"].includes(field.type))) {
-          throw new Error(`${table.label} needs a "body" field (long text) for a webhook's calls`);
+          throw refused(`${table.label} needs a "body" field (long text) for a webhook's calls`);
         }
         // A call is written by nobody of the home, so a table only some may change, or each person's own, would refuse
         // every one of them.
         const closedTo = isPersonal(table) ? "each person's own" : accessOf(table).change !== "everyone" ? "private" : null;
-        if (closedTo) throw new Error(`${table.label} is ${closedTo}: a webhook's calls come from no one in the home, so only a table everyone may change takes them`);
+        if (closedTo) throw refused(`${table.label} is ${closedTo}: a webhook's calls come from no one in the home, so only a table everyone may change takes them`);
         if (open && !open.closedAt && open.tableId === table.id) return addressOf(open);
         const values = { tableId: table.id, closedAt: null, generation: open ? open.generation + 1 : 1 };
         const saved = open
@@ -155,13 +157,13 @@ export function createAppWebhooks({ resources, systemContext, gate, env, publish
           : await appWebhooks.create({ appId: row.appId, name: String(name), ...values }, options);
         return addressOf(saved);
       }
-      if (!open) throw new Error(`this app has no webhook "${name}"`);
+      if (!open) throw refused(`this app has no webhook "${name}"`);
       if (operation === "renew") return addressOf(await appWebhooks.patch(open.id, { generation: open.generation + 1, closedAt: null }, options));
       if (operation === "close") {
         await appWebhooks.patch(open.id, { closedAt: now().toISOString() }, { ...options, returning: "none" });
         return true;
       }
-      throw new Error(`webhooks.${operation} isn't available here`);
+      throw refused(`webhooks.${operation} isn't available here`);
     };
   }
 

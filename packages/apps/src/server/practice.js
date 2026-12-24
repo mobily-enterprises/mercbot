@@ -21,6 +21,8 @@ const SWEEP_MAX = 50;
 // A saved test's copy (D-175) has no row: its id is `x_<its start in base 36>_<random>`, and the sweep leaves one alone
 // for this long, however many servers sweep, so it never clears a copy a test is using; a copy a crash left is cleared after.
 const TEST_COPY_MS = 10 * 60 * 1000;
+/** Whether a practice (a gate ctx's) is a saved test's copy (D-175), its own empty one, never a draft's copy of the home's records. */
+export const isTestCopy = (practice) => /^x_[0-9a-z]+_/u.test(String(practice?.id ?? ""));
 const testCopyInUse = (copyId) => {
   const started = /^x_([0-9a-z]+)_/u.exec(String(copyId))?.[1];
   return started !== undefined && Date.now() - parseInt(started, 36) < TEST_COPY_MS;

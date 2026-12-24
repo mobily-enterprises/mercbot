@@ -24,6 +24,8 @@ const NAMED_MOST = 20;
 export const placeNotFound = () => new FilesError(404, "That chat or bot isn't here.", { code: "files_place_not_found" });
 /** An archived chat's files, which are read and copied out but never changed, here and in the file routes. */
 export const chatArchived = () => new FilesError(CHAT_ARCHIVED.status, CHAT_ARCHIVED.message, { code: CHAT_ARCHIVED.code });
+/** A chat's files change only by one of its people (D-74 amended 2026-12-23): someone who only reads a public room. */
+export const joinFirst = () => new FilesError(403, "Join this room to change its files.", { code: "bots_chat_join_first" });
 const invalid = (message) => new FilesError(400, message, { code: "files_transfer_invalid" });
 
 /** A chat row of the records (snake_case) as the places name a chat. */
@@ -150,7 +152,14 @@ export function createFileTransfer({ files, records }) {
    * A place named by the caller, with what the transfer needs of it: the store's place, its own folder, a key that's
    * the same for the same place, its words for a sentence, and a chat's row. A place they can't open is a 404.
    */
-  async function resolve(given, { homeId, userId }, options) {
+  async function resolve(given, caller, options) {
+    const found = await named(given, caller, options);
+    // Its Database files as the caller may read the records (D-130 amended 2026-12-23).
+    const reader = async () => ({ options, userId: caller.userId, actor: { type: "person", id: caller.userId, name: "Someone" } });
+    return { ...found, place: store.readsAs(found.place, reader) };
+  }
+
+  async function named(given, { homeId, userId }, options) {
     const kind = given?.kind;
     if (kind === "home") return { kind, key: "home", place: store.homePlace(homeId), root: SHARED, words: "Home files" };
     if (kind === "bot") {
@@ -207,6 +216,10 @@ export function createFileTransfer({ files, records }) {
     if (mode !== "copy" && mode !== "move") throw invalid("Say whether to copy or move it.");
     const caller = { homeId: String(homeId), userId: String(userId) };
     const [source, destination] = await Promise.all([resolve(from?.place, caller, options), resolve(to?.place, caller, options)]);
+    // What goes into a chat, or moves out of one, is for its people; copying out is for whoever can open it.
+    for (const changed of mode === "move" ? [destination, source] : [destination]) {
+      if (changed.kind === "chat" && !(await records.chats.isPerson(changed.chatId, caller.userId, options))) throw joinFirst();
+    }
     // Database files are in every place, to copy out of; the store refuses moving them (D-130).
     const fromPath = underRoot(from?.path, source.root) ?? underRoot(from?.path, DB);
     const folder = underRoot(to?.folder, destination.root, { folder: true });

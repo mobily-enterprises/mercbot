@@ -199,7 +199,7 @@ you things.
    files, no new dependency.
 10. **Phone first.** Every step works on a phone as well as a computer.
 11. **A copy's own parts still show.** A copy built on Mercbot adds to the shell through `extensions.js` (its lists
-    `beforeShell`, `shellParts` notices and dialogs, `accountMenu` and `messageCards`, and its `creditSection` and
+    `beforeShell`, `shellParts` notices and dialogs, `accountMenu` and `messageCards`, and its `spendingActionSection` and
     `answerAsk`); amazing mode shows and honours each, so whatever a copy asks of its people first still happens.
 12. **Anything amazing mode doesn't show is one step away:** ask Mercbot, or switch to normal mode. Amazing mode never
     grows menus of its own to reach normal mode's screens.

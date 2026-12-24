@@ -15,6 +15,7 @@ import { __testables, createWebsites, websiteFoldersOn } from "../../packages/we
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { startS3Bucket } from "../support/s3Bucket.mjs";
+import { serveFolder } from "../support/staticSite.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { sealedValuesFor } from "../support/sealedValues.mjs";
 
@@ -438,10 +439,10 @@ const PAGE_SITE = "/api/w/:workspaceSlug/bots/:botId/pages/website";
 const page = { path: "/files/bot/Pages/party.html" };
 
 // A page on the home's website reaches outside the home (D-66): only its owners and
-// admins set the website up and publish to it; anyone in the home unpublishes. A member is refused before the bot or
-// the page is looked at. A folder on this computer is chosen only by the people who run this copy (D-59; a person's own
-// copy's one person, D-81), before anything else about the website is looked at.
-test("only the home's owners and admins set up the website and publish to it; anyone unpublishes; a folder is offered to whoever runs the copy", async () => {
+// admins set the website up, publish to it and take pages off it (D-84, amended 2026-12-23). A member is refused
+// before the bot or the page is looked at. A folder on this computer is chosen only by the people who run this copy
+// (D-59; a person's own copy's one person, D-81), before anything else about the website is looked at.
+test("only the home's owners and admins set up the website and publish to it; a folder is offered to whoever runs the copy", async () => {
   const { called, looked, call, runs } = websiteRoutes();
   assert.deepEqual(await call(`PUT ${SITE}`, { body: { kind: "folder", folder: "/srv/www", baseUrl: "https://example.com/" } }), {
     status: 403, error: "Only the home's owners and admins can set up the home's website.", code: "websites_manage_forbidden", params: {}
@@ -455,13 +456,25 @@ test("only the home's owners and admins set up the website and publish to it; an
   assert.deepEqual([called, looked], [[], []], "refused before the bot, the page or the website is looked at");
 
   assert.deepEqual(await call(`GET ${SITE}`), { status: 200, website: null, canManage: false, canUseFolder: false }, "a member sees the website");
-  assert.deepEqual(await call(`DELETE ${PAGE_SITE}`, { query: page }), { status: 200, website: null, canPublish: false }, "a member unpublishes");
   assert.deepEqual(await call(`GET ${PAGE_SITE}`, { query: page, permissions: manager }), { status: 200, website: null, canPublish: true });
   assert.equal((await call(`POST ${PAGE_SITE}`, { body: { ...page, confirmed: true }, permissions: manager })).status, 200);
   assert.deepEqual(called.slice(-1), [["publish", { homeId: "3", botId: "12", path: page.path, confirmed: true }]], "the home is the request's");
   assert.equal((await call(`PUT ${SITE}`, { body: { kind: "folder" }, permissions: manager })).status, 200);
   runs(true);
   assert.deepEqual(await call(`GET ${SITE}`, { permissions: manager }), { status: 200, website: null, canManage: true, canUseFolder: true }, "whoever runs the copy is offered a folder");
+});
+
+// A page an owner or admin put on the home's website stays there for a member: taking it off is theirs too.
+test("a member can't take a page off the home's website: refused before the page or the website is looked at", async () => {
+  const { called, looked, call } = websiteRoutes();
+  for (const query of [page, { path: "not a page" }, {}]) {
+    assert.deepEqual(await call(`DELETE ${PAGE_SITE}`, { query }), {
+      status: 403, error: "Only the home's owners and admins can take pages off the home's website.", code: "websites_manage_forbidden", params: {}
+    }, JSON.stringify(query));
+  }
+  assert.deepEqual([called, looked], [[], []], "nothing was unpublished, and the bot and the page weren't looked at");
+  assert.deepEqual(await call(`DELETE ${PAGE_SITE}`, { query: page, permissions: manager }), { status: 200, website: null, canPublish: true });
+  assert.deepEqual(called, [["unpublish", { homeId: "3", botId: "12", path: page.path }]], "an owner or admin takes it off");
 });
 
 test("only whoever runs the copy saves a folder website, refused before the website is read", async () => {
@@ -488,6 +501,27 @@ test("a page's website routes don't find another home's bot, or a path that isn'
   assert.deepEqual(await call(`GET ${PAGE_SITE}`, { query: { path: "/files/bot/notes.txt" }, permissions: manager }), {
     status: 404, error: "This page isn't here.", code: "websites_page_not_found", params: {}
   });
+});
+
+// The tests' stand-in web server (tests/support/staticSite.mjs) serves its folder alone: an address that climbs out of
+// it, to a folder beside it whose name starts with the same name, is not found.
+test("the stand-in web server never serves a file from outside its folder, even beside it under a longer name", async (context) => {
+  const parent = await tempFolder(context, "mb-site-stand-in-");
+  const folder = path.join(parent, "site");
+  await mkdir(folder);
+  await mkdir(`${folder}-other`);
+  await writeFile(path.join(folder, "index.html"), "MINE");
+  await writeFile(path.join(`${folder}-other`, "secret.txt"), "SECRET");
+  const web = await serveFolder(folder, { at: "/site/" });
+  context.after(web.close);
+  const read = async (address) => {
+    const answer = await fetch(new URL(address, web.url));
+    return [answer.status, await answer.text()];
+  };
+  assert.deepEqual(await read("/site/"), [200, "MINE"]);
+  assert.deepEqual(await read("/site/..%2Fsite-other%2Fsecret.txt"), [404, "Not found"]);
+  assert.deepEqual(await read("/site/..%2F..%2Fsite-other%2Fsecret.txt"), [404, "Not found"]);
+  assert.deepEqual(await read("/site/..%2F"), [404, "Not found"]);
 });
 
 test("the request log never holds what a request sends, so a website's keys never reach it", () => {

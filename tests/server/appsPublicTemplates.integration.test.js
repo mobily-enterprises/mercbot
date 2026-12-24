@@ -91,8 +91,8 @@ test("the public templates' visitors reach only what each page is for", async (c
     await book("bob@example.com", trim);
     assert.deepEqual(
       (await all("appointments")).map((row) => [row.name, row.email, row.status ?? null]).sort(),
-      [["ann", "ann@example.com", null], ["bob", "bob@example.com", null]],
-      "each is its visitor's own, waiting to be confirmed"
+      [["ann", "ann@example.com", "Requested"], ["bob", "bob@example.com", "Requested"]],
+      "each is its visitor's own, Requested (its status's default) and waiting to be confirmed"
     );
     const mine = async (email) => (await runtime.query(visitor(email), { slug, screen: "mine", query: "mine" })).records.map((row) => row.name);
     assert.deepEqual(await mine("ann@example.com"), ["ann"]);

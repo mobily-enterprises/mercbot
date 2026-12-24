@@ -210,6 +210,18 @@ test("an owner or admin may choose any Google Drive of the home, and nothing els
   assert.equal(await stored(), null, "nothing was saved");
 });
 
+// A Google Drive account is its home's: an owner of two homes choosing, for one, an account added in the other is told
+// to choose one of this home's, and nothing is saved, so one home's files never go into another's Drive.
+test("an owner can't choose a Google Drive account another home holds, even one of their own homes", async (context) => {
+  const { pat, homeId, storage, as, stored } = await threeDrives(context);
+  const other = await setup(context);
+  const theirs = await other.account(pat, "pat-elsewhere@example.com");
+  await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: theirs.id }, as(pat)), {
+    statusCode: 400, code: "files_storage_drive_account_unknown", message: "Choose one of your connected Google Drive accounts."
+  });
+  assert.equal(await stored(), null, "nothing was saved");
+});
+
 test("choosing a Google Drive makes Mercbot's folder there, named after the home, and opens the home's files in it", async (context) => {
   const { drive, pat, homeId, patDrive, storage, mounted, as, stored } = await threeDrives(context);
   const chosen = await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));

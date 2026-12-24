@@ -145,7 +145,7 @@ async function startComputers(context, { paused = null, meter = createMeter({ re
   await computers.register({ address: "127.0.0.1", port: 9 });
   context.after(() => computers.shutdown());
   const routes = registeredRoutes((http) => registerRoutes(http, { computer: computers, files, records, streams: new Set(), meter: { pausedMessage: async () => paused } }));
-  return { records, computers, routes, log, told, notices };
+  return { records, computers, routes, log, told, notices, files };
 }
 
 /**
@@ -174,14 +174,15 @@ function ask(routes, method, route, { chatId, params = {}, ...asked }) {
   return answer(routes, `${method} /api/w/:workspaceSlug/chats/:chatId${route}`, { ...asked, params: { chatId: String(chatId), ...params } });
 }
 
-test("anyone who can open a chat takes over its computer and hands it back, and its leader waits meanwhile", async (context) => {
+test("the chat's people take over its computer and hand it back, and its leader waits meanwhile", async (context) => {
   const { records, computers, routes, log, told } = await startComputers(context);
   const { homeId, anna, ben, carla, family, plans } = await rossiHome(context);
   const names = await records.chats.names([anna, ben, carla], memberOptions({ userId: anna, homeId }));
   const computer = family.id;
   const as = (userId) => ({ homeId, userId, chatId: family.id });
 
-  // Carla isn't in Family, but it's public, so she can open it, and take over its computer (D16).
+  // Carla joins Family, which is public, and takes over its computer (D16; a seat first, D-74 amended 2026-12-23).
+  await knex("chat_people").insert({ conversation_id: family.id, workspace_id: homeId, user_id: carla });
   const taken = await ask(routes, "POST", "/computer/take-over", as(carla));
   assert.equal(taken.status, 200);
   assert.equal(taken.body.control.userId, carla);
@@ -227,6 +228,21 @@ test("anyone who can open a chat takes over its computer and hands it back, and 
   await ask(routes, "POST", "/computer/take-over", as(carla));
   await computers.sleep(computer);
   assert.equal((await computers.status(computer)).control, null, "sleep ends a take-over");
+});
+
+// Changing what is on a chat's computer is for its people (D-74 amended 2026-12-23), as writing in the chat is: Carla
+// may open the public room Family and watch its computer, but takes it over, pastes into it and opens a file on it only
+// once she has joined.
+test("someone who reads a public room without joining it can't take over, paste into or open a file on its computer: 403 join first", async (context) => {
+  const { computers, routes } = await startComputers(context);
+  const { homeId, carla, family } = await rossiHome(context);
+  const as = { homeId, userId: carla, chatId: family.id };
+  const joinFirst = { status: 403, body: { error: "Join this room to use its computer.", code: "bots_chat_join_first" } };
+  assert.deepEqual(await ask(routes, "POST", "/computer/take-over", as), joinFirst);
+  assert.deepEqual(await ask(routes, "POST", "/computer/paste", { ...as, body: { text: "hello" } }), joinFirst);
+  assert.deepEqual(await ask(routes, "POST", "/computer/open", { ...as, body: { path: "/files/chat/plan.docx" } }), joinFirst);
+  assert.equal((await computers.status(family.id)).control, null, "nobody took it over");
+  assert.equal((await ask(routes, "GET", "/computer", as)).status, 200, "she still watches it");
 });
 
 // D-282: the person in control pastes text into the computer, through the one route that checks they're in control: put
@@ -607,3 +623,58 @@ test("a paused home's computer isn't woken, taken over or given a file while it'
   assert.deepEqual([taken.status, taken.body.control?.userId], [200, anna]);
 });
 
+
+test("a file outside the chat's folders, another chat's, a bot's the chat lacks or a path out of its folder, is refused, and nothing opens on the computer", async (context) => {
+  const { records, computers, files } = await startComputers(context);
+  const { homeId, anna, bots, family, plans } = await rossiHome(context);
+  const opened = [];
+  const open = async (computerId, virtualPath) => {
+    opened.push(virtualPath);
+    return { opened: virtualPath };
+  };
+  const routes = registeredRoutes((http) => registerRoutes(http, { computer: { ...computers, open }, files, records, streams: new Set(), meter: { pausedMessage: async () => null } }));
+  const { store } = files;
+  await store.write(store.placeFor({ homeId, chatId: plans.id, chatKind: "private" }), "/files/chat/plans.docx", "Plans' own");
+  await store.write(store.botPlace({ homeId, botId: bots.Tripbot }), "/files/bot/tripbot.docx", "Tripbot's own");
+  await store.write(store.placeFor({ homeId, chatId: family.id, chatKind: "public" }), "/files/chat/family.docx", "Family's own");
+  const openOnFamily = (path) => ask(routes, "POST", "/computer/open", { homeId, userId: anna, chatId: family.id, manages: true, body: { path } });
+
+  const gone = { status: 404, code: "files_file_gone" };
+  const outside = { status: 400, code: "files_path_outside" };
+  for (const [path, refused] of [
+    ["/files/chat/plans.docx", gone],
+    ["/files/bot/tripbot.docx", outside],
+    [`/files/chat/../../${plans.id}/plans.docx`, outside],
+    [`/files/chat/../../../chats/${plans.id}/plans.docx`, outside],
+    ["/etc/passwd", outside],
+    ["", outside]
+  ]) {
+    const answer = await openOnFamily(path);
+    assert.deepEqual({ status: answer.status, code: answer.body?.code }, refused, path);
+  }
+  assert.deepEqual(opened, [], "nothing opened on the computer");
+  // The chat's own file opens: the refusals above are the paths', not the route's.
+  assert.deepEqual(await openOnFamily("/files/chat/family.docx"), { status: 200, body: { opened: "/files/chat/family.docx" } });
+  assert.deepEqual(opened, ["/files/chat/family.docx"]);
+});
+
+// Handing a public room's computer back is for its people too, or for whoever has control (D-74 amended 2026-12-23,
+// second amendment): someone who only reads the room can't take it from one of its people.
+test("someone who reads a public room without joining it can't hand its computer back from one of its people, and whoever has control can", async (context) => {
+  const { computers, routes } = await startComputers(context);
+  const { homeId, anna, carla, family } = await rossiHome(context);
+  const as = (userId) => ({ homeId, userId, chatId: family.id });
+  await ask(routes, "POST", "/computer/take-over", as(anna));
+  assert.deepEqual(await ask(routes, "POST", "/computer/hand-back", as(carla)), {
+    status: 403, body: { error: "Join this room to use its computer.", code: "bots_chat_join_first" }
+  });
+  assert.equal((await computers.status(family.id)).control?.userId, anna, "Anna still has control");
+  const back = await ask(routes, "POST", "/computer/hand-back", as(anna));
+  assert.deepEqual({ status: back.status, control: back.body.control }, { status: 200, control: null });
+  // Carla joins, takes over and leaves the room: she can still hand back what she has.
+  await knex("chat_people").insert({ conversation_id: family.id, workspace_id: homeId, user_id: carla });
+  await ask(routes, "POST", "/computer/take-over", as(carla));
+  await knex("chat_people").where({ conversation_id: family.id, user_id: carla }).delete();
+  const hers = await ask(routes, "POST", "/computer/hand-back", as(carla));
+  assert.deepEqual({ status: hers.status, control: hers.body.control }, { status: 200, control: null });
+});

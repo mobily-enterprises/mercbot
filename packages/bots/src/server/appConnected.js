@@ -142,11 +142,14 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
 
   /**
    * A change's context, as an approval card's gives it: the person's call, one app's accounts, no chat or files, and the
-   * apps its action is switched off for in Connect apps (`skip`), as they are when it's made.
+   * apps its action is switched off for in Connect apps (`skip`), as they are when it's made. A send or change: an account
+   * its connector keeps for themselves is used only for them (`changes`; `writing`, whom it's for, as toolsFor's).
    */
-  const changeContext = (call, appId, skip) => ({
+  const changeContext = (call, appId, skip, writing = {}) => ({
     call,
     skip,
+    changes: true,
+    ...writing,
     env,
     integrations: oneAppOf(appId),
     apps,
@@ -210,7 +213,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
         outcome.waiting.push({ actionId, args, question: action.question(args) });
         return { status: "waiting_for_approval", note: "Nothing has been done yet: the person is asked to confirm it." };
       }
-      const { result } = await action.run(changeContext(call, appId, switches.skip[actionId] || []), args);
+      const { result } = await action.run(changeContext(call, appId, switches.skip[actionId] || [], writing), args);
       outcome.made.push(actionId);
       return { status: "done", ...(result ? { result } : {}) };
     }

@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
 import { appFetch } from "@jskit-ai/http-runtime/client";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
 import { saidByServer } from "./accountApi.js";
 import { checkPageItem, previewUrl } from "./filesApi.js";

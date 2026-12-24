@@ -78,7 +78,7 @@ steps)*.
 - The home page shows `AmazingShell` (loaded on demand) when the mode is amazing, otherwise `MercbotShell`.
 - `MercbotAccountMenu.vue`: an **Amazing mode** item before Help and support.
 - `src/components/amazing/AmazingShell.vue` (new): Mercbot's button opening a `MercbotMenu` with **Normal mode** and
-  a copy's `accountMenu` items and `creditSection` (a member's Settings links follow `listedSections(…, manages)`, D-323); `MercbotChatPanel` (bare) on the main chat with a copy's notice
+  a copy's `accountMenu` items and `spendingActionSection` (a member's Settings links follow `listedSections(…, manages)`, D-323); `MercbotChatPanel` (bare) on the main chat with a copy's notice
   parts in its slot; a copy's dialog parts; the connect explainer; the offline notice; `?chat=<main chat>` in the
   address.
 

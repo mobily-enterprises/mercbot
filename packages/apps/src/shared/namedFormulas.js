@@ -30,13 +30,6 @@ function entriesOf(formulas) {
     .map(([name, entry]) => [name, { params: Array.isArray(entry.params) ? entry.params.map(String) : [], formula: entry.formula }]);
 }
 
-/** A short, stable fingerprint of a text, for the formula environments' cache keys. */
-function fingerprint(text) {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193) >>> 0;
-  return hash.toString(36);
-}
-
 /**
  * An app's formula functions with its named formulas added: `base` are its script functions
  * ({ id, list: [{ name, arity, call }] }, or null), and the answer has the same shape, so formulas
@@ -47,7 +40,9 @@ export function withNamedFormulas(formulas, base = null) {
   const taken = new Set((base?.list ?? []).map((fn) => fn.name));
   const entries = entriesOf(formulas).filter(([name]) => !taken.has(name));
   if (!entries.length) return base;
-  const functions = { id: `${base?.id ?? ""}|formulas:${fingerprint(JSON.stringify(entries))}`, list: [...(base?.list ?? [])] };
+  // The id is the formulas themselves, written out: formula environments are kept per server for every home under it
+  // (formulas.js), so two apps' formulas that differ must never share one, as a short hash of them could.
+  const functions = { id: `${base?.id ?? ""}|formulas:${JSON.stringify(entries)}`, list: [...(base?.list ?? [])] };
   // Formulas run one at a time (CEL and script functions are synchronous), so one count serves every call.
   let depth = 0;
   let calls = 0;

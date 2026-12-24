@@ -74,7 +74,7 @@ instead of the live ones, so Save works in a preview without touching the live a
   `oneOffSession`, purpose `screen-picture`, 60 s, for the person's sign-in account, `users.profiles`'
   `authProviderUserSid`) whose cookies the picture's browser carries for its loopback address, with any the server's
   pages also need (`mercbot.picture-cookies`: a person's own copy's key, D-81), and which is ended as soon as the
-  picture is drawn or fails. In a chat others can open too, or one whose readers can't be told, the look isn't drawn
+  picture is drawn or fails. In a chat others can open too, or one whose readers can't be told or name no one (`draftPictures.js`), the look isn't drawn
   (403 `apps_picture_shared_chat`: the picture shows what the person sees, D-112); a server without a one-off sign-in, a person without a sign-in account or
   a session refused is 503 `apps_picture_signin`, each said in words in the look.
 - A draft screen as a picture (D-334): `POST …/apps/:slug/screen-picture` `{ screen?, params?, width? }` (width

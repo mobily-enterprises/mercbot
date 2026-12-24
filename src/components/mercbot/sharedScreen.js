@@ -1,4 +1,4 @@
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "./serverUrl.js";
 import { computed, effectScope, onScopeDispose, ref, shallowRef, toValue, watch } from "vue";
 import { saidByServer } from "./accountApi.js";
 import { computerApi, computerKey, useComputerStream } from "./computerApi.js";

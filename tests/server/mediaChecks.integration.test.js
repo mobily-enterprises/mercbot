@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { constants as fsConstants, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -421,7 +422,14 @@ test("a file that grew past its size before it was read waits for the next sweep
   await queuing.filesLater({ place, paths: ["/files/chat/growing.png"], workspaceId: home, userId, chatBotId: "52" });
   // By its time the file is one the kernel writes as it is read (/proc/self/stat): its size says 0 bytes and reading it
   // gives more, as a file a bot's command goes on writing after its size was told.
-  const growing = { ...store, existingFile: async () => ({ real: "/proc/self/stat" }) };
+  const growing = {
+    ...store,
+    existingFile: async () => ({ real: "/proc/self/stat" }),
+    openFound: async () => {
+      const handle = await fs.open("/proc/self/stat", "r");
+      return { handle, stat: await handle.stat() };
+    }
+  };
   const sweeping = createMediaChecks({ guard, mediaChecks: resources.mediaChecks, systemContext, store: growing, records: null, notices: null });
   assert.equal(await sweeping.sweep(), 1);
   const waiting = await knex("media_checks").where({ workspace_id: home })
@@ -429,4 +437,39 @@ test("a file that grew past its size before it was read waits for the next sweep
   assert.deepEqual(waiting, [{ path: "/files/chat/growing.png", attempts: 1, wait: 60 }]);
   assert.deepEqual(asked, [], "nothing of it was sent to the checker");
   assert.deepEqual(await fs.readFile(real), PICTURE, "nor was it removed");
+});
+
+// A bot's command can swap a file it saved for a pipe (mkfifo) once the sweep found it: the sweep reads it as opened and
+// checked, never waiting on a pipe nobody writes, so it ends, and the row with it, as the file is no longer there.
+test("a saved file swapped for a pipe once the sweep found it ends its check as gone, without waiting on the pipe", async (context) => {
+  const { knex, userId, home, volume } = await mediaHome(context, "Media pipe");
+  const { resources, systemContext } = (await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS })).features["mercbot.files"];
+  const store = createFileStore({ root: volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
+  const place = store.placeFor({ homeId: home, chatId: "5", chatKind: "public", botId: "41" });
+  await store.prepare(place);
+  const real = await store.resolve(place, "/files/chat/beach.png");
+  await fs.mkdir(path.dirname(real), { recursive: true });
+  await fs.writeFile(real, PICTURE);
+  const asked = [];
+  const guard = createMediaGuard({ check: async (item) => asked.push(item) && { verdict: "allow" }, checkText: async () => ({ verdict: "allow" }) });
+  const queuing = createMediaChecks({ guard, mediaChecks: resources.mediaChecks, systemContext, store, records: null, notices: null });
+  await queuing.filesLater({ place, paths: ["/files/chat/beach.png"], workspaceId: home, userId, chatBotId: "52" });
+  const swapping = {
+    ...store,
+    existingFile: async (...args) => {
+      const found = await store.existingFile(...args);
+      await fs.rm(real);
+      execFileSync("mkfifo", [real]);
+      return found;
+    }
+  };
+  // Were the pipe opened to wait for a writer, it's given one once the test ends, so nothing is left waiting.
+  context.after(async () => {
+    const writer = await fs.open(real, fsConstants.O_WRONLY | fsConstants.O_NONBLOCK).catch(() => null);
+    await writer?.close();
+  });
+  const sweeping = createMediaChecks({ guard, mediaChecks: resources.mediaChecks, systemContext, store: swapping, records: null, notices: null });
+  assert.equal(await withinOrFail(sweeping.sweep(), "the sweep's end"), 1);
+  assert.deepEqual(await knex("media_checks").where({ workspace_id: home }).pluck("path"), []);
+  assert.deepEqual(asked, [], "nothing was sent to the checker");
 });

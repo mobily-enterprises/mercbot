@@ -26,3 +26,9 @@ test("an address a home has, or a deleted home had, isn't free, however it's cas
 test("only someone signed in may ask", () => {
   assert.equal(route.meta.auth, "required");
 });
+
+// One client address can't list which homes exist by asking address after address: 30 a minute, counted in the database
+// every server shares (sharedRouteLimits.integration.test.js proves the count).
+test("one client address may ask at most 30 times a minute", () => {
+  assert.deepEqual(route.meta.rateLimit, { max: 30, timeWindow: "1 minute" });
+});

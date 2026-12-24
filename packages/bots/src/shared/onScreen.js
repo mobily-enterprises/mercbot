@@ -100,10 +100,15 @@ export function cleanSnapshot(input) {
   };
 }
 
-/** A value as the bot reads it: on its line when it's one short line, else whole in a fenced block, character for character. */
+/**
+ * A value as the bot reads it: on its line when it's one short line, else whole in a fenced block, character for
+ * character, its fence one the value doesn't hold, so no line of it can end the block early (a record's words are
+ * anyone's who can write them: another member, a visitor through a public form).
+ */
 function valueLines(value, pad) {
   if (!value.includes("\n") && value.length <= 200) return [` ${value || "(empty)"}`];
-  const fence = value.includes("```") ? "~~~~" : "```";
+  const longest = (mark) => Math.max(0, ...(value.match(new RegExp(`${mark}+`, "gu")) || []).map((run) => run.length));
+  const fence = longest("`") < 3 ? "```" : "~".repeat(Math.max(4, longest("~") + 1));
   return ["", `${pad}${fence}`, ...value.split("\n"), `${pad}${fence}`];
 }
 
@@ -144,9 +149,15 @@ export function onScreenText(snapshot) {
   for (const entry of snapshot.lists) {
     const count = entry.total !== null && entry.total > entry.rows.length ? `, the first ${entry.rows.length} of ${entry.total}` : "";
     lines.push(`- The list ${entry.name}${entry.table ? ` (${entry.table})` : ""}${count}:${entry.rows.length ? "" : " empty"}`);
-    for (const row of entry.rows) lines.push(`  - ${row}`);
+    for (const row of entry.rows) {
+      const [first, ...rest] = valueLines(row, "    ");
+      lines.push(`  -${first}`, ...rest);
+    }
   }
-  if (snapshot.notice) lines.push(`- The last thing the app said: ${snapshot.notice}`);
+  if (snapshot.notice) {
+    const [first, ...rest] = valueLines(snapshot.notice, "  ");
+    lines.push(`- The last thing the app said:${first}`, ...rest);
+  }
   if (snapshot.cut) lines.push(`- (${LEFT_OUT})`);
   lines.push(")");
   return lines.join("\n");

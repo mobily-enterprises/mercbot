@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { serverUrl } from "@jskit-ai/http-web/client";
+import { serverUrl } from "@/components/mercbot/serverUrl.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
 // What the home's layer parts share (AppCalendars.vue, D-246; AppAddressBooks.vue, D-249): their reads, their rows by

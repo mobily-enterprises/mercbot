@@ -69,9 +69,10 @@
 //   (D-280): a function given the report's words (the chat, the step it was at, the time since it began and what it
 //   failed with), such as a copy's feedback form opened with them; null for Mercbot's own, which opens its help on a
 //   computer that won't start.
-// - creditSection: the `value` of the Settings section the account menu's Spending box opens for the action a copy
-//   names in the month's summary (its credit, say): "usage", Spending, for Mercbot's own. See spending always opens
-//   Spending. A section with `visible` opens when it answers yes, else All settings (useShellDialogs.js).
+// - spendingActionSection: the `value` of the Settings section the account menu's Spending box opens for the action a
+//   copy names in the month's summary (its plan, say): "usage", Spending, for Mercbot's own. See spending always opens
+//   Spending. A section with `visible` opens when it answers yes, else All settings (useShellDialogs.js). A copy still
+//   naming the seam's old name, creditSection, stops the menu, naming the new one.
 // - answerAsk: what pressing the button on a card for what refused work needs does (D-281: a copy's refusal with an
 //   `ask`, meter.js refuseWork), an async function given { code }, the ask's code; once it resolves the card says it's
 //   done and the bot tries again, and if it throws the card stays open, saying it didn't go through. Mercbot refuses no
@@ -103,7 +104,7 @@ export default {
   peopleActions: [],
   amazingPocket: [],
   reportProblem: null,
-  creditSection: "usage",
+  spendingActionSection: "usage",
   answerAsk: async () => {},
   introSlides: true,
   amazingSetup: true,

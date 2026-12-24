@@ -1,5 +1,5 @@
 import { showValue } from "../shared/formulas.js";
-import { refused } from "./scriptConnected.js";
+import { refused } from "./hostRefusal.js";
 
 // Documents for scripts (D-140): `docs.pdf({ template, record, into, name })`, for a button's and a job's scripts, fills
 // a web page from one record and makes it a PDF in a file field, as a record's file goes on (the data gate, as the run).

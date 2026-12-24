@@ -31,7 +31,9 @@ the `mercbot.apps` capability, and its part of an app's Overview through `appPar
   own, and own needs `signIn: "required"`. The save check refuses unknown settings and public
   screens that use anything unlisted (every step's formulas counted as reads, copy, share, open,
   celebrate and set included, the refusal naming the field to add to `read`), hand tasks to bots,
-  mark records obsolete or hold a list, chips, cards, a gallery or a feed (a visitor reads a table). It refuses the
+  mark records obsolete or hold a list, chips, cards, a gallery or a feed (a visitor reads a table). It refuses a
+  personal table and a private one, which not everyone in the home may read ("<Table> is private (only owners and admins
+  may see it): a public app's visitors can't reach it. …", D-138 amended 2026-12-23). It refuses the
   earlier rules (`read`, `owner`, `create`, `update`, no `can`), naming the settings to list.
 - Versions on the earlier rules are compiled in memory into lists of what their public screens use
   (`listedAccess`: `can` from the rules, `rows` from the read rule, `read` what the screens show, filter,

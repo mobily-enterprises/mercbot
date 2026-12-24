@@ -48,11 +48,11 @@ test("Leeway names the Leave requests app as the app does, and says where its ta
   assert.ok(words.includes("(BotApp Center → My data → Leave requests → Who can see it)"), "the way there as BotApp Center has it");
 });
 
-test("Staff records says everyone sees private details until they're made private, and where: App details → Data", () => {
+test("Staff records says only owners and admins see private details unless they let more people in, and where: App details → Data", () => {
   const texts = partsOf(app("staff").definition.screens).filter((part) => part.type === "text").map((part) => part.value);
   const where = "App details → Data → Staff private details";
-  assert.ok(texts.includes(`Everyone sees salaries and HR notes until an owner or admin makes them private in ${where}.`), "on Private");
-  assert.ok(texts.includes(`Everyone in the home sees these until an owner or admin makes them private in ${where}.`), "on a person's page");
+  assert.ok(texts.includes(`Only owners and admins see salaries and HR notes, unless one of them lets more people in: ${where}.`), "on Private");
+  assert.ok(texts.includes(`Only owners and admins see these, unless one of them lets more people in: ${where}.`), "on a person's page");
   assert.ok(!texts.some((text) => /Data tab|\(Data →/u.test(text)), "no place named only Data");
 });
 

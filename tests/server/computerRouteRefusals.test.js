@@ -14,7 +14,7 @@ function routes(computer) {
   const registered = registeredRoutes((http) => registerRoutes(http, {
     computer: { status: async () => ({ state: "awake", url: "", error: "" }), ...computer },
     files: { store: { placeFor: (place) => place, existingFile: async () => ({ real: "/x", stat: {} }) } },
-    records: { directory: { computerOf: async () => FOUND }, chats: {} },
+    records: { directory: { computerOf: async () => FOUND }, chats: { isPerson: async () => true } },
     streams: new Set(),
     meter: { pausedMessage: async () => "" }
   }));

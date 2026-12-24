@@ -1,6 +1,7 @@
 import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { refusalOf } from "@local/account/meter";
+import { streamPlaces } from "@local/account/stream-places";
 import { HOME_APPS } from "@local/notices/server/publishIn";
 import { KNOWLEDGE_LIMITS } from "./botKnowledge.js";
 import { isId } from "./botRows.js";
@@ -22,6 +23,9 @@ function modelRefusal(request, error) {
 // A whole piece of a bot's knowledge as JSON (KNOWLEDGE_LIMITS.piece characters, at up to 4 bytes each, and the escapes of
 // its lines and quotes), which is past the server's usual body limit (D-107).
 const KNOWLEDGE_BODY_LIMIT = KNOWLEDGE_LIMITS.piece * 8;
+
+/** The most bot-events streams one person keeps open in a home on one server: one a page. */
+const BOT_EVENTS_MOST = 8;
 
 /**
  * New AI work refused in a paused home (D-73), saying why: before it starts, or when it's refused (meter.js refuseWork)
@@ -378,29 +382,50 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
       for (const stream of streams) stream.end();
     });
   };
+  // Each person's bot-events streams open on this server: a few (one a page), and one past BOT_EVENTS_MOST is refused
+  // until one of theirs closes.
+  const streamPlace = streamPlaces(BOT_EVENTS_MOST);
   // What changed for this person's chats and bots, as server-sent events from any server (D-15).
   router.register("GET", `${home}/bot-events`, auth, async (request, reply) => {
-    endStreamsOnMissed();
-    reply.hijack();
-    reply.raw.writeHead(200, {
-      "content-type": "text/event-stream",
-      "cache-control": "no-cache, no-transform",
-      connection: "keep-alive",
-      "x-accel-buffering": "no"
-    });
-    reply.raw.write(": connected\n\n");
-    const send = ({ type, ...data }) => {
-      reply.raw.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-    };
-    // The person's own news, and the home's that its apps changed (D-35, 2026-12-07: `apps`, one notice a home).
-    const unsubscribes = [notices.subscribe("bots", request.user.id, send), notices.subscribe(HOME_APPS, request.workspace.id, send)];
-    const keepAlive = setInterval(() => reply.raw.write(": keep-alive\n\n"), 20000);
-    streams.add(reply.raw);
+    const release = streamPlace(`${request.workspace.id}:${request.user.id}`);
+    if (!release) {
+      reply.code(429).send({
+        error: `You have ${BOT_EVENTS_MOST} pages open on this home's chats: close one, then reload this page.`,
+        code: "bots_events_too_many"
+      });
+      return;
+    }
+    const unsubscribes = [];
+    let keepAlive = null;
     const stop = () => {
       clearInterval(keepAlive);
       for (const unsubscribe of unsubscribes) unsubscribe();
       streams.delete(reply.raw);
+      release();
     };
+    const send = ({ type, ...data }) => {
+      reply.raw.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    // A stream that fails as it starts (its page already gone) gives its place back and holds nothing.
+    try {
+      endStreamsOnMissed();
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+        "x-accel-buffering": "no"
+      });
+      reply.raw.write(": connected\n\n");
+      // The person's own news, and the home's that its apps changed (D-35, 2026-12-07: `apps`, one notice a home).
+      unsubscribes.push(notices.subscribe("bots", request.user.id, send));
+      unsubscribes.push(notices.subscribe(HOME_APPS, request.workspace.id, send));
+      keepAlive = setInterval(() => reply.raw.write(": keep-alive\n\n"), 20000);
+      streams.add(reply.raw);
+    } catch (error) {
+      stop();
+      throw error;
+    }
     // A page that went while the request was checked has already closed, so the stream stops at once.
     if (request.raw.destroyed) stop();
     else request.raw.on("close", stop);

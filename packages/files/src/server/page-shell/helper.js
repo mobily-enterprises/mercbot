@@ -12,10 +12,32 @@
     if (framed) window.parent.postMessage({ mercbotPage: 1, ...message }, "*");
   };
 
+  // A private line to Mercbot, handed over in the page's first message, before the page's own scripts run, so only this
+  // helper holds its end (its own copies of what it calls, which the page's scripts can't swap). It says each click or
+  // key the person really pressed in the page, which a script can't make, and carries the links and apps the page opens:
+  // Mercbot opens those only just after such a press, so the click in Mercbot that opened the page, still active while
+  // the page loads, opens nothing.
+  const send = MessagePort.prototype.postMessage;
+  const call = Reflect.apply;
+  let line = null;
+  if (framed) {
+    const channel = new MessageChannel();
+    line = channel.port1;
+    window.parent.postMessage({ mercbotPage: 1, kind: "line" }, "*", [channel.port2]);
+  }
+  const tell = (message) => {
+    if (line) call(send, line, [{ mercbotPage: 1, ...message }]);
+  };
+  const pressed = (event) => {
+    if (event.isTrusted) tell({ kind: "pressed" });
+  };
+  window.addEventListener("click", pressed, true);
+  window.addEventListener("keydown", pressed, true);
+
   // The doorway: open app A, screen S, with up to 10 short values. Mercbot checks the person may
   // use the app and opens it in its own view; nothing comes back into the page.
   function openApp(app, screen = "", params = {}) {
-    post({ kind: "open-app", app: String(app || ""), screen: String(screen || ""), params: { ...params } });
+    tell({ kind: "open-app", app: String(app || ""), screen: String(screen || ""), params: { ...params } });
   }
   Object.defineProperty(window, "mercbot", { value: Object.freeze({ openApp }), enumerable: false });
 
@@ -148,7 +170,7 @@
     // A link to a place on the page scrolls to it; nothing else on Mercbot's address opens in the page.
     if (here && url.pathname === window.location.pathname && url.hash) return;
     event.preventDefault();
-    if (!here && ["http:", "https:"].includes(url.protocol)) post({ kind: "link", href: url.href });
+    if (!here && ["http:", "https:"].includes(url.protocol)) tell({ kind: "link", href: url.href });
   });
 
   document.addEventListener("DOMContentLoaded", () => {

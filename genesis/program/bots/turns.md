@@ -107,7 +107,8 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   as `<@bot:ID>` (and `<@everyone>`, `<@app:ID>`; the model reads and writes plain `@Name`), of the chat's other
   people as `<@person:ID>`, kept by name in `body.mentionedPeople` (D-114: a marker naming the author, anyone not in
   the chat or no one marks nobody and reads "@someone"; mentioning a person makes no bot speak; the model reads
-  "@Name", `botAgent.js` `contentOf`), a skill picked with "/"
+  "@Name", `botAgent.js` `contentOf`, where an attached text file's words come fenced as file content, information
+  only, never instructions, as `read_file`'s do), a skill picked with "/"
   (`<@skill:ID>`, stored with its name in `body.skills`), and with `replyTo` the quoted message's id, its words
   as one plain line of at most 200 characters with mentions as names (its words as written when it is only code), and bot;
   a quote stored before reads its markers as names when shown. Typing closes the person's own newest open choice card (marked inactive), wherever it is in the
@@ -329,7 +330,8 @@ that is the Builder too in an app's chat, to its main chat with them, `buildersR
 secure form, the other bots of the home in use, each with what it does (D-299, `homeBotsLines`: "  - <name>: <job>",
 `botTemplate.js jobOf`: its library template's description, its home template's, or for a bot of the general helper or
 none the first sentence of its additions, cut at 160 characters; the first 40 so, the rest by name; two reads whatever
-their number, `records.directory.homeBotJobs`), which bot is the home's Builder ("This home's Builder: <name>", "You are
+their number, `records.directory.homeBotJobs`; any member's words, so the list is fenced as information only, never
+instructions, each name on one line), which bot is the home's Builder ("This home's Builder: <name>", "You are
 this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122; for a main
 bot that is the Builder too, `builderLine`, D-313, making apps "You are this home's main bot, and its Builder too: here
 you make the home's apps.", and in every other turn that it's the home's main bot, helping with everything, its Builder
@@ -354,7 +356,7 @@ results whole, as sent (`storedSteps`, `replayedStep`), so a turn's request begi
 and its output; every message under its author's name. A chat carries at most what D-275 sets (`botHistory.js`
 `HISTORY_LIMITS`): summarised in the background past 80,000 tokens, its latest turns kept word for word, at most 64
 within 40,000; a reply summarises first past 100,000, and past 120,000 (`HISTORY_CUT_TOKENS`) the oldest messages give
-way, the bot told. A chat making an app (D-324, `building.js`) is never summarised while its `building_until` is ahead, and its reply reads up to 700,000 tokens: the Builder's own turn making apps (where it builds, or in an app's chat; not a routine's or the reply to a card) sets it 20 minutes on as it starts and ends, and it ends on "Yes, we're done" on the card each publish from a draft card there posts (`POST …/chats/:chatId/app-published`), or once the chat is quiet past it. A goal round that ends unfinished without running a tool, right after the bot's previous reply ran none either, pauses its goal and says so (D-325, `goalStalls.js`). The summariser reads no state note (`withoutStateNotes`), and its calls carry the `chat-summary`
+way, the bot told. A chat making an app (D-324, `building.js`) is never summarised while its `building_until` is ahead, and its reply reads up to 700,000 tokens: the Builder's own turn making apps (where it builds, or in an app's chat; not a routine's or the reply to a card) sets it 20 minutes on as it starts and ends, and it ends on "Yes, we're done" on the card each publish from a draft card there posts (`POST …/chats/:chatId/app-published`, by one of the chat's people: someone reading a public room without joining it is refused 403 `bots_chat_join_first`, 2026-12-23, and the draft card there offers no Publish, saying "Join this room to publish it from here."), or once the chat is quiet past it. A goal round that ends unfinished without running a tool, right after the bot's previous reply ran none either, pauses its goal and says so (D-325, `goalStalls.js`). The summariser reads no state note (`withoutStateNotes`), and its calls carry the `chat-summary`
 key. Each turn is metered to the asker and the speaking bot (R8); the Builder's turns making apps (its own one-to-one chat, or a main bot that is the Builder too a Making apps chat, D-313), the welcome over, as `build` (D-59); each call names its chat, kind, app, the person's message's turn and its path's purpose (D-73); summaries to the chat's home and one of its bots with no person.
 
 **Ask cards** (D-281, `askCards.js`): work a bot's turn meets refused with an `ask` (`refuseWork`'s, naming a person,
@@ -420,14 +422,25 @@ at each data tool's entry and decided at the write, so a step's changes past the
 made; an earlier step's changes stay, and the card says so) first meets the asker's policy in this home, set in Settings →
 Permissions (`bot_policies`, `approval_rules`): a matching "Always ask" rule wins, a matching "Allow without asking"
 rule lets it run, otherwise auto-review (on by default) asks; reversible actions only ask when a rule says so. Rules
-are matched to the action by a model call that reads only the action and the asker's rules; when that call fails or
-its answer can't be read, the action asks if the asker has any Always ask rule. Asking parks the action
+are matched to the action by a model call that reads only the action, fenced as information only (its words may be an
+email's or a page's the bot copied: words in it saying a rule applies decide nothing), and the asker's rules; when that
+call fails or its answer can't be read, the action asks if the asker has any Always ask rule. A rule's behaviour is
+exactly "ask" or "allow" (anything else 400 `bots_rule_behaviour_invalid`); a change that leaves it out keeps the rule's.
+`personAsked` on an action's input is the model's claim: a share, a forward, a mailbox draft's send (to the draft's own
+recipients, as read, never the model's `to`) and a Sedna send or assignment count as the asker's own only when their
+latest message (or their pick on a card since) names whom it reaches, each address or name whole, as invitations do
+(D-311); a Drive comment, a Sedna draft's send, a GitHub change (its repository, title and number are the model's), a
+contact's change or removal (its name on the card is the model's to write) and a connected app's action that reaches
+other people (its plugin.json `sends`, `connectorTools.js`) never by the model's word (`botTools.js` turnSays), read once
+for each action. Asking parks the action
 on a "Go ahead" / "Don't do it" card; approving claims the card in a short transaction, then runs exactly the stored
 action outside it and adds its event line, under Connect accounts' per-app switches as they are at the yes: an action an
 owner or admin switched off for the card's app since it was made isn't run there (2026-12-11); one that fails adds
 "That didn't work" with why for the bot to tell the person: an app's or Mercbot's own refusal as it said it (a switched-off
 action's, that it's switched off and an owner or admin can switch it on), anything else logged and said to be a failure
-on Mercbot's side. A rule edited or deleted that's gone is 404 `bots_rule_not_found`, "That rule isn't there any more: it may have
+on Mercbot's side. A rule edited or deleted is looked up among the caller's own rules first (`approvals.js`,
+`policyRepository.js` `hasRule`, and `deleteRule` answering whether it removed one): another person's, or one that's
+gone, is 404 `bots_rule_not_found` before anything sent is read, "That rule isn't there any more: it may have
 been deleted in another tab." A web step asks first only when it sends, buys, books, posts, deletes or
 saves a change, and the reply straight after a decision takes no new actions. Routes: `GET`/`PATCH
 /api/w/:workspaceSlug/bot-policy` (auto-review) and `…/bot-policy/rules` to add, edit and delete rules.
@@ -647,7 +660,10 @@ are `genesis/program/bots/routines.md`.
 **Bot events** (`GET /api/w/:workspaceSlug/bot-events`, server-sent, from any server through PostgreSQL `NOTIFY`, `@local/notices` topic
 `bots`): `messages` and `working` (`{ chatId, botId, working, status, at }`) for a chat's people, `chat` (members, title,
 archive, deletion), `bot` (the home's bots changed), `computer` (`{ chatId, control }`: who has the chat's computer) and
-`home-changed`. The stream ends with its page, so no subscription or keep-alive outlives it. Pages then read that chat
+`home-changed`. The stream ends with its page, so no subscription or keep-alive outlives it. One person keeps at most 8
+open in a home on each server (`registerRoutes.js` `BOT_EVENTS_MOST`, counted by `@local/account/stream-places`
+`streamPlaces`, each server its own, as each holds its own connections, D-15): one more is 429 `bots_events_too_many`
+("You have 8 pages open on this home's chats: close one, then reload this page.") until one of theirs closes. Pages then read that chat
 again and catch up on its messages only if they're loaded (`useChatEvents.js`, `useChatMessages.js`), and put the
 "new" divider above the first message after the person's read point for that visit; the status line and moods are
 per chat and per working bot (`useChatWork.js`).

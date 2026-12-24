@@ -145,7 +145,10 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   app's tables it works in, their stored fields exactly as the app has them, a choice's moves included, and labelled by
   their names in the home ("Chores", "Habit checks"), and, for a table it writes, every table its required links
   need (Pantry's Shopping items, which it adds a new thing to before its list row), so either side makes them and the other reuses them, and a table of its own only for what
-  its app has no place for (Nest Egg's Savings goals, Docket's Receipts, Shortlist's Job openings); its words name each
+  its app has no place for (Docket's Receipts, Shortlist's Job openings), or for what is each person's own where the app's
+  is the household's (Nest Egg's My budget categories, My transactions and Savings goals, D-148 amended 2026-12-23); a
+  table its app keeps to the home's owners and admins (`access: "managers"`, D-138 amended 2026-12-23) says so too, so
+  either side makes it so (Shortlist's, `appsTemplateAccess.test.js`); its words name each
   (`templateChecks.test.js`, `KEPT_IN`). A bot that moves on the dates its app's tick moves on (Joist's Done, Billfold's
   Paid) keeps the dates it replaces where the tick's Undo reads them (Done before, Paid before, Due before), so the
   app's Undo after the bot's change puts the right ones back (`templateChecks.test.js`, 11 Dec). A read whose rows the

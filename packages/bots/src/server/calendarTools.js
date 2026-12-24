@@ -7,6 +7,7 @@ import {
 } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import { inputOnce } from "./toolInputs.js";
+import { latestWords as personsLatestWords, namesEvery } from "./personWords.js";
 
 // Calendars of one family often show the same shared events, which says nothing about whose each
 // account is, so the label check is left to mail.
@@ -357,11 +358,7 @@ export function buildCalendarTools({
     return /\b([A-Z][a-z]+)'s\s+calendar\b/u.exec(said)?.[1]?.toLowerCase() || "";
   };
   /** The person's latest message in this chat, and their pick on a question card since it, if any. */
-  const latestWords = async () => {
-    const latest = await turns.latestMessage(conversationId, { role: "user", kind: "text", authorUserId: String(userId) }, call);
-    const picked = await turns.latestMessage(conversationId, { kind: "choice", answeredQuestion: true, ...(latest ? { afterId: String(latest.id) } : {}) }, call);
-    return { said: String(latest?.body?.text || ""), picked };
-  };
+  const latestWords = () => personsLatestWords({ turns, conversationId, userId, call });
   /**
    * Whether the person asked for these invitations themselves (D-311): only when their latest message, or their pick on
    * a card since, names every address invited. "Get Sam and Priya sorted" names none, so the invitations ask first,
@@ -369,9 +366,7 @@ export function buildCalendarTools({
    */
   const askedToInvite = async (personAsked, attendees = []) => {
     if (!personAsked || !attendees.length || conversationId == null) return Boolean(personAsked);
-    const { said, picked } = await latestWords();
-    const words = `${said} ${[].concat(picked?.body?.chosen ?? []).join(" ")}`.toLowerCase();
-    return attendees.every((address) => words.includes(String(address).toLowerCase()));
+    return namesEvery(await latestWords(), attendees);
   };
   /**
    * Whose the calendar is, kept with the change: a card for one someone else in the home connected names it in words, its

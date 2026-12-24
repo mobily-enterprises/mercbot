@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { openFolderIn } from "./fileStore.js";
@@ -20,6 +21,8 @@ import { openFolderIn } from "./fileStore.js";
 export const PULL_FRESH_MS = 1000;
 const TRANSFERS = 8;
 const TEMPORARY = ".mbsync";
+/** A file of the tree opened to be read: never through a link at its name, never waiting on a pipe swapped in. */
+const READ_HERE = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 /**
  * @typedef {{ path: string, dir?: boolean, size?: number, version?: string, modified?: number }} RemoteEntry
@@ -29,7 +32,8 @@ const TEMPORARY = ".mbsync";
  *   the folder and its sub-folders by name (the files bucket does, in requests that follow those alone)
  * @property {(remotePath: string, file: string) => Promise<string | null>} download fetches a file, answering its
  *   version, or null when it's gone
- * @property {(file: string, remotePath: string) => Promise<string>} upload sends a file, answering its new version
+ * @property {(file: string, remotePath: string) => Promise<string>} upload sends a file, answering its new version: `file`
+ *   is a path to the file as this server opened it (/proc/<pid>/fd/<n>), which leads to that open file alone
  * @property {(remotePath: string) => Promise<void>} remove removes a file (one already gone is fine)
  * @property {(remotePath: string) => Promise<void>} makeDir
  * @property {(remotePath: string) => Promise<void>} removeDir removes an empty folder (one already gone is fine)
@@ -107,13 +111,14 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
   /**
    * `work` given the tree's folder `dir` opened (made when missing, with `make`) and checked to be that very folder of the
    * tree, through no link (openFolderIn): a bot's command can swap a folder for a link after linkFree looked. Nothing is
-   * done, and null answered, when it isn't.
+   * done, and null answered, when it isn't, or (not making it) when it isn't there any more.
    */
   async function inFolder(dir, work, { make = false } = {}) {
     realRoot ??= await fs.realpath(root).catch(() => root);
     const own = (at, asked) => at === path.join(realRoot, path.relative(root, asked));
     const folder = await openFolderIn(dir, own, { make }).catch((error) => {
       if (error?.code === "files_path_outside") return null;
+      if (!make && (error?.code === "ENOENT" || error?.code === "ENOTDIR")) return null;
       throw error;
     });
     if (!folder) return null;
@@ -241,16 +246,28 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
       await remote.makeDir(rel);
       known.set(rel, { dir: true });
     }
-    await eachAtMost(found.files, TRANSFERS, async (rel) => {
-      const stat = await fs.lstat(local(rel)).catch(() => null);
-      if (!stat?.isFile()) return;
-      const entry = known.get(rel);
-      if (!changedHere(entry, stat)) return;
-      if (entry?.dir) await remote.removeDir(rel);
-      const version = await remote.upload(local(rel), rel);
-      // What was sent is what was looked at before it was read: a change made while it went is sent next time.
-      known.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, version });
-    });
+    // Each file is sent as opened in its folder opened and checked (inFolder), never by its path: a bot's command can swap
+    // a folder on the way for a link once the walk looked, and what the link leads to (the server's own files, another
+    // home's) would be sent to this home's storage.
+    await eachAtMost(found.files, TRANSFERS, (rel) => inFolder(path.dirname(local(rel)), async (folder) => {
+      const handle = await fs.open(folder.entry(path.basename(local(rel))), READ_HERE).catch((error) => {
+        if (["ENOENT", "ELOOP", "ENOTDIR"].includes(error?.code)) return null;
+        throw error;
+      });
+      if (!handle) return;
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) return;
+        const entry = known.get(rel);
+        if (!changedHere(entry, stat)) return;
+        if (entry?.dir) await remote.removeDir(rel);
+        const version = await remote.upload(`/proc/${process.pid}/fd/${handle.fd}`, rel);
+        // What was sent is what was looked at before it was read: a change made while it went is sent next time.
+        known.set(rel, { size: stat.size, mtimeMs: stat.mtimeMs, version });
+      } finally {
+        await handle.close();
+      }
+    }));
     const gone = [...known.keys()].filter((rel) => inside(rel, prefix) && !here.has(rel)).sort((a, b) => depth(b) - depth(a));
     for (const rel of gone) {
       const entry = known.get(rel);
